@@ -287,9 +287,9 @@ export function Drawer({
             aria-modal="true"
             aria-label={title}
             tabIndex={-1}
-            initial={{ x: 24, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: 24, opacity: 0 }}
+            initial={{ scale: 0.96, y: 8, opacity: 0 }}
+            animate={{ scale: 1, y: 0, opacity: 1 }}
+            exit={{ scale: 0.96, y: 8, opacity: 0 }}
             transition={{ duration: d, ease: "easeOut" }}
             onClick={(e) => e.stopPropagation()}
           >
