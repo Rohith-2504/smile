@@ -66,16 +66,16 @@ export function MysteryEnvelopeGame() {
   );
 }
 
-// ---------------- 2. Spin the Wheel of Chaos ----------------
+// ---------------- 2. Spin the Wheel ----------------
 const SLICES = [
-  { label: "Gentle roast", color: "#f8c8d8", reaction: "Avunaa? 😂 Okay, your browser has 47 tabs open and zero regrets, admit it!", anim: "laugh" },
-  { label: "Compliment", color: "#ffe4d6", reaction: "Genuine fact: you have elite taste for landing on this slice. ✨", anim: "celebrate" },
-  { label: "Mave dances!", color: "#e9ddf8", reaction: "Music ekkadaaa? Let's gooo! 💃", anim: "dance_groove" },
-  { label: "Random song", color: "#f1e8dd", reaction: "La la laa~ Mini Mave is humming a happy little tune for you! 🎶", anim: "sing_gesture" },
-  { label: "Mini riddle", color: "#fbe8dc", reaction: "What gets wetter the more it dries? A towel! (Okay, that was a classic.)", anim: "thinking" },
-  { label: "Silly challenge", color: "#ece6f6", reaction: "Challenge: smile for 3 seconds right now. No reason. Just because.", anim: "clap" },
-  { label: "Tiny surprise", color: "#f6e1e0", reaction: "Surprise! You just earned +100 imaginary good-vibe points. 🌸", anim: "celebrate" },
-  { label: "Random thought", color: "#e9ddd0", reaction: "Small steps still move you forward. No rush today.", anim: "wave" },
+  { label: "Movie", color: "#f8c8d8", reaction: "Movie time! Pick something fun and grab popcorn — zero pressure 🍿", anim: "celebrate" },
+  { label: "Coffee", color: "#ffe4d6", reaction: "Coffee break! Iced latte or filter coffee — your call ☕", anim: "wave" },
+  { label: "Ice cream", color: "#e9ddf8", reaction: "Ice cream run! Cone or cup, classic flavor 🍦", anim: "celebrate" },
+  { label: "Chai & snacks", color: "#f1e8dd", reaction: "Chai + crispy snack break! Best combo ever 🫖", anim: "clap" },
+  { label: "Long walk", color: "#e9f2e6", reaction: "Evening walk with good music and zero rush 🌿", anim: "wave" },
+  { label: "Mave dances!", color: "#fbe8dc", reaction: "Music ekkadaaa? Mini Mave dance break! 💃", anim: "dance_groove" },
+  { label: "Random song", color: "#ece6f6", reaction: "Headphones on! Check out a Telugu melody in Music Corner 🎶", anim: "sing_gesture" },
+  { label: "Gentle roast", color: "#f6e1e0", reaction: "Avunaa? 😂 Okay, your browser has 47 tabs open and zero regrets!", anim: "laugh" },
 ];
 
 export function WheelOfChaosGame() {
@@ -102,13 +102,38 @@ export function WheelOfChaosGame() {
   };
 
   return (
-    <div className="stack" style={{ alignItems: "center" }}>
-      <div style={{ position: "relative", width: 220, height: 220 }}>
-        <div style={{ position: "absolute", top: -10, left: "50%", transform: "translateX(-50%)", zIndex: 2, fontSize: 20 }}>▼</div>
+    <div className="stack" style={{ alignItems: "center", textAlign: "center", gap: 14 }}>
+      <p className="muted small" style={{ margin: 0 }}>
+        Tap the center or Spin — casual ideas, zero pressure.
+      </p>
+      <div style={{ position: "relative", width: "min(290px, 76vw)", height: "min(290px, 76vw)", margin: "4px auto" }}>
+        <div
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            top: -12,
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 3,
+            width: 0,
+            height: 0,
+            borderLeft: "11px solid transparent",
+            borderRight: "11px solid transparent",
+            borderTop: "18px solid var(--rose-deep)",
+            filter: "drop-shadow(0 2px 3px rgba(0,0,0,0.18))",
+          }}
+        />
         <svg
           viewBox="0 0 200 200"
-          style={{ width: 220, height: 220, transform: `rotate(${angle}deg)`, transition: "transform 2.5s cubic-bezier(0.15, 0.85, 0.25, 1)" }}
+          style={{
+            width: "100%",
+            height: "100%",
+            transform: `rotate(${angle}deg)`,
+            transition: "transform 2.5s cubic-bezier(0.15, 0.85, 0.25, 1)",
+            filter: "drop-shadow(0 8px 18px rgba(56, 48, 46, 0.12))",
+          }}
         >
+          <circle cx="100" cy="100" r="98" fill="none" stroke="var(--lavender-deep)" strokeWidth="3" />
           {SLICES.map((s, i) => {
             const a0 = (i * 45 - 90) * (Math.PI / 180);
             const a1 = ((i + 1) * 45 - 90) * (Math.PI / 180);
@@ -121,21 +146,54 @@ export function WheelOfChaosGame() {
             const ty = 100 + 60 * Math.sin(mid);
             return (
               <g key={s.label}>
-                <path d={`M100,100 L${x0},${y0} A95,95 0 0,1 ${x1},${y1} Z`} fill={s.color} stroke="#fff" strokeWidth="1.5" />
-                <text x={tx} y={ty} textAnchor="middle" dominantBaseline="middle" fontSize="7.5" fill="#38302e" transform={`rotate(${i * 45 + 22.5} ${tx} ${ty})`}>
+                <path d={`M100,100 L${x0},${y0} A95,95 0 0,1 ${x1},${y1} Z`} fill={s.color} stroke="#fffcf8" strokeWidth="1.5" />
+                <text
+                  x={tx}
+                  y={ty}
+                  textAnchor="middle"
+                  dominantBaseline="middle"
+                  fontSize="7.4"
+                  fontWeight="600"
+                  fill="#38302e"
+                  transform={`rotate(${i * 45 + 22.5} ${tx} ${ty})`}
+                >
                   {s.label}
                 </text>
               </g>
             );
           })}
-          <circle cx="100" cy="100" r="14" fill="#fffcf8" stroke="#d98c91" strokeWidth="2" />
         </svg>
+        <button
+          type="button"
+          onClick={spin}
+          disabled={spinning}
+          aria-label="Spin the wheel"
+          style={{
+            position: "absolute",
+            top: "50%",
+            left: "50%",
+            transform: "translate(-50%, -50%)",
+            width: 56,
+            height: 56,
+            borderRadius: "50%",
+            border: "3px solid var(--card)",
+            background: "var(--lavender-deep)",
+            color: "#fffcf8",
+            fontWeight: 700,
+            fontSize: "0.85rem",
+            cursor: spinning ? "default" : "pointer",
+            boxShadow: "0 4px 12px rgba(56, 48, 46, 0.25)",
+            zIndex: 2,
+          }}
+        >
+          {spinning ? "…" : "↻"}
+        </button>
       </div>
       <button type="button" className="btn primary" disabled={spinning} onClick={spin}>
         {spinning ? "Spinning…" : result ? "Spin again!" : "Spin the Wheel!"}
       </button>
       {result && (
-        <div className="callout fade-in" style={{ width: "100%" }}>
+        <div className="callout fade-in" style={{ width: "100%", textAlign: "left" }}>
           <strong>{result.label}</strong>
           <p style={{ margin: "4px 0 0" }}>{result.reaction}</p>
         </div>
