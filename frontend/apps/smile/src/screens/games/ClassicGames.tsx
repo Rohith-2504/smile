@@ -102,58 +102,78 @@ export function WheelOfChaosGame() {
   };
 
   return (
-    <div className="stack" style={{ alignItems: "center", textAlign: "center", gap: 14 }}>
-      <p className="muted small" style={{ margin: 0 }}>
-        Tap the center or Spin — casual ideas, zero pressure.
-      </p>
-      <div style={{ position: "relative", width: "min(290px, 76vw)", height: "min(290px, 76vw)", margin: "4px auto" }}>
+    <div className="stack" style={{ alignItems: "center", textAlign: "center", gap: 16 }}>
+      <div>
+        <h3 className="serif" style={{ margin: "0 0 4px", fontSize: "1.45rem" }}>Spin the Wheel</h3>
+        <p className="muted small" style={{ margin: 0 }}>
+          Tap the center or Spin — casual ideas, zero pressure.
+        </p>
+      </div>
+      <div
+        style={{
+          position: "relative",
+          width: "min(336px, 80vw)",
+          height: "min(336px, 80vw)",
+          margin: "6px auto",
+          padding: 8,
+          borderRadius: "50%",
+          background: "radial-gradient(circle, rgba(248, 200, 216, 0.35) 0%, rgba(233, 221, 248, 0.25) 65%, transparent 75%)",
+        }}
+      >
         <div
           aria-hidden="true"
           style={{
             position: "absolute",
-            top: -12,
+            top: -6,
             left: "50%",
             transform: "translateX(-50%)",
-            zIndex: 3,
+            zIndex: 4,
             width: 0,
             height: 0,
-            borderLeft: "11px solid transparent",
-            borderRight: "11px solid transparent",
-            borderTop: "18px solid var(--rose-deep)",
-            filter: "drop-shadow(0 2px 3px rgba(0,0,0,0.18))",
+            borderLeft: "13px solid transparent",
+            borderRight: "13px solid transparent",
+            borderTop: "22px solid var(--rose-deep)",
+            filter: "drop-shadow(0 3px 5px rgba(56,48,46,0.25))",
           }}
         />
         <svg
-          viewBox="0 0 200 200"
+          viewBox="0 0 220 220"
           style={{
             width: "100%",
             height: "100%",
             transform: `rotate(${angle}deg)`,
-            transition: "transform 2.5s cubic-bezier(0.15, 0.85, 0.25, 1)",
-            filter: "drop-shadow(0 8px 18px rgba(56, 48, 46, 0.12))",
+            transition: "transform 2.6s cubic-bezier(0.14, 0.86, 0.24, 1)",
+            filter: "drop-shadow(0 12px 24px rgba(56, 48, 46, 0.14))",
           }}
         >
-          <circle cx="100" cy="100" r="98" fill="none" stroke="var(--lavender-deep)" strokeWidth="3" />
+          <circle cx="110" cy="110" r="106" fill="var(--lavender-deep)" />
+          <circle cx="110" cy="110" r="100" fill="none" stroke="rgba(255,252,248,0.45)" strokeWidth="1.5" />
           {SLICES.map((s, i) => {
             const a0 = (i * 45 - 90) * (Math.PI / 180);
             const a1 = ((i + 1) * 45 - 90) * (Math.PI / 180);
-            const x0 = 100 + 95 * Math.cos(a0);
-            const y0 = 100 + 95 * Math.sin(a0);
-            const x1 = 100 + 95 * Math.cos(a1);
-            const y1 = 100 + 95 * Math.sin(a1);
+            const x0 = 110 + 98 * Math.cos(a0);
+            const y0 = 110 + 98 * Math.sin(a0);
+            const x1 = 110 + 98 * Math.cos(a1);
+            const y1 = 110 + 98 * Math.sin(a1);
             const mid = ((i + 0.5) * 45 - 90) * (Math.PI / 180);
-            const tx = 100 + 60 * Math.cos(mid);
-            const ty = 100 + 60 * Math.sin(mid);
+            const tx = 110 + 62 * Math.cos(mid);
+            const ty = 110 + 62 * Math.sin(mid);
+            const pegX = 110 + 102 * Math.cos(a0);
+            const pegY = 110 + 102 * Math.sin(a0);
+            const starX = 110 + 36 * Math.cos(mid);
+            const starY = 110 + 36 * Math.sin(mid);
             return (
               <g key={s.label}>
-                <path d={`M100,100 L${x0},${y0} A95,95 0 0,1 ${x1},${y1} Z`} fill={s.color} stroke="#fffcf8" strokeWidth="1.5" />
+                <path d={`M110,110 L${x0},${y0} A98,98 0 0,1 ${x1},${y1} Z`} fill={s.color} stroke="#fffcf8" strokeWidth="1.8" />
+                <circle cx={pegX} cy={pegY} r="2.6" fill="#fffcf8" />
+                <circle cx={starX} cy={starY} r="1.8" fill="rgba(56,48,46,0.22)" />
                 <text
                   x={tx}
                   y={ty}
                   textAnchor="middle"
                   dominantBaseline="middle"
-                  fontSize="7.4"
-                  fontWeight="600"
+                  fontSize="7.6"
+                  fontWeight="700"
                   fill="#38302e"
                   transform={`rotate(${i * 45 + 22.5} ${tx} ${ty})`}
                 >
@@ -162,6 +182,7 @@ export function WheelOfChaosGame() {
               </g>
             );
           })}
+          <circle cx="110" cy="110" r="24" fill="#fffcf8" />
         </svg>
         <button
           type="button"
@@ -173,17 +194,17 @@ export function WheelOfChaosGame() {
             top: "50%",
             left: "50%",
             transform: "translate(-50%, -50%)",
-            width: 56,
-            height: 56,
+            width: 58,
+            height: 58,
             borderRadius: "50%",
-            border: "3px solid var(--card)",
-            background: "var(--lavender-deep)",
+            border: "4px solid #fffcf8",
+            background: "linear-gradient(145deg, var(--lavender-deep) 0%, #564388 100%)",
             color: "#fffcf8",
             fontWeight: 700,
-            fontSize: "0.85rem",
+            fontSize: "1.1rem",
             cursor: spinning ? "default" : "pointer",
-            boxShadow: "0 4px 12px rgba(56, 48, 46, 0.25)",
-            zIndex: 2,
+            boxShadow: "0 6px 16px rgba(56, 48, 46, 0.28)",
+            zIndex: 3,
           }}
         >
           {spinning ? "…" : "↻"}
@@ -193,8 +214,16 @@ export function WheelOfChaosGame() {
         {spinning ? "Spinning…" : result ? "Spin again!" : "Spin the Wheel!"}
       </button>
       {result && (
-        <div className="callout fade-in" style={{ width: "100%", textAlign: "left" }}>
-          <strong>{result.label}</strong>
+        <div
+          className="callout fade-in"
+          style={{
+            width: "100%",
+            textAlign: "left",
+            background: result.color,
+            borderColor: "rgba(56, 48, 46, 0.14)",
+          }}
+        >
+          <strong style={{ fontSize: "1.05rem" }}>{result.label}</strong>
           <p style={{ margin: "4px 0 0" }}>{result.reaction}</p>
         </div>
       )}
