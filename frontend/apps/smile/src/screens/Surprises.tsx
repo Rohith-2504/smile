@@ -8,6 +8,7 @@ import { onLink } from "../lib/router";
 import { Reveal, useAsync } from "../ui/Chrome";
 import { Icon } from "../ui/Icon";
 import { ThoughtCard } from "../ui/ThoughtCard";
+import { FunExtras } from "./FunExtras";
 
 export function Surprises() {
   const acts = useAsync(() => api.activities(), []);
@@ -62,6 +63,7 @@ export function Surprises() {
           <Bird />
         </Reveal>
       </div>
+      <FunExtras />
     </div>
   );
 }

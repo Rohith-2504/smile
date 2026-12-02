@@ -21,6 +21,7 @@ import os
 import sys
 
 from . import db
+from .config import settings
 from .admin import auth
 
 CLI = "cli"
@@ -56,8 +57,10 @@ def _show_qr(uri: str) -> None:
         pass
 
 
-def _enrol(password: str) -> None:
-    secret, codes = auth.create_owner(password)
+def _enrol(password: str, mfa: bool) -> None:
+    secret, codes = auth.create_owner(password, mfa=mfa)
+    if not mfa:
+        return
     uri = auth.otpauth_uri(secret)
     print("\n1) Add Smile to your authenticator app (Google Authenticator, Microsoft Authenticator, Aegis, 1Password, Bitwarden…).")
     _show_qr(uri)
@@ -82,8 +85,8 @@ def _enrol(password: str) -> None:
 def cmd_init(a: argparse.Namespace) -> None:
     if auth.owner() and not a.force:
         sys.exit("An owner account already exists. Use `reset` to replace the password and authenticator, or `init --force`.")
-    _enrol(_password())
-    auth.audit(CLI, "owner_initialised")
+    _enrol(_password(), a.authenticator)
+    auth.audit(CLI, "owner_initialised", {"mfa": a.authenticator})
     if a.allow_local:
         for net, label in (("127.0.0.1/32", "this machine"), ("::1/128", "this machine (IPv6)")):
             if not any(e["cidr"] == net for e in auth.allowlist()):
@@ -93,17 +96,23 @@ def cmd_init(a: argparse.Namespace) -> None:
         net = auth.normalise_cidr(cidr)
         auth.allow(net, "added at setup", CLI)
         auth.audit(CLI, "allowlist_added", {"cidr": net})
-    if not auth.allowlist():
-        print("\nNote: the allowlist is empty, so /me answers 404 to everyone. Add your address with `allow`.")
-    print("\nDone. Sign in at /me.")
+    if settings.admin_ip_gate and not auth.allowlist():
+        print("\nNote: SMILE_ADMIN_IP_GATE is on and the allowlist is empty, so /me answers 404 to everyone. Add your address with `allow`.")
+    print("\nDone. Sign in at /me with this password." + (" and a code from your authenticator app." if a.authenticator else ""))
+
+
+def cmd_migrate(a: argparse.Namespace) -> None:
+    where = "PostgreSQL (DATABASE_URL)" if db.dialect == "postgres" else f"SQLite ({settings.db_path})"
+    versions = [r[0] for r in db.q("SELECT version FROM schema_migrations ORDER BY version")]
+    print(f"Database ready: {where}. Migrations applied: {', '.join(versions)}.")
 
 
 def cmd_reset(a: argparse.Namespace) -> None:
     if not auth.owner():
         sys.exit("No owner account yet — use init.")
-    _enrol(_password())
-    auth.audit(CLI, "owner_reset")
-    print("\nPassword, authenticator and recovery codes replaced; every session was signed out.")
+    _enrol(_password(), a.authenticator)
+    auth.audit(CLI, "owner_reset", {"mfa": a.authenticator})
+    print("\nNew password set" + (" with a new authenticator and recovery codes" if a.authenticator else "") + "; every session was signed out.")
 
 
 def cmd_status(a: argparse.Namespace) -> None:
@@ -176,8 +185,12 @@ def main(argv: list[str] | None = None) -> None:
     i.add_argument("--allow-local", action="store_true", help="allow this machine (127.0.0.1, ::1) — for local use")
     i.add_argument("--allow", action="append", metavar="CIDR", help="also allow this address or network")
     i.add_argument("--force", action="store_true", help="replace an existing owner account")
+    i.add_argument("--authenticator", action="store_true", help="also require a code from an authenticator app (2-step sign-in)")
     i.set_defaults(fn=cmd_init)
-    sub.add_parser("reset", help="new password, authenticator and recovery codes").set_defaults(fn=cmd_reset)
+    r = sub.add_parser("reset", help="set a new owner password (signs out everywhere)")
+    r.add_argument("--authenticator", action="store_true", help="also require a code from an authenticator app")
+    r.set_defaults(fn=cmd_reset)
+    sub.add_parser("migrate", help="create / update the database tables and exit").set_defaults(fn=cmd_migrate)
     sub.add_parser("status", help="account, allowlist and sessions").set_defaults(fn=cmd_status)
     al = sub.add_parser("allow", help="allow an address or network to reach /me")
     al.add_argument("cidr")

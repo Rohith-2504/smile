@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timedelta, timezone
 import hashlib
 import logging
 import re
@@ -202,6 +203,13 @@ def _name(value: object) -> str:
     return str(getattr(value, "name", value) or "")
 
 
+# A reply must start within these times, or the next model is tried / the visitor gets a friendly "busy" note.
+GEMINI_TRY_SECONDS = 7.0  # per model, until the first words arrive
+GEMINI_TOTAL_SECONDS = 18.0  # all models together
+_DEFAULT_GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"]
+_BUSY_TEXT = f"{CHARACTER} is getting a lot of messages — try again in a moment."
+
+
 class GeminiProvider(Provider):
     name = "gemini"
 
@@ -210,14 +218,17 @@ class GeminiProvider(Provider):
         from google.genai import errors, types
 
         self._errors, self._types = errors, types
-        self._model: str | None = None  # set once picked automatically ("auto") or after a fallback
+        self._model: str | None = None  # the model that last answered (on this server instance)
         self._ranked: list[str] | None = None
+        self._no_thinking: set[str] = set()  # models that rejected the "think less" setting
         self.client = client
         if self.client is None:
             try:
-                # reads GEMINI_API_KEY (or GOOGLE_API_KEY) from the server environment
+                # reads GEMINI_API_KEY (or GOOGLE_API_KEY) from the server environment.
+                # No library retries: an overloaded / out-of-quota model is skipped at once (see stream), instead of
+                # waiting through several backed-off retries per model.
                 self.client = genai.Client(
-                    http_options=types.HttpOptions(timeout=60_000, retry_options=types.HttpRetryOptions(attempts=3))
+                    http_options=types.HttpOptions(timeout=20_000, retry_options=types.HttpRetryOptions(attempts=1))
                 )
             except ValueError:  # no key: the site still starts; each chat reports "not configured"
                 self.client = None
@@ -229,21 +240,91 @@ class GeminiProvider(Provider):
             for m in messages
         ]
 
+    def _config(self, system: str, model: str):
+        """Short chat replies don't need long "thinking" first — it only adds seconds. Turned down where supported."""
+        t = self._types
+        thinking = None
+        if model not in self._no_thinking and "flash" in model:
+            if _version(model) >= 3:
+                thinking = t.ThinkingConfig(thinking_level=t.ThinkingLevel.MINIMAL)
+            elif "lite" not in model:
+                thinking = t.ThinkingConfig(thinking_budget=0)
+        want_json = bool(hints.get().get("structured"))
+        kwargs: dict = {
+            "system_instruction": system,
+            "max_output_tokens": getattr(settings, "gemini_max_output_tokens", 1200),
+            "temperature": getattr(settings, "gemini_temperature", 0.8),
+            "thinking_config": thinking,
+        }
+        if want_json:
+            kwargs["response_mime_type"] = "application/json"
+        return t.GenerateContentConfig(**kwargs)
+
     @property
     def model(self) -> str:
-        """The model in use: the configured id, or the one picked automatically (once known)."""
+        """The model in use: the one that last answered, or the configured id."""
         return self._model or settings.gemini_model
 
     async def _ranked_models(self) -> list[str]:
-        """Ask Google (once) which models this key can use, best first: newest standard Flash, then Flash previews,
-        then Flash-Lite, then other Gemini text models."""
+        """Ask Google (once, with a short timeout) which models this key can use, best first."""
         if self._ranked is None:
-            names = []
-            async for m in await self.client.aio.models.list():
-                if "generateContent" in (m.supported_actions or []):
-                    names.append((m.name or "").removeprefix("models/"))
-            self._ranked = rank_gemini_models(names)
+            names: list[str] = []
+            list_failed = False
+            try:
+                async def _fetch() -> None:
+                    async for m in await self.client.aio.models.list():
+                        if "generateContent" in (m.supported_actions or []):
+                            names.append((m.name or "").removeprefix("models/"))
+
+                await asyncio.wait_for(_fetch(), timeout=4.0)
+            except Exception as err:  # noqa: BLE001 — fall back to known fast models if list() is slow/blocked
+                list_failed = True
+                log.warning("Gemini models.list() failed/timed out (%s); using fast defaults", err)
+            self._ranked = list(_DEFAULT_GEMINI_MODELS) if list_failed else rank_gemini_models(names)
         return self._ranked
+
+    # ---- shared memory across server instances (the settings table): which model works, which are resting
+    @staticmethod
+    def _memory() -> dict[str, str]:
+        try:
+            from .. import db
+
+            return {r["key"]: r["value"] for r in db.q("SELECT key, value FROM settings WHERE key LIKE 'ai.gemini.%'")}
+        except Exception:  # noqa: BLE001 — never let this break a chat
+            return {}
+
+    @staticmethod
+    def _remember(key: str, value: str) -> None:
+        try:
+            from .. import db
+
+            db.x(
+                "INSERT INTO settings (key, value, updated_at) VALUES (?,?,?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+                (key, value, db.now()),
+            )
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _rest(self, model: str, minutes: int) -> None:
+        """Skip this model for a while (overloaded, out of quota, or missing)."""
+        until = datetime.now(timezone.utc) + timedelta(minutes=minutes)
+        self._remember(f"ai.gemini.rest.{model}", until.isoformat(timespec="seconds"))
+
+    async def _next_model(self, tried: list[str]) -> str | None:
+        if not tried:
+            if self._model:
+                return self._model
+            if settings.gemini_model not in ("", "auto"):
+                return settings.gemini_model
+        ranked = await self._ranked_models()
+        mem = self._memory()
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        good = mem.get("ai.gemini.good")
+        order = ([good] if good in ranked else []) + [m for m in ranked if m != good]
+        resting = {m for m in order if mem.get(f"ai.gemini.rest.{m}", "") > now}
+        order = [m for m in order if m not in resting] + [m for m in order if m in resting]  # resting ones only as a last resort
+        return next((m for m in order if m not in tried), None)
 
     async def _open(self, model: str, contents: list, config) -> tuple[object | None, object]:
         """Start a reply and wait for its first chunk, so "unavailable" errors surface here (before anything is shown)."""
@@ -257,8 +338,7 @@ class GeminiProvider(Provider):
     async def stream(self, system: str, messages: list[dict], usage: Usage) -> AsyncIterator[str]:
         if self.client is None:
             raise ProviderError("auth", "The AI service isn't configured on the server.")
-        e, t = self._errors, self._types
-        config = t.GenerateContentConfig(system_instruction=system, max_output_tokens=4096)
+        e = self._errors
         contents = self._contents(messages)
         state = {"blocked": False, "said": False}
 
@@ -277,45 +357,64 @@ class GeminiProvider(Provider):
             state["said"] = state["said"] or bool(text)
             return text
 
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + GEMINI_TOTAL_SECONDS
+        tried: list[str] = []
+        last: ProviderError | None = None
         try:
-            if self._model is None and settings.gemini_model in ("", "auto"):
-                ranked = await self._ranked_models()
-                if not ranked:
-                    raise NoGeminiModel("no usable Gemini model for this key")
-                self._model = ranked[0]
-            tried: list[str] = []
             while True:
-                model = self._model or settings.gemini_model
+                left = deadline - loop.time()
+                model = await self._next_model(tried) if left > 2 and len(tried) < 3 else None
+                if model is None:
+                    raise last or NoGeminiModel("no usable Gemini model for this key")
                 tried.append(model)
                 try:
-                    first, rest = await self._open(model, contents, config)
+                    first, rest = await asyncio.wait_for(
+                        self._open(model, contents, self._config(system, model)), timeout=min(GEMINI_TRY_SECONDS, left)
+                    )
                     break
-                except (e.ClientError, e.ServerError) as err:
-                    # this model is unknown to the key (404), out of quota (429 — free-tier quotas are per model),
-                    # or overloaded / down right now (5xx): try the next-best model the key can use
-                    # (up to 3 models per message), and keep the one that works
-                    missing = isinstance(err, e.ClientError) and err.code == 404
-                    limited = isinstance(err, e.ClientError) and err.code == 429
-                    down = isinstance(err, e.ServerError) and err.code in (500, 502, 503, 504)
-                    if not (missing or limited or down) or len(tried) >= 3:
+                except asyncio.TimeoutError:
+                    log.warning("Gemini model %r didn't start a reply in time; trying another", model)
+                    self._rest(model, 10)
+                    last = ProviderError("rate_limit", _BUSY_TEXT, "timeout", f"{model} too slow")
+                except e.ClientError as err:
+                    code, reason = f"{err.code} {err.status or ''}".strip(), str(err.message or "")[:300]
+                    if err.code == 400 and "think" in reason.lower() and model not in self._no_thinking:
+                        self._no_thinking.add(model)  # this model doesn't take the "think less" setting: same model, without it
+                        tried.pop()
+                        continue
+                    if err.code not in (404, 429):
                         raise
-                    nxt = next((m for m in await self._ranked_models() if m not in tried), None)
-                    if nxt is None:
+                    # missing for this key (404), or out of quota (429 — free-tier quotas are per model): another model
+                    log.warning("Gemini model %r: %s — %s", model, code, reason)
+                    self._rest(model, 24 * 60 if err.code == 404 else 30)
+                    kind, msg = ("rate_limit", _BUSY_TEXT) if err.code == 429 else ("api", "The AI service had a problem. Please try again.")
+                    last = ProviderError(kind, msg, code, reason)
+                except e.ServerError as err:
+                    if err.code not in (500, 502, 503, 504):
                         raise
-                    log.warning("Gemini model %r failed (%s %s); trying %r", model, err.code, err.status, nxt)
-                    self._model = nxt
+                    code, reason = f"{err.code} {err.status or ''}".strip(), str(err.message or "")[:300]
+                    log.warning("Gemini model %r: %s — %s", model, code, reason)
+                    self._rest(model, 10)  # overloaded / down right now
+                    last = ProviderError("rate_limit", _BUSY_TEXT, code, reason)
+            if model != self._model:
+                self._model = model
+                if self._memory().get("ai.gemini.good") != model:
+                    self._remember("ai.gemini.good", model)  # other server instances start with this one
             if first is not None and (text := take(first)):
                 yield text
             async for chunk in rest:
                 if text := take(chunk):
                     yield text
+        except ProviderError:
+            raise
         except e.ClientError as err:
             details = str(err.details or "")
             code, reason = f"{err.code} {err.status or ''}".strip(), str(err.message or "")[:300]
             if err.code in (401, 403) or "API_KEY" in details or "API key" in details:
                 raise ProviderError("auth", "The AI service isn't configured on the server.", code, reason) from err
             if err.code == 429:
-                raise ProviderError("rate_limit", f"{CHARACTER} is getting a lot of messages — try again in a moment.", code, reason) from err
+                raise ProviderError("rate_limit", _BUSY_TEXT, code, reason) from err
             raise ProviderError("api", "The AI service had a problem. Please try again.", code, reason) from err
         except e.APIError as err:  # 5xx
             code, reason = f"{err.code} {err.status or ''}".strip(), str(err.message or "")[:300]

@@ -28,9 +28,6 @@ export function SecurityPage() {
   const ask = useStepUp();
   const [codes, setCodes] = useState<string[] | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [cidr, setCidr] = useState("");
-  const [label, setLabel] = useState("");
-  const [temp, setTemp] = useState(false);
   const [failuresOnly, setFailuresOnly] = useState(false);
   const [pw, setPw] = useState({ next: "", again: "" });
 
@@ -39,17 +36,6 @@ export function SecurityPage() {
     s.reload();
   };
   const fail = (e: unknown) => setMsg({ ok: false, text: e instanceof ApiError ? e.message : "That didn't work." });
-
-  const addAllow = (e: FormEvent) => {
-    e.preventDefault();
-    const entry = cidr.trim();
-    ask(`allow ${entry}`, async (st) => {
-      const r = await api.addAllow({ ...st, cidr: entry, label: label.trim(), hours: temp ? 24 : null });
-      setCidr("");
-      setLabel("");
-      done(`Allowed ${r.cidr}.`);
-    });
-  };
 
   const changePassword = (e: FormEvent) => {
     e.preventDefault();
@@ -88,14 +74,13 @@ export function SecurityPage() {
       <Loadable state={s}>
         {(d) => {
           const audit = failuresOnly ? d.audit.filter((r) => !r.ok) : d.audit;
-          const low = d.account.recoveryCodesLeft <= 3;
+          const low = d.account.mfa && d.account.recoveryCodesLeft <= 3;
           return (
             <>
               <div className="stats">
                 <Stat label="Sign-ins (7 days)" value={d.counts7d.loginOk} />
                 <Stat label="Failed sign-ins (7 days)" value={d.counts7d.loginFailed} />
-                <Stat label="Blocked addresses (7 days)" value={d.counts7d.gateDenied} hint="tried /me from outside the allowlist" />
-                <div className="stat">
+                {d.account.mfa && <div className="stat">
                   <span className="stat-label">Recovery codes left</span>
                   <span className="stat-value">{d.account.recoveryCodesLeft}</span>
                   {low && (
@@ -103,60 +88,10 @@ export function SecurityPage() {
                       <StatusIcon kind="warning" /> make a new set
                     </span>
                   )}
-                </div>
+                </div>}
               </div>
 
               <div className="grid">
-                <Card wide title="Who can reach /me">
-                  <p className="muted">
-                    Everyone else gets a plain "not found". Your current address is <code>{d.currentIp}</code>.
-                  </p>
-                  <DataTable
-                    head={["Address / range", "Label", "Added", "Expires", ""]}
-                    align={["l", "l", "l", "l", "r"]}
-                    rows={d.allowlist.map((e) => [
-                      <code key="c">{e.cidr}</code>,
-                      e.label || "–",
-                      `${fmtWhen(e.added_at)} · ${e.added_by}`,
-                      e.expires_at ? fmtWhen(e.expires_at) : "never",
-                      <button
-                        key="b"
-                        type="button"
-                        className="btn ghost small"
-                        onClick={() =>
-                          ask(`remove ${e.cidr}`, async (st) => {
-                            await api.removeAllow(e.id, st);
-                            done(`Removed ${e.cidr}.`);
-                          })
-                        }
-                      >
-                        Remove
-                      </button>,
-                    ])}
-                  />
-                  <form className="inline-form" onSubmit={addAllow}>
-                    <label>
-                      Address or range
-                      <input value={cidr} onChange={(e) => setCidr(e.target.value)} placeholder="203.0.113.7 or 100.64.0.0/10" required spellCheck={false} />
-                    </label>
-                    <label>
-                      Label
-                      <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Laptop at home" maxLength={60} />
-                    </label>
-                    <label className="check">
-                      <input type="checkbox" checked={temp} onChange={(e) => setTemp(e.target.checked)} /> Only for 24 hours
-                    </label>
-                    <div className="row">
-                      <button type="button" className="btn ghost" onClick={() => setCidr(d.currentIp)}>
-                        Use my current address
-                      </button>
-                      <button type="submit" className="btn primary">
-                        Add
-                      </button>
-                    </div>
-                  </form>
-                </Card>
-
                 <Card wide title="Signed-in sessions">
                   <DataTable
                     head={["Device", "Address", "Signed in", "Last active", ""]}
@@ -203,7 +138,7 @@ export function SecurityPage() {
                   )}
                 </Card>
 
-                <Card title="Recovery codes">
+                {d.account.mfa && <Card title="Recovery codes">
                   <p className="muted">Each code works once, instead of an authenticator code — for when your phone is lost. Making a new set cancels the old one.</p>
                   {codes ? (
                     <>
@@ -244,7 +179,7 @@ export function SecurityPage() {
                       Make a new set
                     </button>
                   )}
-                </Card>
+                </Card>}
 
                 <Card title="Password">
                   <Kv

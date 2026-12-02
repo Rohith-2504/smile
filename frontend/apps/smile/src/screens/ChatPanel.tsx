@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { detectIntent } from "@smile/character-engine";
 import { useHasCharacter, useMave } from "../character/MaveProvider";
 import { answering, react, thinking } from "../character/actions";
-import { api, streamChat, newSessionId, type Action, type ConversationSummary, type Mode, type Thought } from "../lib/api";
+import { api, streamChat, newSessionId, type Action, type ConversationSummary, type Mode, type PlanProposal, type Thought } from "../lib/api";
 import { track } from "../lib/analytics";
 import { setPrefs, usePrefs } from "../lib/prefs";
 import { onLink } from "../lib/router";
@@ -18,6 +18,9 @@ interface Bubble {
   kind?: "support" | "error";
   streaming?: boolean;
   thought?: Thought | null;
+  plan?: PlanProposal | null;
+  planStatus?: "draft" | "editing" | "sending" | "sent" | "error" | "cancelled";
+  planError?: string;
 }
 
 // session context lives in this tab: switching tabs or pages keeps the conversation
@@ -29,6 +32,14 @@ const MODES: { id: "auto" | Mode; label: string; hint: string }[] = [
   { id: "mischievous", label: "Mischievous", hint: "Teasing, comebacks, banter" },
 ];
 const STARTERS = ["Hi Maverick!", "Tell me something silly", "Give me a little thought for today", "Can you dance?", "Who are you, really?"];
+const QUICK_ACTIONS = [
+  { label: "Just talk", prompt: "Heyy, let's just chat casually." },
+  { label: "Make me laugh", prompt: "Tell me something funny or roast me gently 😂" },
+  { label: "Distract me", prompt: "Distract me for a minute — suggest something random!" },
+  { label: "I need advice", prompt: "I need a little honest advice." },
+  { label: "Just listen", prompt: "I just want to tell someone something without advice mode." },
+  { label: "Surprise me", prompt: "Surprise me with something fun!" },
+];
 const ACTION_CLIPS: Record<Action, string[]> = {
   dance: ["dance_groove", "dance_happy", "dance_goofy", "dance_sway", "dance_shoulder", "dance_cute"],
   sing: ["sing_gesture", "sing_idle"],
@@ -146,7 +157,7 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
           update(replyB.id, { content: reply });
         },
         onDone: (d) => {
-          update(replyB.id, { streaming: false, thought: d.thought });
+          update(replyB.id, { streaming: false, thought: d.thought, plan: d.plan ?? null, planStatus: d.plan ? "draft" : undefined });
           const voice = prefs.voiceReplies && prefs.sound;
           if (d.action && !voice) act(d.action);
           else react(instance, d.reaction, voice);
@@ -296,7 +307,26 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
                     <ThoughtCard t={b.thought} size="sm" />
                   </>
                 ) : (
-                  b.content || (b.streaming ? <span className="dots" role="status" aria-label="Maverick is typing"><i /><i /><i /></span> : null)
+                  b.content || (b.streaming ? <Typing /> : null)
+                )}
+                {b.plan && b.planStatus !== "cancelled" && (
+                  <PlanCard
+                    plan={b.plan}
+                    status={b.planStatus ?? "draft"}
+                    error={b.planError}
+                    onUpdate={(next) => update(b.id, { plan: next })}
+                    onEdit={() => update(b.id, { planStatus: b.planStatus === "editing" ? "draft" : "editing" })}
+                    onCancel={() => update(b.id, { planStatus: "cancelled" })}
+                    onNotify={async (p) => {
+                      update(b.id, { planStatus: "sending", planError: undefined });
+                      try {
+                        await api.createPlan({ sessionId: session.id, ...p, confirmed: true });
+                        update(b.id, { planStatus: "sent" });
+                      } catch (err) {
+                        update(b.id, { planStatus: "error", planError: err instanceof Error ? err.message : "Could not send plan." });
+                      }
+                    }}
+                  />
                 )}
               </div>
               <div className="msg-meta">
@@ -312,10 +342,20 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
         })}
       </div>
 
-      {last?.kind === "error" && !busy && (
+        {last?.kind === "error" && !busy && (
         <button className="btn small retry" onClick={retry}>
           <Icon name="retry" size={16} /> Try again
         </button>
+      )}
+
+      {!busy && (
+        <div className="chips" style={{ padding: "4px 0 8px", overflowX: "auto", flexWrap: "nowrap" }}>
+          {QUICK_ACTIONS.map((qa) => (
+            <button key={qa.label} type="button" className="chip" style={{ whiteSpace: "nowrap" }} onClick={() => void send(qa.prompt)}>
+              {qa.label}
+            </button>
+          ))}
+        </div>
       )}
 
       <form
@@ -429,3 +469,86 @@ function VoiceInput({ onText }: { onText: (t: string) => void }) {
   );
 }
 
+
+/** "Typing…" dots; after a few seconds without words, say so — the AI service is sometimes slow to start. */
+function PlanCard({
+  plan,
+  status,
+  error,
+  onUpdate,
+  onEdit,
+  onCancel,
+  onNotify,
+}: {
+  plan: PlanProposal;
+  status: "draft" | "editing" | "sending" | "sent" | "error";
+  error?: string;
+  onUpdate: (p: PlanProposal) => void;
+  onEdit: () => void;
+  onCancel: () => void;
+  onNotify: (p: PlanProposal) => void;
+}) {
+  return (
+    <div style={{ marginTop: 10, padding: 12, borderRadius: 12, border: "1px solid var(--border, rgba(0,0,0,0.12))", background: "rgba(255,255,255,0.55)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+        <strong>{plan.title}</strong>
+        <span className="pill soft">{status === "sent" ? "Sent to Mave ✓" : "Awaiting confirmation"}</span>
+      </div>
+      {status === "editing" ? (
+        <div style={{ display: "grid", gap: 6, marginBottom: 8 }}>
+          <input value={plan.title} onChange={(e) => onUpdate({ ...plan, title: e.target.value })} placeholder="Plan title" />
+          <input value={plan.activity} onChange={(e) => onUpdate({ ...plan, activity: e.target.value })} placeholder="Activity" />
+          <input value={plan.proposedDate ?? ""} onChange={(e) => onUpdate({ ...plan, proposedDate: e.target.value })} placeholder="Proposed date" />
+          <input value={plan.proposedTime ?? ""} onChange={(e) => onUpdate({ ...plan, proposedTime: e.target.value })} placeholder="Proposed time" />
+          <input value={plan.location ?? ""} onChange={(e) => onUpdate({ ...plan, location: e.target.value })} placeholder="Location (optional)" />
+          <input value={plan.notes ?? ""} onChange={(e) => onUpdate({ ...plan, notes: e.target.value })} placeholder="Notes (optional)" />
+        </div>
+      ) : (
+        <div className="small" style={{ display: "grid", gap: 2, marginBottom: 8 }}>
+          <div>Activity: {plan.activity}</div>
+          {plan.proposedDate && <div>Date: {plan.proposedDate}</div>}
+          {plan.proposedTime && <div>Time: {plan.proposedTime}</div>}
+          {plan.location && <div>Location: {plan.location}</div>}
+          {plan.notes && <div>Notes: {plan.notes}</div>}
+        </div>
+      )}
+      {status !== "sent" && (
+        <p className="muted small" style={{ margin: "4px 0 8px" }}>
+          This will share the plan details you see here with Mave.
+        </p>
+      )}
+      {error && <p className="small" style={{ color: "crimson", margin: "4px 0 8px" }}>{error}</p>}
+      {status !== "sent" && (
+        <div className="row tight" style={{ flexWrap: "wrap", gap: 6 }}>
+          <button type="button" className="btn small" disabled={status === "sending"} onClick={() => onNotify(plan)}>
+            {status === "sending" ? "Sending…" : status === "error" ? "Retry notify Mave" : "Notify Mave about this plan"}
+          </button>
+          <button type="button" className="btn small ghost" onClick={onEdit}>
+            {status === "editing" ? "Done editing" : "Edit plan"}
+          </button>
+          <button type="button" className="btn small ghost" onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Typing() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 8000);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <span className="typing" role="status" aria-label={slow ? "Maverick is taking a moment" : "Maverick is typing"}>
+      <span className="dots" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+      {slow && <span className="muted small">Taking a moment — the AI is busy, hang on…</span>}
+    </span>
+  );
+}

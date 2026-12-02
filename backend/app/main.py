@@ -16,7 +16,7 @@ from .admin import routes as admin_routes
 from .admin.gate import gate_middleware
 from .config import settings
 from .web import mount_website
-from .routes import chat, events, experience, history, privacy, profile, thoughts
+from .routes import chat, events, experience, history, plans, privacy, profile, thoughts
 from .services import ai
 
 
@@ -89,6 +89,8 @@ def health() -> dict:
 
 app.include_router(history.router)  # before chat: /api/chat/conversations
 app.include_router(chat.router)
+app.include_router(plans.router)
+app.include_router(plans.invitations_router)
 app.include_router(experience.router)
 app.include_router(thoughts.router)
 app.include_router(privacy.router)

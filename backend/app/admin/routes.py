@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from ..config import settings
 from ..security import client_ip, rate_limit
+from ..services import rag
 from .. import db, maintenance
 from . import auth, stats
 from .gate import breakglass_global, breakglass_per_ip, not_found, require_csrf, require_owner, request_ip
@@ -23,10 +24,10 @@ def _ip(request: Request) -> str:
 
 
 class StepUp(BaseModel):
-    """Re-confirmation for any change: current password + a fresh authenticator code."""
+    """Re-confirmation for any change: current password (+ a fresh authenticator code if one is set up)."""
 
     password: str = Field(min_length=1, max_length=256)
-    code: str = Field(min_length=6, max_length=8)
+    code: str | None = Field(default=None, max_length=8)
 
 
 def _step_up(request: Request, body: StepUp, action: str) -> None:
@@ -36,7 +37,10 @@ def _step_up(request: Request, body: StepUp, action: str) -> None:
         auth.audit(_ip(request), action, {"reason": f"step_up_{why}"}, ok=False)
         if why == "locked" or auth.locked_until():
             raise HTTPException(status_code=429, detail="Too many failed attempts. The account is locked for now.")
-        raise HTTPException(status_code=403, detail="Password or code didn't match. Use a fresh code from your authenticator.")
+        raise HTTPException(
+            status_code=403,
+            detail="Password or code didn't match. Use a fresh code from your authenticator." if auth.has_mfa() else "That password didn't match.",
+        )
 
 
 # ---------------------------------------------------------------- sign-in
@@ -44,7 +48,13 @@ def _step_up(request: Request, body: StepUp, action: str) -> None:
 def status(request: Request) -> dict:
     rate_limit(request, "admin", 120)
     lu = auth.locked_until()
-    return {"initialised": auth.owner() is not None, "lockedUntil": lu.isoformat(timespec="seconds") if lu else None}
+    o = auth.owner()
+    return {
+        "initialised": o is not None,
+        "lockedUntil": lu.isoformat(timespec="seconds") if lu else None,
+        "mfa": auth.has_mfa(o),  # False = the sign-in asks for the password only
+        "ipGate": settings.admin_ip_gate,
+    }
 
 
 class LoginBody(BaseModel):
@@ -61,11 +71,11 @@ def login(body: LoginBody, request: Request, response: Response) -> dict:
     if not ok:
         auth.audit(ip, "login", {"reason": why}, ok=False)
         if why == "not_initialised":
-            raise HTTPException(status_code=409, detail="No owner account yet. Run the setup command on the server (OWNER_ACCESS.md).")
+            raise HTTPException(status_code=409, detail="No owner account yet. Run the setup command: python -m app.admin_cli init")
         lu = auth.locked_until()
         if lu:
             raise HTTPException(status_code=429, detail=f"Too many failed attempts. Try again after {lu.strftime('%H:%M')} UTC.")
-        raise HTTPException(status_code=401, detail="That didn't work. Check your password and code.")
+        raise HTTPException(status_code=401, detail="That didn't work. Check your password and code." if auth.has_mfa() else "That password didn't work.")
     token = auth.create_session(ip, request.headers.get("user-agent", ""))
     auth.audit(ip, "login", {"method": why})
     response.set_cookie(
@@ -218,7 +228,16 @@ class ConfigUpdate(StepUp):
     settings: dict[str, str | int | bool]
 
 
-_LIMITS = {"event_retention_days": (1, 3650), "request_log_days": (1, 365), "memory_retention_days": (0, 3650)}
+_LIMITS = {
+    "event_retention_days": (1, 3650),
+    "request_log_days": (1, 365),
+    "memory_retention_days": (0, 3650),
+    "persona_playfulness": (1, 10),
+    "persona_humor": (1, 10),
+    "persona_telugish_mix": (1, 10),
+    "persona_emotional_sensitivity": (1, 10),
+}
+_LENGTH_CHOICES = {"short", "balanced", "thoughtful"}
 
 
 @router.put("/config")
@@ -230,6 +249,11 @@ def config_update(body: ConfigUpdate, request: Request, s: dict = Owner) -> dict
             if isinstance(v, bool) or not str(v).isdigit() or not lo <= int(v) <= hi:
                 raise HTTPException(status_code=422, detail=f"{k} must be a whole number from {lo} to {hi}.")
             clean[k] = str(int(v))
+        elif k == "persona_response_length":
+            val = str(v).strip().lower()
+            if val not in _LENGTH_CHOICES:
+                raise HTTPException(status_code=422, detail="persona_response_length must be short, balanced, or thoughtful.")
+            clean[k] = val
         elif k == "breakglass_enabled":
             if not isinstance(v, bool):
                 raise HTTPException(status_code=422, detail="breakglass_enabled must be true or false.")
@@ -290,3 +314,218 @@ def security(request: Request, s: dict = Owner) -> dict:
 @router.get("/config")
 def config(s: dict = Owner) -> dict:
     return stats.config()
+
+
+# ---------------------------------------------------------------- saved conversations (owner view)
+@router.get("/conversation-logs")
+def conversation_logs(s: dict = Owner) -> list[dict]:
+    rows = db.q(
+        "SELECT l.id, l.session_id, l.visitor_name, l.title, l.provider, l.created_at, l.updated_at, COUNT(m.id) AS n "
+        "FROM conversation_logs l LEFT JOIN conversation_log_messages m ON m.log_id = l.id "
+        "GROUP BY l.id ORDER BY l.updated_at DESC LIMIT 100"
+    )
+    return [
+        {
+            "id": r["id"],
+            "sessionId": r["session_id"],
+            "visitorName": r["visitor_name"],
+            "title": r["title"],
+            "provider": r["provider"],
+            "createdAt": r["created_at"],
+            "updatedAt": r["updated_at"],
+            "messages": int(r["n"]),
+        }
+        for r in rows
+    ]
+
+
+@router.get("/conversation-logs/{log_id}")
+def conversation_log_detail(log_id: str, s: dict = Owner) -> dict:
+    rows = db.q("SELECT * FROM conversation_logs WHERE id = ?", (log_id,))
+    if not rows:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    msgs = db.q("SELECT id, role, content, mode, emotion, animation, at FROM conversation_log_messages WHERE log_id = ? ORDER BY id", (log_id,))
+    r = rows[0]
+    return {
+        "id": r["id"],
+        "visitorName": r["visitor_name"],
+        "title": r["title"],
+        "provider": r["provider"],
+        "createdAt": r["created_at"],
+        "updatedAt": r["updated_at"],
+        "messages": [
+            {
+                "id": m["id"],
+                "role": m["role"],
+                "content": m["content"],
+                "mode": m["mode"],
+                "emotion": m["emotion"],
+                "animation": m["animation"],
+                "at": m["at"],
+            }
+            for m in msgs
+        ],
+    }
+
+
+@router.delete("/conversation-logs/{log_id}", status_code=204)
+def delete_conversation_log(log_id: str, request: Request, s: dict = Owner) -> Response:
+    if not db.x("DELETE FROM conversation_logs WHERE id = ?", (log_id,)):
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    auth.audit(_ip(request), "conversation_log_deleted", {"id": log_id})
+    return Response(status_code=204)
+
+
+# ---------------------------------------------------------------- plans ("Notify Mave")
+@router.get("/plans")
+def admin_plans(s: dict = Owner) -> list[dict]:
+    rows = db.q("SELECT * FROM plans ORDER BY id DESC LIMIT 100")
+    return [
+        {
+            "id": r["id"],
+            "sessionId": r["session_id"],
+            "title": r["title"],
+            "activity": r["activity"],
+            "proposedDate": r["proposed_date"],
+            "proposedTime": r["proposed_time"],
+            "location": r["location"],
+            "notes": r["notes"],
+            "visitorMessage": r["visitor_message"],
+            "status": r["status"],
+            "ownerNote": r["owner_note"],
+            "createdAt": r["created_at"],
+            "updatedAt": r["updated_at"],
+        }
+        for r in rows
+    ]
+
+
+class PlanUpdate(BaseModel):
+    status: str = Field(pattern=r"^(proposed|accepted|declined|rescheduled|discussed|completed|cancelled)$")
+    ownerNote: str = Field(default="", max_length=300)
+
+
+@router.put("/plans/{plan_id}")
+def admin_update_plan(plan_id: int, body: PlanUpdate, request: Request, s: dict = Owner) -> dict:
+    n = db.x(
+        "UPDATE plans SET status = ?, owner_note = ?, updated_at = ? WHERE id = ?",
+        (body.status, body.ownerNote.strip(), db.now(), plan_id),
+    )
+    if not n:
+        raise HTTPException(status_code=404, detail="Plan not found.")
+    auth.audit(_ip(request), "plan_updated", {"id": plan_id, "status": body.status})
+    r = db.q("SELECT * FROM plans WHERE id = ?", (plan_id,))[0]
+    return {"ok": True, "id": r["id"], "status": r["status"], "ownerNote": r["owner_note"]}
+
+
+# ---------------------------------------------------------------- owner-created invitations ("Plans & Surprises")
+@router.get("/invitations")
+def admin_invitations(s: dict = Owner) -> list[dict]:
+    rows = db.q("SELECT * FROM invitations ORDER BY id DESC LIMIT 50")
+    out = []
+    for r in rows:
+        counts = {x["response"]: int(x["n"]) for x in db.q("SELECT response, COUNT(*) AS n FROM invitation_responses WHERE invitation_id = ? GROUP BY response", (r["id"],))}
+        out.append(
+            {
+                "id": r["id"],
+                "title": r["title"],
+                "description": r["description"],
+                "scheduledDate": r["scheduled_date"],
+                "scheduledTime": r["scheduled_time"],
+                "activityType": r["activity_type"],
+                "destination": r["destination"],
+                "message": r["message"],
+                "active": bool(r["active"]),
+                "responses": counts,
+                "createdAt": r["created_at"],
+            }
+        )
+    return out
+
+
+class InvitationBody(BaseModel):
+    title: str = Field(min_length=1, max_length=100)
+    description: str = Field(default="", max_length=400)
+    scheduledDate: str = Field(default="", max_length=40)
+    scheduledTime: str = Field(default="", max_length=40)
+    activityType: str = Field(default="surprise", max_length=40)
+    destination: str = Field(default="/surprises", max_length=120)
+    message: str = Field(default="", max_length=300)
+    active: bool = True
+
+
+@router.post("/invitations", status_code=201)
+def admin_create_invitation(body: InvitationBody, request: Request, s: dict = Owner) -> dict:
+    now = db.now()
+    iid = db.x(
+        "INSERT INTO invitations (title, description, scheduled_date, scheduled_time, activity_type, destination, message, active, created_at, updated_at) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?)",
+        (
+            body.title.strip(),
+            body.description.strip(),
+            body.scheduledDate.strip(),
+            body.scheduledTime.strip(),
+            body.activityType.strip() or "surprise",
+            body.destination.strip() or "/surprises",
+            body.message.strip(),
+            int(body.active),
+            now,
+            now,
+        ),
+    )
+    auth.audit(_ip(request), "invitation_created", {"id": iid, "title": body.title})
+    return {"ok": True, "id": iid}
+
+
+@router.put("/invitations/{inv_id}/toggle")
+def admin_toggle_invitation(inv_id: int, request: Request, s: dict = Owner) -> dict:
+    rows = db.q("SELECT active FROM invitations WHERE id = ?", (inv_id,))
+    if not rows:
+        raise HTTPException(status_code=404, detail="Invitation not found.")
+    nxt = 0 if rows[0]["active"] else 1
+    db.x("UPDATE invitations SET active = ?, updated_at = ? WHERE id = ?", (nxt, db.now(), inv_id))
+    auth.audit(_ip(request), "invitation_toggled", {"id": inv_id, "active": bool(nxt)})
+    return {"ok": True, "active": bool(nxt)}
+
+
+@router.delete("/invitations/{inv_id}", status_code=204)
+def admin_delete_invitation(inv_id: int, request: Request, s: dict = Owner) -> Response:
+    if not db.x("DELETE FROM invitations WHERE id = ?", (inv_id,)):
+        raise HTTPException(status_code=404, detail="Invitation not found.")
+    auth.audit(_ip(request), "invitation_deleted", {"id": inv_id})
+    return Response(status_code=204)
+
+
+# ---------------------------------------------------------------- RAG knowledge base
+@router.get("/knowledge")
+def admin_knowledge(s: dict = Owner) -> dict:
+    return {"status": rag.status(), "docs": rag.list_docs()}
+
+
+class KnowledgeDocBody(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    category: str = Field(default="general", pattern=r"^[a-z_]{1,30}$")
+    tags: str = Field(default="", max_length=200)
+    content: str = Field(min_length=1, max_length=12000)
+
+
+@router.post("/knowledge", status_code=201)
+def admin_add_knowledge(body: KnowledgeDocBody, request: Request, s: dict = Owner) -> dict:
+    did = rag.add_doc(title=body.title, category=body.category, tags=body.tags, content=body.content)
+    auth.audit(_ip(request), "knowledge_added", {"id": did, "title": body.title})
+    return {"ok": True, "id": did, "status": rag.status()}
+
+
+@router.delete("/knowledge/{doc_id}", status_code=204)
+def admin_delete_knowledge(doc_id: int, request: Request, s: dict = Owner) -> Response:
+    if not rag.delete_doc(doc_id):
+        raise HTTPException(status_code=404, detail="Document not found.")
+    auth.audit(_ip(request), "knowledge_deleted", {"id": doc_id})
+    return Response(status_code=204)
+
+
+@router.post("/knowledge/reindex")
+def admin_reindex_knowledge(request: Request, s: dict = Owner) -> dict:
+    n = rag.reindex()
+    auth.audit(_ip(request), "knowledge_reindexed", {"chunks": n})
+    return {"ok": True, "indexedChunks": n, "status": rag.status()}

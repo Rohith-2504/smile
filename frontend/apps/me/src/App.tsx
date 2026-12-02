@@ -6,6 +6,7 @@ import { ConfigPage } from "./sections/Config";
 import { DataPage, SitePage, ThoughtsPage } from "./sections/Content";
 import { ConsentPage, ErrorsPage, MemoryPage, SystemPage } from "./sections/Operations";
 import { NamesPage } from "./sections/Names";
+import { KnowledgePage, PlansPage } from "./sections/PlansKnowledge";
 import { SecurityPage } from "./sections/Security";
 import { StepUpProvider } from "./ui";
 
@@ -28,6 +29,8 @@ const GROUPS: { label: string; items: Section[] }[] = [
     label: "Content",
     items: [
       { id: "thoughts", label: "Thoughts & shayari", render: () => <ThoughtsPage /> },
+      { id: "knowledge", label: "Knowledge Base (RAG)", render: () => <KnowledgePage /> },
+      { id: "plans", label: "Plans (Notify Mave)", render: () => <PlansPage /> },
       { id: "site", label: "Site & character", render: () => <SitePage /> },
     ],
   },
@@ -123,7 +126,7 @@ export function App() {
           setBanner(
             r.method === "recovery_code"
               ? `You signed in with a recovery code — ${r.recoveryCodesLeft} left. If your phone is lost, make a new set under Security.`
-              : r.recoveryCodesLeft <= 3
+              : r.method === "totp" && r.recoveryCodesLeft <= 3
                 ? `Only ${r.recoveryCodesLeft} recovery codes left — make a new set under Security.`
                 : null,
           );

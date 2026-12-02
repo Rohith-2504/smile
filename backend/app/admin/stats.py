@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from .. import db
 from ..config import settings
-from ..services import ai
+from ..services import ai, rag
 from . import auth
 
 STARTED = time.time()
@@ -345,11 +345,13 @@ def security(current_session_id: int, current_ip: str) -> dict:
             "createdAt": o.get("created_at"),
             "passwordChangedAt": o.get("password_changed_at"),
             "recoveryCodesLeft": auth.recovery_codes_left(),
+            "mfa": auth.has_mfa(o or None),
             "failedAttempts": o.get("failed_count", 0),
             "lockedUntil": lu.isoformat(timespec="seconds") if lu else None,
         },
         "sessions": [dict(s, current=s["id"] == current_session_id) for s in auth.active_sessions()],
         "allowlist": auth.allowlist(),
+        "ipGate": settings.admin_ip_gate,
         "counts7d": {
             "loginOk": _one("SELECT COUNT(*) FROM admin_audit WHERE action = 'login' AND ok = 1 AND at >= ?", (week,)),
             "loginFailed": _one("SELECT COUNT(*) FROM admin_audit WHERE action = 'login' AND ok = 0 AND at >= ?", (week,)),
@@ -367,6 +369,8 @@ def config() -> dict:
             "claudeModel": settings.claude_model,
             "claudeEffort": settings.claude_effort,
             "geminiModel": settings.gemini_model,
+            "geminiTemperature": settings.gemini_temperature,
+            "geminiMaxOutputTokens": settings.gemini_max_output_tokens,
             "allowedOrigins": settings.allowed_origins,
             "adminOrigins": settings.admin_origins,
             "trustedProxies": settings.trusted_proxies,
@@ -376,5 +380,6 @@ def config() -> dict:
             "priceInPerMTok": settings.price_in_per_mtok,
             "priceOutPerMTok": settings.price_out_per_mtok,
         },
+        "rag": rag.status(),
         "today": date.today().isoformat(),
     }

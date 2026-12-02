@@ -169,15 +169,3 @@ def find_by_reference(ref: str) -> str | None:
         if reference(r["id"]) == ref:
             return r["id"]
     return None
-
-
-@router.delete("/api/data", status_code=204)
-def delete_all_data(request: Request, response: Response) -> Response:
-    """Forget this visitor entirely."""
-    rate_limit(request, "api", settings.api_rate_per_min)
-    vid = visitor_id(request)
-    out = Response(status_code=204)
-    if vid:
-        forget(vid)
-    out.delete_cookie(VISITOR_COOKIE, path="/")
-    return out

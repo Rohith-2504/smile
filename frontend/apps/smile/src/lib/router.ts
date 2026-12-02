@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 export const MAVE_TABS = ["chat", "wardrobe", "expressions", "animations", "activities", "bike"] as const;
 export type MaveTab = (typeof MAVE_TABS)[number];
 
-export type Page = "home" | "mave" | "moments" | "thoughts" | "surprises" | "settings" | "about";
+export type Page = "home" | "play" | "mave" | "moments" | "thoughts" | "surprises" | "music" | "world" | "settings" | "about";
 export interface Location {
   page: Page;
   tab?: MaveTab;
@@ -19,10 +19,8 @@ export interface Location {
 const REDIRECTS: Record<string, string> = {
   "/home": "/",
   "/chat": "/mave/chat",
-  "/play": "/moments",
   "/reminders": "/moments#reminders",
   "/surprise": "/surprises",
-  "/music": "/mave/activities",
   "/wardrobe": "/mave/wardrobe",
 };
 
@@ -41,7 +39,7 @@ function parse(): Location {
     const tab = (MAVE_TABS as readonly string[]).includes(parts[1] ?? "") ? (parts[1] as MaveTab) : "chat";
     return { page: "mave", tab, path, query, hash };
   }
-  const pages: Page[] = ["moments", "thoughts", "surprises", "settings", "about"];
+  const pages: Page[] = ["play", "moments", "thoughts", "surprises", "music", "world", "settings", "about"];
   const page = (pages as string[]).includes(first) ? (first as Page) : "home";
   return { page, path, query, hash };
 }

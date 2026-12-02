@@ -169,22 +169,31 @@ def owner() -> dict | None:
     return dict(rows[0]) if rows else None
 
 
-def create_owner(password: str) -> tuple[str, list[str]]:
-    """(Re)create the owner. Returns (TOTP secret, recovery codes) — shown once. Revokes every session."""
+def create_owner(password: str, mfa: bool = False) -> tuple[str, list[str]]:
+    """(Re)create the owner. Password only by default; with mfa=True also an authenticator (TOTP) + recovery codes.
+    Returns (TOTP secret, recovery codes) — shown once ("" and [] without mfa). Revokes every session."""
     problem = password_problem(password)
     if problem:
         raise ValueError(problem)
-    secret = new_totp_secret()
+    secret = new_totp_secret() if mfa else ""
     now = _utc()
     db.x("DELETE FROM admin")
+    db.x("DELETE FROM admin_recovery_codes")
     db.x(
         "INSERT INTO admin (id, password_hash, totp_secret_enc, created_at, password_changed_at) VALUES (1, ?, ?, ?, ?)",
-        (hash_password(password), encrypt_secret(secret, password), now, now),
+        (hash_password(password), encrypt_secret(secret, password) if mfa else "", now, now),
     )
-    codes = new_recovery_codes()
-    store_recovery_codes(codes)
+    codes = new_recovery_codes() if mfa else []
+    if codes:
+        store_recovery_codes(codes)
     revoke_all_sessions()
     return secret, codes
+
+
+def has_mfa(o: dict | None = None) -> bool:
+    """Does the owner sign in with an authenticator code too? (False = password only.)"""
+    o = owner() if o is None else o
+    return bool(o and o.get("totp_secret_enc"))
 
 
 def remove_owner() -> None:
@@ -200,8 +209,8 @@ def change_password(old: str, new: str) -> None:
     problem = password_problem(new)
     if problem:
         raise ValueError(problem)
-    secret = decrypt_secret(o["totp_secret_enc"], old)
-    db.x("UPDATE admin SET password_hash = ?, totp_secret_enc = ?, password_changed_at = ? WHERE id = 1", (hash_password(new), encrypt_secret(secret, new), _utc()))
+    blob = encrypt_secret(decrypt_secret(o["totp_secret_enc"], old), new) if has_mfa(o) else ""
+    db.x("UPDATE admin SET password_hash = ?, totp_secret_enc = ?, password_changed_at = ? WHERE id = 1", (hash_password(new), blob, _utc()))
 
 
 def locked_until() -> datetime | None:
@@ -223,7 +232,8 @@ def _record_failure() -> None:
 
 
 def check_login(password: str, code: str | None, recovery: str | None) -> tuple[bool, str]:
-    """Password + (TOTP or a recovery code). Returns (ok, reason). Failures count toward lockout."""
+    """Password (+ TOTP or a recovery code when the owner set up an authenticator). Returns (ok, reason).
+    Failures count toward lockout."""
     o = owner()
     if not o:
         return False, "not_initialised"
@@ -232,7 +242,9 @@ def check_login(password: str, code: str | None, recovery: str | None) -> tuple[
     if not verify_password(password, o["password_hash"]):
         _record_failure()
         return False, "bad_credentials"
-    if recovery:
+    if not has_mfa(o):
+        method = "password"
+    elif recovery:
         if not use_recovery_code(recovery):
             _record_failure()
             return False, "bad_credentials"
@@ -343,6 +355,11 @@ DEFAULT_SETTINGS = {
     "request_log_days": "14",  # API request metrics
     "memory_retention_days": "0",  # 0 = keep until the visitor deletes them
     "breakglass_enabled": "true",  # emergency IP unlock with password + code + recovery code
+    "persona_playfulness": "7",  # 1..10
+    "persona_humor": "7",  # 1..10
+    "persona_response_length": "balanced",  # short | balanced | thoughtful
+    "persona_telugish_mix": "6",  # 1..10
+    "persona_emotional_sensitivity": "8",  # 1..10
 }
 
 

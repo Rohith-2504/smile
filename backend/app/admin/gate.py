@@ -66,7 +66,7 @@ async def gate_middleware(request: Request, call_next):
     path = request.scope["path"]
     if not is_admin_path(path):
         return await call_next(request)
-    if not (path == BREAKGLASS_PATH and request.method == "POST"):
+    if settings.admin_ip_gate and not (path == BREAKGLASS_PATH and request.method == "POST"):
         ok, ip = request_ip(request)
         if not ok:
             _audit_denial(ip, path)

@@ -34,8 +34,11 @@ def env(tmp_path: Path, monkeypatch):
     gate._denials.clear()
     t = {"now": 1_800_000_000.0}
     monkeypatch.setattr(auth, "clock", lambda: t["now"])
+    # these tests cover the optional hardening: the network allowlist (SMILE_ADMIN_IP_GATE) + an authenticator.
+    # The default (password only, from anywhere) is covered in test_admin_password_only.py.
+    monkeypatch.setattr(type(settings), "admin_ip_gate", property(lambda s: True), raising=False)
     e = Env()
-    e.secret, e.codes = auth.create_owner(PW)
+    e.secret, e.codes = auth.create_owner(PW, mfa=True)
     auth.allow("127.0.0.1/32", "test machine", "test")
 
     def code() -> str:  # a fresh authenticator code (the clock moves one 30 s step each time)
@@ -298,7 +301,7 @@ def test_cli_setup_and_recovery(env, monkeypatch, capsys):
     auth.remove_owner()
     db.x("DELETE FROM admin_allowlist")
     monkeypatch.setenv("SMILE_INIT_PASSWORD", "cli-test-passphrase-42")
-    cli(["init", "--allow-local"])
+    cli(["init", "--allow-local", "--authenticator"])
     out = capsys.readouterr().out
     assert "otpauth://totp/Smile:owner?secret=" in out and out.count("-") >= 10
     assert {e["cidr"] for e in auth.allowlist()} == {"127.0.0.1/32", "::1/128"}

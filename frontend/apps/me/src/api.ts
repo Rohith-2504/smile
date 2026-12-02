@@ -65,9 +65,16 @@ export interface VisitorNames {
   items: { reference: string; name: string; nameSetAt: string; firstSeen: string; lastSeen: string | null }[];
 }
 
+export interface OwnerStatus {
+  initialised: boolean;
+  lockedUntil: string | null;
+  mfa: boolean; // false = password only
+  ipGate: boolean;
+}
+
 export interface StepUp {
   password: string;
-  code: string;
+  code?: string;
 }
 export interface SessionInfo {
   createdAt: string;
@@ -79,9 +86,9 @@ export interface SessionInfo {
 }
 
 export const api = {
-  status: () => call<{ initialised: boolean; lockedUntil: string | null }>("/status", {}, true),
+  status: () => call<OwnerStatus>("/status", {}, true),
   login: (b: { password: string; code?: string; recoveryCode?: string }) =>
-    post<{ ok: true; method: "totp" | "recovery_code"; recoveryCodesLeft: number }>("/login", b, true),
+    post<{ ok: true; method: "password" | "totp" | "recovery_code"; recoveryCodesLeft: number }>("/login", b, true),
   logout: () => post<{ ok: true }>("/logout", undefined, true),
   session: () => call<SessionInfo>("/session", {}, true),
 
@@ -111,6 +118,94 @@ export const api = {
   updateSite: (b: Partial<{ greeting: string; intro: string; disabledClips: string[]; disabledItems: string[]; disabledFeatures: string[] }>) =>
     call<SiteInfo>("/site", { method: "PUT", body: JSON.stringify(b) }),
   health: () => call<HealthInfo>("/health"),
+
+  conversationLogs: () =>
+    call<{ id: string; sessionId: string; visitorName: string | null; title: string; provider: string; createdAt: string; updatedAt: string; messages: number }[]>(
+      "/conversation-logs",
+    ),
+  conversationLog: (id: string) =>
+    call<{
+      id: string;
+      visitorName: string | null;
+      title: string;
+      provider: string;
+      createdAt: string;
+      updatedAt: string;
+      messages: { id: number; role: string; content: string; mode: string | null; emotion: string | null; animation: string | null; at: string }[];
+    }>(`/conversation-logs/${id}`),
+  deleteConversationLog: (id: string) => call<void>(`/conversation-logs/${id}`, { method: "DELETE" }),
+
+  plans: () =>
+    call<
+      {
+        id: number;
+        sessionId: string;
+        title: string;
+        activity: string;
+        proposedDate: string;
+        proposedTime: string;
+        location: string;
+        notes: string;
+        visitorMessage: string;
+        status: string;
+        ownerNote: string;
+        createdAt: string;
+        updatedAt: string;
+      }[]
+    >("/plans"),
+  updatePlan: (id: number, b: { status: string; ownerNote: string }) =>
+    call<{ ok: boolean; id: number; status: string; ownerNote: string }>(`/plans/${id}`, { method: "PUT", body: JSON.stringify(b) }),
+
+  invitations: () =>
+    call<
+      {
+        id: number;
+        title: string;
+        description: string;
+        scheduledDate: string;
+        scheduledTime: string;
+        activityType: string;
+        destination: string;
+        message: string;
+        active: boolean;
+        responses: Record<string, number>;
+        createdAt: string;
+      }[]
+    >("/invitations"),
+  createInvitation: (b: {
+    title: string;
+    description: string;
+    scheduledDate: string;
+    scheduledTime: string;
+    activityType: string;
+    destination: string;
+    message: string;
+    active: boolean;
+  }) => post<{ ok: boolean; id: number }>("/invitations", b),
+  toggleInvitation: (id: number) => call<{ ok: boolean; active: boolean }>(`/invitations/${id}/toggle`, { method: "PUT" }),
+  deleteInvitation: (id: number) => call<void>(`/invitations/${id}`, { method: "DELETE" }),
+
+  knowledge: () =>
+    call<{
+      status: { indexedChunks: number; categories: Record<string, number> };
+      docs: {
+        id: number;
+        title: string;
+        category: string;
+        tags: string;
+        content: string;
+        source: string;
+        permissionLevel: string;
+        version: number;
+        enabled: boolean;
+        createdAt: string;
+        updatedAt: string;
+      }[];
+    }>("/knowledge"),
+  addKnowledge: (b: { title: string; category: string; tags: string; content: string }) =>
+    post<{ ok: boolean; id: number; status: { indexedChunks: number; categories: Record<string, number> } }>("/knowledge", b),
+  deleteKnowledge: (id: number) => call<void>(`/knowledge/${id}`, { method: "DELETE" }),
+  reindexKnowledge: () => post<{ ok: boolean; indexedChunks: number; status: { indexedChunks: number; categories: Record<string, number> } }>("/knowledge/reindex"),
   deleteVisitor: (b: StepUp & { reference: string }) => post<{ ok: true }>("/visitor-data/delete", b),
   names: () => call<VisitorNames>("/names?limit=1000"),
   removeName: (reference: string) => post<{ ok: true }>(`/names/${encodeURIComponent(reference)}/remove`),

@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, ApiError } from "./api";
+import { api, ApiError, type OwnerStatus } from "./api";
 import { fmtWhen } from "./format";
 
 export function Login({ onSignedIn, notice }: { onSignedIn: (r: { method: string; recoveryCodesLeft: number }) => void; notice?: string | null }) {
-  const [status, setStatus] = useState<{ initialised: boolean; lockedUntil: string | null } | null>(null);
+  const [status, setStatus] = useState<OwnerStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -24,7 +24,9 @@ export function Login({ onSignedIn, notice }: { onSignedIn: (r: { method: string
     setBusy(true);
     setError(null);
     try {
-      const r = await api.login(useRecovery ? { password, recoveryCode: recovery.trim() } : { password, code: code.replace(/\s/g, "") });
+      const r = await api.login(
+        !status?.mfa ? { password } : useRecovery ? { password, recoveryCode: recovery.trim() } : { password, code: code.replace(/\s/g, "") },
+      );
       setPassword("");
       onSignedIn(r);
     } catch (err) {
@@ -53,11 +55,11 @@ export function Login({ onSignedIn, notice }: { onSignedIn: (r: { method: string
         ) : status && !status.initialised ? (
           <div className="setup">
             <h1>Set up the owner account</h1>
-            <p>There's no owner account yet. On the server, from the <code>backend</code> folder, run:</p>
+            <p>There's no owner account yet. From the <code>backend</code> folder (with the same <code>DATABASE_URL</code> as the site), run:</p>
             <pre>
-              <code>.venv\Scripts\python -m app.admin_cli init --allow-local</code>
+              <code>.venv\Scripts\python -m app.admin_cli init</code>
             </pre>
-            <p className="muted">It asks for a password, shows a QR code for your authenticator app and prints your recovery codes. Then reload this page.</p>
+            <p className="muted">It asks you to choose a password. Then reload this page.</p>
           </div>
         ) : (
           <form onSubmit={submit} aria-describedby={error ? "login-error" : undefined}>
@@ -71,7 +73,7 @@ export function Login({ onSignedIn, notice }: { onSignedIn: (r: { method: string
               Password
               <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus />
             </label>
-            {useRecovery ? (
+            {!status?.mfa ? null : useRecovery ? (
               <label>
                 Recovery code
                 <input
@@ -107,9 +109,11 @@ export function Login({ onSignedIn, notice }: { onSignedIn: (r: { method: string
             <button type="submit" className="btn primary block" disabled={busy}>
               {busy ? "Checking…" : "Sign in"}
             </button>
-            <button type="button" className="linkish" onClick={() => setUseRecovery((v) => !v)}>
-              {useRecovery ? "Use my authenticator app instead" : "Lost your phone? Use a recovery code"}
-            </button>
+            {status?.mfa && (
+              <button type="button" className="linkish" onClick={() => setUseRecovery((v) => !v)}>
+                {useRecovery ? "Use my authenticator app instead" : "Lost your phone? Use a recovery code"}
+              </button>
+            )}
           </form>
         )}
         <p className="fine">Private area. Every sign-in and change is recorded in the audit log.</p>

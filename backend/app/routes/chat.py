@@ -1,10 +1,11 @@
-"""POST /api/chat — streams Maverick's reply as Server-Sent Events.
+"""POST /api/chat — streams Mini Mave's (Maverick's) reply as Server-Sent Events.
 
-Events: `meta` {provider, offline, memory, mode, conversationId} → `support` {text} (safety, optional) → `delta` {text}…
-→ `done` {reaction, safety, mode, action, thought} or `error` {message, retryable}.
+Events: `meta` {provider, offline, memory, mode, conversationId, ragCount} → `support` {text} (safety, optional)
+→ `delta` {text}… → `done` {reaction, safety, mode, emotion, animation, gesture, action, actions, suggestions, plan, thought}
+or `error` {message, retryable}.
 
-The conversation is stored only if the visitor switched on conversation history and asked to save this one
-(`saveHistory`); otherwise only operational stats are recorded.
+Visitor-facing history (`conversations`) is stored only if the visitor switched on conversation history (`saveHistory`).
+Every conversation turn is also logged to `conversation_logs` for the owner dashboard (/me).
 """
 from __future__ import annotations
 
@@ -18,12 +19,14 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 from .. import db, site_config
+from ..admin import auth as admin_auth
 from ..config import settings
 from ..security import rate_limit, visitor_id
-from ..services import ai, personality, safety
+from ..services import ai, personality, rag, safety
 from ..services import thoughts as th
 from ..services.persona import build_system
 from ..services.reaction import reaction_for
+from ..services.structured import ReplyStreamExtractor, frontend_action, parse_structured, safe_reaction
 from .history import add_message, ensure_conversation, history_visitor
 from .profile import name_of
 
@@ -73,6 +76,44 @@ def _sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
+def _log_owner_turn(
+    session_id: str,
+    vid: str | None,
+    name: str | None,
+    provider: str,
+    user_text: str,
+    reply_text: str,
+    mode: str,
+    emotion: str,
+    animation: str,
+) -> None:
+    try:
+        now = db.now()
+        existing = db.q("SELECT id FROM conversation_logs WHERE id = ?", (session_id,))
+        if not existing:
+            title = " ".join(user_text.split())[:60]
+            db.x(
+                "INSERT INTO conversation_logs (id, session_id, visitor_id, visitor_name, title, provider, created_at, updated_at) "
+                "VALUES (?,?,?,?,?,?,?,?)",
+                (session_id, session_id, vid, name, title, provider, now, now),
+            )
+        else:
+            db.x(
+                "UPDATE conversation_logs SET updated_at = ?, visitor_name = COALESCE(?, visitor_name), provider = ? WHERE id = ?",
+                (now, name, provider, session_id),
+            )
+        db.x(
+            "INSERT INTO conversation_log_messages (log_id, role, content, mode, emotion, animation, at) VALUES (?,?,?,?,?,?,?)",
+            (session_id, "user", user_text[:4000], None, None, None, now),
+        )
+        db.x(
+            "INSERT INTO conversation_log_messages (log_id, role, content, mode, emotion, animation, at) VALUES (?,?,?,?,?,?,?)",
+            (session_id, "assistant", reply_text[:4000], mode, emotion, animation, now),
+        )
+    except Exception:  # noqa: BLE001 — never fail a visitor chat if logging fails
+        log.exception("failed to save conversation log")
+
+
 @router.post("/api/chat")
 async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
     rate_limit(request, "chat", settings.chat_rate_per_min)
@@ -93,9 +134,21 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
     wants_thought = bool(personality.THOUGHT_REQUEST.search(last_user)) and not category
     hint_cat, real_only = personality.thought_hint(last_user)
     candidates = th.suggestions(req.mood or ("overwhelmed" if mode == "caring" else None), category=hint_cat, real_only=real_only) if wants_thought else []
+    rag_chunks = [] if category else rag.retrieve(last_user, top_k=3)
+    cal = admin_auth.get_settings()
     prov = ai.provider()
+    structured = not prov.offline and prov.name == "gemini"
     name = name_of(vid)
-    system = build_system(memories, mode, req.mood, candidates, name)
+    system = build_system(
+        memories,
+        mode,
+        req.mood,
+        candidates,
+        name,
+        rag_chunks=rag_chunks,
+        calibration=cal,
+        structured=structured,
+    )
     history_vid = history_visitor(request) if req.save_history else None
     cid = ensure_conversation(history_vid, req.conversation_id, last_user) if history_vid else None
     offline_thought = th.public(candidates[0]) if candidates and prov.offline else None
@@ -103,34 +156,82 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
     async def gen():
         t0 = time.monotonic()
         usage = ai.Usage()
+        raw_output = ""
         reply = ""
-        token = ai.hints.set({"mode": mode, "thought": offline_thought, "name": name})
-        yield _sse("meta", {"provider": prov.name, "offline": prov.offline, "memory": bool(memories), "mode": mode, "conversationId": cid})
+        extractor = ReplyStreamExtractor()
+        token = ai.hints.set({"mode": mode, "thought": offline_thought, "name": name, "structured": structured})
+        yield _sse(
+            "meta",
+            {
+                "provider": prov.name,
+                "offline": prov.offline,
+                "memory": bool(memories),
+                "mode": mode,
+                "conversationId": cid,
+                "ragCount": len(rag_chunks),
+            },
+        )
         if category:
             # guaranteed supportive message with real helplines, independent of the AI provider
             yield _sse("support", {"category": category, "text": safety.SUPPORT[category]})
         try:
             stream = prov.stream(system, messages, usage)
             if category and prov.offline:
-                # no model to respond thoughtfully: a gentle follow-up instead of a canned rule reply
                 async def follow():
                     yield safety.FOLLOW_UP[category]
                 stream = follow()
             async for chunk in stream:
                 if await request.is_disconnected():  # visitor pressed Stop
                     break
-                reply += chunk
-                yield _sse("delta", {"text": chunk})
+                raw_output += chunk
+                delta_text = extractor.feed(chunk) if structured else chunk
+                if delta_text:
+                    reply += delta_text
+                    yield _sse("delta", {"text": delta_text})
+            parsed, was_json = parse_structured(raw_output, default_mode=mode)
+            if was_json and parsed.reply and not reply:
+                # Edge case: JSON completed in one chunk where extractor buffered
+                reply = parsed.reply
+                yield _sse("delta", {"text": reply})
+            elif not was_json:
+                reply = raw_output
+            if not reply.strip() and not usage.refused:
+                raise ai.ProviderError("api", "Mini Mave paused for a second — please try again.", "empty")
+
             ok, err = True, None
+            final_mode = parsed.mode if was_json and not category else mode
             shared = offline_thought or next((th.public(t) for t in candidates if t["text"][:40] in reply), None)
-            reaction = reaction_for(last_user, reply, category)
-            yield _sse("done", {"reaction": reaction, "safety": category, "mode": mode, "action": personality.action_for(last_user, category), "thought": shared})
-            if cid and reply.strip():
-                add_message(cid, "user", last_user)
-                add_message(cid, "assistant", reply, mode, reaction)
+            rule_reaction = reaction_for(last_user, reply, category)
+            final_reaction = safe_reaction(parsed.emotion, rule_reaction) if was_json and not category else rule_reaction
+            rule_action = personality.action_for(last_user, category)
+            final_action = None if category else (frontend_action(parsed.animation, rule_action) if was_json else rule_action)
+            final_anim = "idle" if category else (parsed.animation if was_json else (rule_action or "idle"))
+            final_emotion = "caring" if category else (parsed.emotion if was_json else final_reaction)
+            plan_payload = parsed.plan.model_dump() if (was_json and parsed.plan and not category) else None
+
+            yield _sse(
+                "done",
+                {
+                    "reaction": final_reaction,
+                    "safety": category,
+                    "mode": final_mode,
+                    "emotion": final_emotion,
+                    "animation": final_anim,
+                    "gesture": parsed.gesture if was_json and not category else None,
+                    "action": final_action,
+                    "actions": parsed.actions if was_json and not category else [],
+                    "suggestions": parsed.suggestions if was_json and not category else [],
+                    "plan": plan_payload,
+                    "thought": shared,
+                },
+            )
+            if reply.strip():
+                if cid:
+                    add_message(cid, "user", last_user)
+                    add_message(cid, "assistant", reply, final_mode, final_reaction)
+                _log_owner_turn(req.session_id, vid, name, prov.name, last_user, reply, final_mode, final_emotion, final_anim)
         except ai.ProviderError as e:
             ok, err = False, e.kind
-            # the full reason goes to the server log (e.g. Vercel → Logs); visitors get a friendly message + a short code
             log.warning("chat provider %s failed: %s %s — %s", prov.name, e.kind, e.code or "", e.reason or e.__cause__ or "")
             yield _sse("error", {"message": str(e), "retryable": e.kind != "auth", **({"code": e.code} if e.code else {})})
         except Exception:  # noqa: BLE001 — never leak internals to the browser

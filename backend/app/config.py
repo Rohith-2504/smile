@@ -27,7 +27,10 @@ def _platform_origins() -> list[str]:
     if not on_vercel():
         return []
     hosts = [os.environ.get(k, "") for k in ("VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_BRANCH_URL", "VERCEL_URL")]
-    return [f"https://{h}" for h in hosts if h]
+    origins = [f"https://{h}" for h in hosts if h]
+    if "https://smile-bangaram.vercel.app" not in origins:
+        origins.append("https://smile-bangaram.vercel.app")
+    return origins
 
 
 def _price(name: str, claude_default: str) -> float:
@@ -66,7 +69,15 @@ class Settings:
     claude_effort: str = field(default_factory=lambda: os.environ.get("SMILE_CLAUDE_EFFORT", "low"))
     # "auto" = ask Google which models the key can use and take the newest standard Flash model;
     # or an exact model id to pin one (if Google ever reports it missing, "auto" is used instead)
-    gemini_model: str = field(default_factory=lambda: os.environ.get("SMILE_GEMINI_MODEL", "auto").strip() or "auto")
+    gemini_model: str = field(
+        default_factory=lambda: (os.environ.get("SMILE_GEMINI_MODEL") or os.environ.get("GEMINI_MODEL") or "auto").strip() or "auto"
+    )
+    gemini_temperature: float = field(
+        default_factory=lambda: float(os.environ.get("SMILE_GEMINI_TEMPERATURE") or os.environ.get("GEMINI_TEMPERATURE") or "0.8")
+    )
+    gemini_max_output_tokens: int = field(
+        default_factory=lambda: int(os.environ.get("SMILE_GEMINI_MAX_OUTPUT_TOKENS") or os.environ.get("GEMINI_MAX_OUTPUT_TOKENS") or "1200")
+    )
     allowed_origins: list[str] = field(
         default_factory=lambda: _list("SMILE_ALLOWED_ORIGINS", "http://localhost:5174,http://127.0.0.1:5174") + _platform_origins()
     )
@@ -84,6 +95,8 @@ class Settings:
     api_rate_per_min: int = field(default_factory=lambda: int(os.environ.get("SMILE_API_RATE_PER_MIN", "120")))
     # analytics events older than this are deleted (days)
     event_retention_days: int = field(default_factory=lambda: int(os.environ.get("SMILE_EVENT_RETENTION_DAYS", "90")))
+    # owner dashboard (/me): only allow-listed networks may reach it (off by default: password sign-in from anywhere)
+    admin_ip_gate: bool = field(default_factory=lambda: _bool("SMILE_ADMIN_IP_GATE", False))
     # owner dashboard (/me): browser origins allowed to make state-changing admin requests
     admin_origins: list[str] = field(
         default_factory=lambda: _list(

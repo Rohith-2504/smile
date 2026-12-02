@@ -3,10 +3,17 @@ import { api } from "../api";
 import { DataTable } from "../charts";
 import { Card, Loadable, Page, useData, useStepUp } from "../ui";
 
-const FIELDS = [
+const RETENTION_FIELDS = [
   { key: "event_retention_days", label: "Keep interaction events and chat statistics for", unit: "days", min: 1, max: 3650 },
   { key: "request_log_days", label: "Keep API request metrics for", unit: "days", min: 1, max: 365 },
   { key: "memory_retention_days", label: "Delete visitor memories not updated for", unit: "days (0 = never)", min: 0, max: 3650 },
+] as const;
+
+const CALIBRATION_SLIDERS = [
+  { key: "persona_playfulness", label: "Playfulness", hint: "How often Mini Mave leads with playful energy" },
+  { key: "persona_humor", label: "Humor & teasing", hint: "Light teasing, jokes, and witty comebacks" },
+  { key: "persona_telugish_mix", label: "Telugu-English mixing", hint: "How naturally he mixes Telugu expressions into English" },
+  { key: "persona_emotional_sensitivity", label: "Emotional sensitivity", hint: "How gently he responds when someone feels low" },
 ] as const;
 
 const ENV_LABELS: Record<string, string> = {
@@ -14,6 +21,8 @@ const ENV_LABELS: Record<string, string> = {
   claudeModel: "Claude model",
   claudeEffort: "Claude effort",
   geminiModel: "Gemini model",
+  geminiTemperature: "Gemini temperature",
+  geminiMaxOutputTokens: "Gemini max output tokens",
   allowedOrigins: "Website origins",
   adminOrigins: "Dashboard origins",
   trustedProxies: "Trusted proxies",
@@ -28,21 +37,30 @@ export function ConfigPage() {
   const s = useData(() => api.config(), []);
   const ask = useStepUp();
   const [form, setForm] = useState<Record<string, string>>({});
-  const [breakglass, setBreakglass] = useState(true);
+  const [cal, setCal] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!s.data) return;
-    setForm(Object.fromEntries(FIELDS.map((f) => [f.key, s.data!.settings[f.key]])));
-    setBreakglass(s.data.settings.breakglass_enabled === "true");
+    setForm(Object.fromEntries(RETENTION_FIELDS.map((f) => [f.key, s.data!.settings[f.key]])));
+    setCal({
+      persona_playfulness: s.data.settings.persona_playfulness ?? "7",
+      persona_humor: s.data.settings.persona_humor ?? "7",
+      persona_telugish_mix: s.data.settings.persona_telugish_mix ?? "6",
+      persona_emotional_sensitivity: s.data.settings.persona_emotional_sensitivity ?? "8",
+      persona_response_length: s.data.settings.persona_response_length ?? "balanced",
+    });
   }, [s.data]);
 
   const save = (e: FormEvent) => {
     e.preventDefault();
     if (!s.data) return;
-    const changed: Record<string, number | boolean> = {};
-    for (const f of FIELDS) if (form[f.key] !== s.data.settings[f.key]) changed[f.key] = Number(form[f.key]);
-    if ((s.data.settings.breakglass_enabled === "true") !== breakglass) changed.breakglass_enabled = breakglass;
+    const changed: Record<string, number | string | boolean> = {};
+    for (const f of RETENTION_FIELDS) if (form[f.key] !== s.data.settings[f.key]) changed[f.key] = Number(form[f.key]);
+    for (const sl of CALIBRATION_SLIDERS) if (cal[sl.key] !== s.data.settings[sl.key]) changed[sl.key] = Number(cal[sl.key]);
+    if (cal.persona_response_length !== (s.data.settings.persona_response_length ?? "balanced")) {
+      changed.persona_response_length = cal.persona_response_length;
+    }
     if (!Object.keys(changed).length) return setMsg("Nothing changed.");
     ask("save configuration", async (st) => {
       const r = await api.updateConfig({ ...st, settings: changed });
@@ -53,7 +71,7 @@ export function ConfigPage() {
   };
 
   return (
-    <Page title="Configuration" intro="Retention and emergency access. Saving asks for your password and a fresh authenticator code, and is recorded in the audit log.">
+    <Page title="Configuration" intro="Mini Mave personality calibration, retention, and server settings. Saving asks for your password.">
       {msg && (
         <p className="notice good" role="status">
           {msg}
@@ -62,9 +80,56 @@ export function ConfigPage() {
       <Loadable state={s}>
         {(d) => (
           <div className="grid">
-            <Card wide title="Data retention & access">
+            <Card wide title="Mini Mave personality calibration" note="Tune how Mini Mave sounds without rewriting the system prompt.">
               <form className="stack" onSubmit={save}>
-                {FIELDS.map((f) => (
+                {CALIBRATION_SLIDERS.map((sl) => (
+                  <label key={sl.key} className="field-row">
+                    <span>
+                      <strong>{sl.label}</strong>
+                      <span className="muted" style={{ display: "block", fontSize: "0.85em" }}>
+                        {sl.hint}
+                      </span>
+                    </span>
+                    <span className="with-unit">
+                      <input
+                        type="range"
+                        min={1}
+                        max={10}
+                        step={1}
+                        value={cal[sl.key] ?? "7"}
+                        onChange={(e) => setCal({ ...cal, [sl.key]: e.target.value })}
+                      />
+                      <span className="muted">{cal[sl.key] ?? "7"}/10</span>
+                    </span>
+                  </label>
+                ))}
+                <label className="field-row">
+                  <span>
+                    <strong>Response length</strong>
+                    <span className="muted" style={{ display: "block", fontSize: "0.85em" }}>
+                      Default length for casual and emotional replies
+                    </span>
+                  </span>
+                  <select
+                    value={cal.persona_response_length ?? "balanced"}
+                    onChange={(e) => setCal({ ...cal, persona_response_length: e.target.value })}
+                  >
+                    <option value="short">Short (1–2 punchy lines)</option>
+                    <option value="balanced">Balanced (adapts to topic)</option>
+                    <option value="thoughtful">Thoughtful (slightly warmer &amp; fuller)</option>
+                  </select>
+                </label>
+                <div className="row">
+                  <button type="submit" className="btn primary">
+                    Save calibration &amp; settings
+                  </button>
+                </div>
+              </form>
+            </Card>
+
+            <Card wide title="Data retention">
+              <form className="stack" onSubmit={save}>
+                {RETENTION_FIELDS.map((f) => (
                   <label key={f.key} className="field-row">
                     <span>{f.label}</span>
                     <span className="with-unit">
@@ -81,12 +146,6 @@ export function ConfigPage() {
                     </span>
                   </label>
                 ))}
-                <label className="check">
-                  <input type="checkbox" checked={breakglass} onChange={(e) => setBreakglass(e.target.checked)} />
-                  <span>
-                    Allow emergency unlock from a new address <span className="muted">(needs password + authenticator code + a recovery code; adds that address for 72 hours)</span>
-                  </span>
-                </label>
                 <div className="row">
                   <button type="submit" className="btn primary">
                     Save
@@ -104,14 +163,10 @@ export function ConfigPage() {
             <Card wide title="If you get locked out">
               <ol className="plain">
                 <li>
-                  Your internet address changed: on the server run <code>python -m app.admin_cli allow &lt;your-ip&gt;</code>, or use the emergency unlock (see OWNER_ACCESS.md).
-                </li>
-                <li>
                   Too many wrong attempts: wait, or run <code>python -m app.admin_cli unlock</code>.
                 </li>
-                <li>Lost your phone: sign in with a recovery code, then make a new set.</li>
                 <li>
-                  Lost everything: <code>python -m app.admin_cli reset</code> sets a new password, authenticator and recovery codes.
+                  Lost your password: <code>python -m app.admin_cli reset</code> sets a new password.
                 </li>
               </ol>
             </Card>

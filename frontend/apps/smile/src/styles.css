@@ -2235,3 +2235,293 @@ main {
     margin-left: 28px;
   }
 }
+
+/* typing indicator + "taking a moment" note */
+.typing {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ============================================================================================
+   Mini Mave Interactive Studio, Cozy Environments, Little Thoughts & Music Corner
+   ============================================================================================ */
+.brand-sub {
+  font-size: 0.72rem;
+  color: var(--ink-2);
+  font-style: italic;
+  margin-left: 8px;
+  font-family: var(--serif);
+}
+@media (max-width: 980px) {
+  .brand-sub { display: none; }
+}
+
+.studio-wrap {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 16px clamp(12px, 2.5vw, 28px) 32px;
+}
+
+.studio-grid {
+  display: grid;
+  grid-template-columns: 270px minmax(340px, 1fr) 340px;
+  gap: 18px;
+  align-items: stretch;
+  min-height: 620px;
+}
+@media (max-width: 1120px) {
+  .studio-grid {
+    grid-template-columns: 260px 1fr;
+  }
+  .studio-chat-col {
+    grid-column: 1 / -1;
+    min-height: 460px;
+  }
+}
+@media (max-width: 760px) {
+  .studio-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.studio-panel {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 16px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.studio-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.studio-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--peach-wash);
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+  font-size: 1.15rem;
+  flex-shrink: 0;
+}
+.status-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #4caf50;
+  margin-right: 5px;
+}
+
+.mood-grid-8 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.mood-tile {
+  border: 1px solid var(--line);
+  background: var(--ivory);
+  border-radius: 12px;
+  padding: 7px 4px;
+  font-size: 0.72rem;
+  text-align: center;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.mood-tile:hover {
+  transform: translateY(-1px);
+  border-color: var(--lavender);
+}
+.mood-tile.on {
+  background: var(--lavender-wash);
+  border-color: var(--lavender-deep);
+  font-weight: 600;
+}
+
+.acc-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+.acc-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--ivory);
+  display: grid;
+  place-items: center;
+  font-size: 1.15rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.acc-btn.on {
+  background: var(--peach-wash);
+  border-color: var(--rose);
+}
+
+.env-row-4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.env-tile {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 4px;
+  font-size: 0.72rem;
+  text-align: center;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.env-tile.on {
+  border-color: var(--lavender-deep);
+  box-shadow: 0 0 0 2px var(--lavender-wash);
+  font-weight: 600;
+}
+
+.studio-center {
+  position: relative;
+  border-radius: 26px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 14px;
+  box-shadow: var(--shadow-lift);
+  transition: background 0.45s ease;
+}
+.studio-center.env-room {
+  background: radial-gradient(circle at 50% 35%, #fff5e6 0%, #f3dec8 55%, #e6c9ae 100%);
+}
+.studio-center.env-rainy {
+  background: radial-gradient(circle at 50% 30%, #eef3f9 0%, #d3dfec 60%, #b8c9dc 100%);
+}
+.studio-center.env-cafe {
+  background: radial-gradient(circle at 50% 35%, #fdf2e6 0%, #ead5be 60%, #d8bca0 100%);
+}
+.studio-center.env-garden {
+  background: radial-gradient(circle at 50% 30%, #f4fbf1 0%, #dcefd7 60%, #c4e2be 100%);
+}
+
+.studio-stage-box {
+  flex: 1;
+  min-height: 440px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.studio-rug {
+  position: absolute;
+  bottom: 18px;
+  width: 68%;
+  height: 44px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(255, 248, 240, 0.85) 0%, rgba(233, 221, 208, 0.35) 70%, transparent 100%);
+  pointer-events: none;
+}
+
+.studio-dock {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding-top: 8px;
+  z-index: 2;
+}
+.dock-pill {
+  border: 1px solid var(--line-2);
+  background: rgba(255, 252, 248, 0.92);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 0.86rem;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: var(--shadow);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.dock-pill:hover {
+  transform: translateY(-2px);
+}
+.dock-pill.lavender {
+  background: var(--lavender-wash);
+  border-color: var(--lavender);
+}
+.dock-pill.blush {
+  background: var(--rose-wash);
+  border-color: var(--rose);
+}
+
+.studio-chat-col {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 12px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  max-height: 660px;
+}
+.studio-chat-col .chat {
+  height: 100%;
+  min-height: 520px;
+}
+
+/* Little Thoughts 3-column layout + Letter card */
+.thoughts-showcase {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 14px;
+  margin-bottom: 22px;
+}
+.letter-promo {
+  background: linear-gradient(135deg, #fbe8dc 0%, #f8d4df 100%);
+  border: 1px solid var(--rose);
+  border-radius: 20px;
+  padding: 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  box-shadow: var(--shadow);
+}
+
+/* Music Corner 3-column studio */
+.music-studio {
+  display: grid;
+  grid-template-columns: 320px minmax(280px, 1fr) 290px;
+  gap: 18px;
+  align-items: start;
+}
+@media (max-width: 1060px) {
+  .music-studio {
+    grid-template-columns: 1fr;
+  }
+}

@@ -115,16 +115,8 @@ def test_memory_reaches_the_prompt_only_with_consent(client, monkeypatch):
     assert "Pilli" not in seen["system"]
 
 
-def test_delete_all_data_forgets_the_visitor(client):
-    client.put("/api/consent", json={"memory": True, "analytics": True})
-    client.post("/api/memory", json={"text": "x"})
-    client.post("/api/events", json={"sessionId": "test_session_1", "events": [{"name": "home_opened"}]})
-    assert db.q("SELECT visitor_id FROM events")[0]["visitor_id"] is not None
-    assert client.delete("/api/data").status_code == 204
-    assert db.q("SELECT COUNT(*) AS n FROM visitors")[0]["n"] == 0
-    assert db.q("SELECT COUNT(*) AS n FROM memories")[0]["n"] == 0
-    assert db.q("SELECT visitor_id FROM events")[0]["visitor_id"] is None
-    assert db.q("SELECT completed_at FROM deletion_requests")[0]["completed_at"] is not None
+def test_delete_all_data_endpoint_is_removed(client):
+    assert client.delete("/api/data").status_code in (404, 405)
 
 
 def test_events_allowlist_and_privacy_signals(client):

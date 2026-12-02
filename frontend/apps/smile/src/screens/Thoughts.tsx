@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { api, type Thought } from "../lib/api";
 import { track } from "../lib/analytics";
 import { reducedMotion, setPrefs, usePrefs } from "../lib/prefs";
+import { onLink } from "../lib/router";
 import { useAsync } from "../ui/Chrome";
 import { Icon } from "../ui/Icon";
 import { ThoughtCard, thoughtAsText } from "../ui/ThoughtCard";
@@ -15,20 +16,25 @@ export function Thoughts({ query }: { query: URLSearchParams }) {
   const all = useAsync(() => api.thoughts(), []);
   const today = useAsync(() => api.thoughtToday(), []);
   const [cat, setCat] = useState<string>(() => query.get("category") ?? "all");
+  const [search, setSearch] = useState("");
   const [index, setIndex] = useState(0);
   const [dir, setDir] = useState(1);
   const [shareMsg, setShareMsg] = useState<string | null>(null);
 
   const list = useMemo<Thought[]>(() => {
     const items = all.data ?? [];
-    if (cat === "all") {
-      // today's thought first, then the rest
-      const t = today.data;
-      return t ? [t, ...items.filter((x) => x.id !== t.id)] : items;
-    }
-    if (cat === FAV) return items.filter((t) => prefs.favorites.includes(t.id));
-    return items.filter((t) => t.category === cat);
-  }, [all.data, today.data, cat, prefs.favorites]);
+    const base =
+      cat === "all"
+        ? today.data
+          ? [today.data, ...items.filter((x) => x.id !== today.data!.id)]
+          : items
+        : cat === FAV
+          ? items.filter((t) => prefs.favorites.includes(t.id))
+          : items.filter((t) => t.category === cat);
+    const q = search.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter((t) => `${t.text} ${t.author ?? ""} ${t.work ?? ""} ${t.category}`.toLowerCase().includes(q));
+  }, [all.data, today.data, cat, prefs.favorites, search]);
   const current = list.length ? list[((index % list.length) + list.length) % list.length] : null;
 
   useEffect(() => setIndex(0), [cat]);
@@ -84,24 +90,49 @@ export function Thoughts({ query }: { query: URLSearchParams }) {
   return (
     <div className="page thoughts-page">
       <header className="page-hero">
-        <p className="eyebrow">Thoughts</p>
-        <h1 className="display">Little things to remember.</h1>
-        <p className="lede">Shayari, Telugu lines and small thoughts — credited to the people who wrote them, or marked as written for Smile.</p>
+        <p className="eyebrow">Little Thoughts ♡</p>
+        <h1 className="display">Little Thoughts ♡</h1>
+        <p className="lede">Poetry, quotes, shayari and a few thoughts from Mini Mave.</p>
       </header>
 
-      <nav className="cat-nav" aria-label="Categories">
-        <button className={cat === "all" ? "chip on" : "chip"} aria-pressed={cat === "all"} onClick={() => setCat("all")}>
-          All
-        </button>
-        {(cats.data ?? []).filter((c) => c.count > 0).map((c) => (
-          <button key={c.id} className={cat === c.id ? "chip on" : "chip"} aria-pressed={cat === c.id} onClick={() => setCat(c.id)} title={c.blurb}>
-            {c.label}
+      <div className="row" style={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
+        <nav className="cat-nav" aria-label="Categories" style={{ margin: 0 }}>
+          <button className={cat === "all" ? "chip on" : "chip"} aria-pressed={cat === "all"} onClick={() => setCat("all")}>
+            All
           </button>
-        ))}
-        <button className={cat === FAV ? "chip on" : "chip"} aria-pressed={cat === FAV} onClick={() => setCat(FAV)}>
-          <Icon name="heart" size={14} filled={cat === FAV} /> Saved ({prefs.favorites.length})
-        </button>
-      </nav>
+          {(cats.data ?? []).filter((c) => c.count > 0).map((c) => (
+            <button key={c.id} className={cat === c.id ? "chip on" : "chip"} aria-pressed={cat === c.id} onClick={() => setCat(c.id)} title={c.blurb}>
+              {c.label}
+            </button>
+          ))}
+          <button className={cat === FAV ? "chip on" : "chip"} aria-pressed={cat === FAV} onClick={() => setCat(FAV)}>
+            <Icon name="heart" size={14} filled={cat === FAV} /> Saved ({prefs.favorites.length})
+          </button>
+        </nav>
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => { setSearch(e.target.value); setIndex(0); }}
+          placeholder="Search thoughts…"
+          aria-label="Search thoughts"
+          style={{ padding: "8px 14px", borderRadius: 999, border: "1px solid var(--line)", background: "var(--card)", minWidth: 200 }}
+        />
+      </div>
+
+      {list.length >= 2 && (
+        <div className="thoughts-showcase">
+          {list.slice(0, 2).map((t) => (
+            <ThoughtCard key={t.id} t={t} size="sm" />
+          ))}
+          <div className="letter-promo">
+            <strong className="serif" style={{ fontSize: "1.15em" }}>A Letter for You ♡</strong>
+            <p className="muted small" style={{ margin: 0 }}>A little note from Mini Mave. Open it?</p>
+            <a href="/surprises" className="btn small primary" onClick={(e) => onLink(e, "/surprises")}>
+              Open Letter →
+            </a>
+          </div>
+        </div>
+      )}
 
       <section className="book" aria-live="polite">
         <div className="book-page">

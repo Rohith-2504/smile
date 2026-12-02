@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
 import { useMave } from "../character/MaveProvider";
 import { useSite, type Feature } from "../lib/site";
 import { reactToPart, Stage } from "../character/Stage";
@@ -7,18 +6,45 @@ import { api, TAB_SESSION } from "../lib/api";
 import { greeting } from "../lib/content";
 import { reducedMotion, usePrefs } from "../lib/prefs";
 import { useProfile } from "../lib/profile";
-import { onLink } from "../lib/router";
+import { navigate, onLink } from "../lib/router";
 import { Reveal, useAsync } from "../ui/Chrome";
 import { Icon } from "../ui/Icon";
 import { ThoughtCard } from "../ui/ThoughtCard";
+import { ChatPanel } from "./ChatPanel";
+
+const STUDIO_MOODS = [
+  { id: "happy", label: "Goofy", emoji: "😄", expr: "happy" },
+  { id: "calm", label: "Caring", emoji: "🥹", expr: "caring" },
+  { id: "playful", label: "Mischief", emoji: "😏", expr: "mischievous" },
+  { id: "meh", label: "Chill", emoji: "😌", expr: "relaxed" },
+  { id: "thinking", label: "Thinking", emoji: "🤔", expr: "thinking" },
+  { id: "excited", label: "Excited", emoji: "🤩", expr: "excited" },
+  { id: "tired", label: "Sleepy", emoji: "😴", expr: "sleepy" },
+  { id: "dramatic", label: "Dramatic", emoji: "😲", expr: "surprised" },
+] as const;
+
+const STUDIO_ENVS = [
+  { id: "room", label: "Room", emoji: "🛏️", cls: "env-room" },
+  { id: "rainy", label: "Rainy", emoji: "🌧️", cls: "env-rainy" },
+  { id: "cafe", label: "Cafe", emoji: "☕", cls: "env-cafe" },
+  { id: "garden", label: "Garden", emoji: "🌿", cls: "env-garden" },
+] as const;
+
+const STUDIO_ACCESSORIES = [
+  { id: "acc_watch", label: "Watch", emoji: "⌚" },
+  { id: "acc_headphones", label: "Headphones", emoji: "🎧" },
+  { id: "acc_earbuds", label: "Earbuds", emoji: "🎵" },
+  { id: "acc_scarf", label: "Scarf", emoji: "🧣" },
+  { id: "acc_backpack", label: "Backpack", emoji: "🎒" },
+] as const;
 
 const EXPLORE: { to: string; title: string; text: string; tone: string; size: string; icon: string; needs: Feature[] }[] = [
-  { to: "/moments#happiness", title: "Random happiness", text: "One tiny happy thing you can do right now.", tone: "peach", size: "tall", icon: "sun", needs: ["moments"] },
+  { to: "/play", title: "Play Arcade", text: "Mystery Envelopes, Wheel of Chaos, Detective Mave & 7 more games.", tone: "rose", size: "tall", icon: "sparkles", needs: ["games"] },
   { to: "/moments#questions", title: "Fun questions", text: "If your chai could talk, what would it complain about?", tone: "lavender", size: "wide", icon: "chat", needs: ["moments"] },
-  { to: "/thoughts", title: "Little things to remember", text: "Shayari, Telugu lines, and thoughts that stay with you.", tone: "cream", size: "", icon: "save", needs: ["thoughts"] },
-  { to: "/moments#games", title: "Mini games", text: "Catch petals, play “Mave says”, guess the emoji.", tone: "rose", size: "", icon: "sparkles", needs: ["moments", "games"] },
-  { to: "/mave/wardrobe", title: "Maverick's wardrobe", text: "Accessories, props, and what's coming next.", tone: "cream", size: "", icon: "shirt", needs: ["wardrobe", "character"] },
-  { to: "/surprises", title: "A small surprise", text: "Flowers, hidden notes, and a little celebration.", tone: "lavender", size: "", icon: "gift", needs: ["surprises"] },
+  { to: "/thoughts", title: "Little Thoughts", text: "Shayari, Telugu lines, and quotes that stay with you.", tone: "cream", size: "", icon: "book", needs: ["thoughts"] },
+  { to: "/music", title: "Music Corner", text: "Original songs, silly jingles & Mini Mave singing.", tone: "peach", size: "", icon: "music", needs: ["music"] },
+  { to: "/world", title: "My Little World", text: "Switch cozy rooms, rainy windows, and coffee shops.", tone: "cream", size: "", icon: "flower", needs: ["character"] },
+  { to: "/surprises", title: "Surprises & Notes", text: "Blush Meter, Letters, Open When… & hidden flowers.", tone: "lavender", size: "", icon: "gift", needs: ["surprises"] },
 ];
 
 export function Home() {
@@ -29,12 +55,16 @@ export function Home() {
   const has = (f: Feature) => (f === "character" ? available === "yes" && site.has("character") : site.has(f));
   const tiles = EXPLORE.filter((c) => c.needs.every(has));
   const today = useAsync(() => api.thoughtToday(), []);
-  const acts = useAsync(() => api.activities(), []);
-  const [happy, setHappy] = useState<string | null>(null);
-  const [opened, setOpened] = useState(false);
+  const cfg = useAsync(() => api.characterConfig(), []);
+  const invs = useAsync(() => api.invitations(TAB_SESSION), []);
+
+  const [mood, setMood] = useState<string>("happy");
+  const [env, setEnv] = useState<(typeof STUDIO_ENVS)[number]["id"]>("room");
+  const [surpriseToast, setSurpriseToast] = useState<string | null>(null);
+  const [lastSurpriseIdx, setLastSurpriseIdx] = useState(-1);
+  const [, force] = useState(0);
   const waved = useRef(false);
 
-  // he waves hello once per visit, when he's ready (not with reduced motion)
   useEffect(() => {
     if (phase !== "ready" || !controller || waved.current || reducedMotion(prefs)) return;
     let done = false;
@@ -48,99 +78,256 @@ export function Home() {
     if (!done) window.setTimeout(() => controller.playAnimation("wave"), 700);
   }, [phase, controller, prefs]);
 
-  const nextHappy = () => {
-    const list = acts.data?.happiness ?? [];
-    if (!list.length) return;
-    let n = list[Math.floor(Math.random() * list.length)];
-    if (list.length > 1) while (n === happy) n = list[Math.floor(Math.random() * list.length)];
-    setHappy(n);
-    void api.activity(TAB_SESSION, "happiness", "start");
+  const pickMood = (m: (typeof STUDIO_MOODS)[number]) => {
+    setMood(m.id);
+    try {
+      sessionStorage.setItem("smile.mood", m.id);
+    } catch {
+      /* ignore */
+    }
+    if (instance && !instance.moment) instance.expression.setPreset(m.expr);
   };
-  const note = acts.data?.kindNotes ? acts.data.kindNotes[new Date().getDate() % acts.data.kindNotes.length] : "You don't have to have it all figured out today.";
-  const d = reducedMotion(prefs) ? 0 : 0.35;
+
+  const toggleAcc = (accId: string) => {
+    if (!controller || !instance) return;
+    const on = !instance.objects.isVisible(accId);
+    controller.setAccessory(accId, on);
+    if (on) controller.playAnimation("look_around");
+    force((n) => n + 1);
+  };
+
+  const SURPRISES = [
+    { text: "Arrey! Random dance emergency! 💃", anim: "dance_goofy" },
+    { text: "Plot twist: you're doing great today. Really.", anim: "celebrate" },
+    { text: "Mystery Envelope is waiting in Play! 💌", route: "/play" },
+    { text: "Let's spin the Wheel of Chaos!", route: "/play#wheel" },
+    { text: "A tiny flower & hidden note in Surprises ✿", route: "/surprises" },
+    { text: "Mini Mave has a song for you in Music Corner 🎶", route: "/music" },
+  ];
+
+  const triggerSurprise = () => {
+    let idx = Math.floor(Math.random() * SURPRISES.length);
+    if (idx === lastSurpriseIdx) idx = (idx + 1) % SURPRISES.length;
+    setLastSurpriseIdx(idx);
+    const pick = SURPRISES[idx];
+    if (pick.anim && controller) controller.playAnimation(pick.anim, { forMs: 7000 });
+    if (pick.route) navigate(pick.route);
+    else setSurpriseToast(pick.text);
+  };
+
+  const activeInv = invs.data?.find((x) => !x.myResponse || x.myResponse === "accepted");
+  const envCls = STUDIO_ENVS.find((e) => e.id === env)?.cls ?? "env-room";
 
   return (
     <div className="home">
-      <section className="hero" aria-labelledby="hero-title">
-        <div className="hero-copy">
-          <p className="eyebrow">
-            {name ? `Hi ${name}! ` : ""}
-            {greeting()}
-          </p>
-          <h1 id="hero-title" className="display">
-            {site.greeting ?? "Heyyy, you made it! ♡"}
-          </h1>
-          <p className="lede">
-            {site.intro ?? "Nothing important to figure out here. Just a little place for a few smiles, random moments, and unexpected happiness."}
-          </p>
-          <div className="row">
-            <a className="btn primary lg" href="#explore" onClick={(e) => { e.preventDefault(); document.getElementById("explore")?.scrollIntoView({ behavior: reducedMotion(prefs) ? "auto" : "smooth" }); }}>
-              Let's explore
-            </a>
-            {(has("chat") || has("character")) && (
-              <a className="btn lg" href="/mave" onClick={(e) => onLink(e, "/mave")}>
-                Meet Maverick
-              </a>
-            )}
-          </div>
-          {has("character") && (
-            <p className="hand-note" aria-hidden="true">
-              psst — tap him ✿
-            </p>
-          )}
-        </div>
-        <div className="hero-stage">
-          <div className="hero-backdrop" aria-hidden="true">
-            <span className="blob b1" />
-            <span className="blob b2" />
-          </div>
-          <Stage className="stage-hero" onPart={(p) => controller && reactToPart(p, instance, (c) => controller.playAnimation(c))} />
-        </div>
-      </section>
+      <section className="studio-wrap" aria-label="Mini Mave Interactive Studio">
+        <div className="studio-grid">
+          {/* Left Panel: Mood, Outfit, Accessories, Environment */}
+          <aside className="studio-panel" aria-label="Customize Mini Mave">
+            <div className="studio-header">
+              <div className="studio-avatar">😄</div>
+              <div>
+                <div style={{ fontWeight: 600 }}>Mini Mave ♡</div>
+                <div className="muted" style={{ fontSize: "0.78rem" }}>
+                  <span className="status-dot" />
+                  Online · Ready to have fun!
+                </div>
+              </div>
+            </div>
 
-      <Reveal as="section" className="band meet" id="meet">
-        <div className="meet-grid">
-          <div>
-            <p className="eyebrow">Meet Maverick</p>
-            <h2 className="section-title">A small, warm, slightly goofy companion.</h2>
-          </div>
-          <div className="meet-copy">
-            <p>
-              He's an AI character inspired by a real person — caring, a little mischievous, fluent in Telugu-English, and very happy to dance badly on
-              request. He isn't that person, and nobody is reading along live.
-            </p>
-            <div className="chips">
-              {has("chat") && (
-                <a className="chip" href="/mave/chat" onClick={(e) => onLink(e, "/mave/chat")}>
-                  <Icon name="chat" size={16} /> Say hi
+            <div>
+              <div style={{ fontWeight: 600, fontSize: "0.85rem", marginBottom: 6 }}>😊 Mood</div>
+              <div className="mood-grid-8">
+                {STUDIO_MOODS.map((m) => (
+                  <button key={m.id} type="button" className={mood === m.id ? "mood-tile on" : "mood-tile"} onClick={() => pickMood(m)}>
+                    <span style={{ fontSize: "1.15rem" }}>{m.emoji}</span>
+                    <span>{m.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                <span style={{ fontWeight: 600, fontSize: "0.85rem" }}>👕 Outfit</span>
+                <a href="/mave/wardrobe" className="muted" style={{ fontSize: "0.78rem" }} onClick={(e) => onLink(e, "/mave/wardrobe")}>
+                  View All ›
                 </a>
-              )}
-              {has("character") && (
-                <a className="chip" href="/mave/animations?play=dance_groove" onClick={(e) => onLink(e, "/mave/animations?play=dance_groove")}>
-                  <Icon name="music" size={16} /> Ask for a dance
-                </a>
-              )}
-              {has("character") && has("wardrobe") && (
-                <a className="chip" href="/mave/wardrobe" onClick={(e) => onLink(e, "/mave/wardrobe")}>
-                  <Icon name="shirt" size={16} /> Wardrobe
-                </a>
-              )}
+              </div>
+              <div className="chips">
+                <button
+                  type="button"
+                  className="chip on"
+                  onClick={() => {
+                    if (controller?.setOutfit("signature")) controller.playAnimation("turn");
+                  }}
+                >
+                  Signature Casual
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <div style={{ fontWeight: 600, fontSize: "0.85rem", marginBottom: 6 }}>🕶️ Accessories</div>
+              <div className="acc-row">
+                {STUDIO_ACCESSORIES.map((a) => {
+                  const on = !!instance?.objects.isVisible(a.id);
+                  return (
+                    <button key={a.id} type="button" title={a.label} className={on ? "acc-btn on" : "acc-btn"} onClick={() => toggleAcc(a.id)}>
+                      {a.emoji}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <div style={{ fontWeight: 600, fontSize: "0.85rem", marginBottom: 6 }}>🖼️ Environment</div>
+              <div className="env-row-4">
+                {STUDIO_ENVS.map((e) => (
+                  <button key={e.id} type="button" className={env === e.id ? "env-tile on" : "env-tile"} onClick={() => setEnv(e.id)}>
+                    <span style={{ fontSize: "1.15rem" }}>{e.emoji}</span>
+                    <span>{e.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </aside>
+
+          {/* Center Panel: 3D Mini Mave Stage + Action Dock */}
+          <div className={`studio-center ${envCls}`}>
+            <div style={{ textAlign: "center", zIndex: 2 }}>
+              <span className="pill soft">
+                {name ? `Hi ${name}! ` : ""}
+                {greeting()}
+              </span>
+            </div>
+            <div className="studio-stage-box">
+              <div className="studio-rug" aria-hidden="true" />
+              <Stage
+                framing="full"
+                className="stage-hero"
+                onPart={(p) => controller && reactToPart(p, instance, (c) => controller.playAnimation(c))}
+              />
+            </div>
+            <div className="studio-dock">
+              <button
+                type="button"
+                className="dock-pill lavender"
+                onClick={() => document.getElementById("chat-input")?.focus()}
+              >
+                💬 Talk to Me
+              </button>
+              <button
+                type="button"
+                className="dock-pill"
+                onClick={() => controller?.playAnimation("dance_groove", { forMs: 8000 })}
+              >
+                💃 Dance
+              </button>
+              <button
+                type="button"
+                className="dock-pill"
+                onClick={() => navigate("/music")}
+              >
+                🎵 Sing
+              </button>
+              <button type="button" className="dock-pill" onClick={() => navigate("/play")}>
+                🎮 Games
+              </button>
+              <button type="button" className="dock-pill" onClick={() => navigate("/surprises")}>
+                🎁 Surprises
+              </button>
+              <button type="button" className="dock-pill blush" onClick={() => navigate("/play#wheel")}>
+                🎡 Spin the Wheel
+              </button>
             </div>
           </div>
-        </div>
-      </Reveal>
 
-      <section className="band explore" id="explore" aria-labelledby="explore-title">
-        <Reveal>
-          <p className="eyebrow">Little things to explore</p>
-          <h2 id="explore-title" className="section-title">
-            Pick whatever feels right.
-          </h2>
+          {/* Right Panel: Live Chat with Mini Mave */}
+          <aside className="studio-chat-col" aria-label="Chat with Mini Mave">
+            <div className="studio-header" style={{ marginBottom: 4 }}>
+              <div className="studio-avatar">😄</div>
+              <div>
+                <div style={{ fontWeight: 600 }}>Chat with Mini Mave ♡</div>
+                <div className="muted" style={{ fontSize: "0.78rem" }}>
+                  <span className="status-dot" />
+                  Online
+                </div>
+              </div>
+            </div>
+            <ChatPanel disabledClips={cfg.data?.disabledClips ?? []} />
+          </aside>
+        </div>
+
+        {surpriseToast && (
+          <p className="callout fade-in" style={{ marginTop: 14 }} role="status">
+            {surpriseToast}
+          </p>
+        )}
+
+        {activeInv && (
+          <div className="callout" style={{ marginTop: 14 }}>
+            <strong>{activeInv.title}</strong>
+            {activeInv.message && <p style={{ margin: "4px 0" }}>{activeInv.message}</p>}
+            {activeInv.description && <p className="muted small" style={{ margin: "2px 0 8px" }}>{activeInv.description}</p>}
+            <div className="row tight" style={{ gap: 8, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="btn small primary"
+                onClick={async () => {
+                  await api.respondInvitation(activeInv.id, TAB_SESSION, "accepted");
+                  navigate(activeInv.destination || "/surprises");
+                }}
+              >
+                Open invitation
+              </button>
+              <button
+                type="button"
+                className="btn small ghost"
+                onClick={async () => {
+                  await api.respondInvitation(activeInv.id, TAB_SESSION, "declined");
+                  invs.reload();
+                }}
+              >
+                Maybe later
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {site.has("thoughts") && today.data && (
+        <Reveal as="section" className="band today">
+          <div className="band-head">
+            <div>
+              <p className="eyebrow">Today's thought</p>
+              <h2 className="section-title">One small thing to carry with you.</h2>
+            </div>
+            <div className="row tight" style={{ gap: 8 }}>
+              <button type="button" className="btn small" onClick={triggerSurprise}>
+                <Icon name="sparkles" size={16} /> Surprise me!
+              </button>
+              <a className="btn ghost" href="/thoughts" onClick={(e) => onLink(e, "/thoughts")}>
+                More thoughts <Icon name="next" size={16} />
+              </a>
+            </div>
+          </div>
+          <ThoughtCard t={today.data} />
         </Reveal>
-        <div className="mosaic">
-          {tiles.map((c, i) => (
-            <Reveal key={c.to} delay={i * 60} className={`tile tone-${c.tone} ${c.size}`}>
-              <a href={c.to} onClick={(e) => onLink(e, c.to)} className="tile-link">
+      )}
+
+      {tiles.length > 0 && (
+        <Reveal as="section" className="band" id="explore">
+          <div className="band-head">
+            <div>
+              <p className="eyebrow">Explore</p>
+              <h2 className="section-title">Pick whatever feels nice right now.</h2>
+            </div>
+          </div>
+          <div className="mosaic">
+            {tiles.map((c) => (
+              <a key={c.to} href={c.to} className={`tile tone-${c.tone} ${c.size}`} onClick={(e) => onLink(e, c.to)}>
                 <span className="tile-icon">
                   <Icon name={c.icon} size={22} />
                 </span>
@@ -150,63 +337,9 @@ export function Home() {
                   <Icon name="next" size={18} />
                 </span>
               </a>
-            </Reveal>
-          ))}
-        </div>
-      </section>
-
-      {has("thoughts") && (
-      <Reveal as="section" className="band today" id="today">
-        <div className="today-grid">
-          <div>
-            <p className="eyebrow">Today's thought</p>
-            <h2 className="section-title">A line to carry around today.</h2>
-            <a className="btn" href="/thoughts" onClick={(e) => onLink(e, "/thoughts")}>
-              More little things <Icon name="next" size={16} />
-            </a>
+            ))}
           </div>
-          <div className="paper">{today.data ? <ThoughtCard t={today.data} size="lg" /> : <p className="muted">{today.error ? "Thoughts are resting right now." : "…"}</p>}</div>
-        </div>
-      </Reveal>
-      )}
-
-      {has("moments") && (
-      <Reveal as="section" className="band happiness" id="random-happiness">
-        <div className="happy-card">
-          <p className="eyebrow">Random happiness</p>
-          <AnimatePresence mode="wait">
-            <motion.p key={happy ?? "start"} className="happy-text" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: d }}>
-              {happy ?? "Need a tiny, doable happy thing? Tap the button."}
-            </motion.p>
-          </AnimatePresence>
-          <button className="btn primary" onClick={nextHappy} disabled={!acts.data}>
-            <Icon name="shuffle" size={18} /> {happy ? "Another one" : "Give me one"}
-          </button>
-        </div>
-      </Reveal>
-      )}
-
-      {has("surprises") && (
-      <Reveal as="section" className="band surprise-teaser" id="small-surprise">
-        <div className="envelope-wrap">
-          <button className={opened ? "envelope open" : "envelope"} onClick={() => setOpened(true)} aria-expanded={opened} aria-label={opened ? "Opened note" : "Open a small surprise"}>
-            <span className="env-back" aria-hidden="true" />
-            <span className="env-letter">
-              <span className="hand">{note}</span>
-              <span className="env-sign">— Maverick ✿</span>
-            </span>
-            <span className="env-front" aria-hidden="true" />
-            <span className="env-flap" aria-hidden="true" />
-          </button>
-          <div className="envelope-copy">
-            <p className="eyebrow">A small surprise</p>
-            <h2 className="section-title">{opened ? "There. That's for you." : "There's a note in here."}</h2>
-            <a className="btn" href="/surprises" onClick={(e) => onLink(e, "/surprises")}>
-              More surprises <Icon name="next" size={16} />
-            </a>
-          </div>
-        </div>
-      </Reveal>
+        </Reveal>
       )}
     </div>
   );

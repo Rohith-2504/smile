@@ -2,8 +2,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useMave } from "../character/MaveProvider";
 import { api, ApiError, type MemoryItem } from "../lib/api";
 import { track } from "../lib/analytics";
-import { resetPrefs, setPrefs, usePrefs } from "../lib/prefs";
-import { clearProfile, loadProfile, removeName, saveName, useProfile } from "../lib/profile";
+import { setPrefs, usePrefs } from "../lib/prefs";
+import { loadProfile, removeName, saveName, useProfile } from "../lib/profile";
 import { Icon } from "../ui/Icon";
 
 function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void; label: string }) {
@@ -392,43 +392,21 @@ function AnalyticsSettings() {
 
 function DataSettings() {
   const [ref, setRef] = useState<string | null>(null);
-  const [done, setDone] = useState("");
-  const [error, setError] = useState("");
   useEffect(() => {
     api.consent().then((c) => setRef(c.reference)).catch(() => undefined);
-  }, [done]);
+  }, []);
   return (
     <section id="data" className="card wide">
       <h2>Your data</h2>
       <p className="muted small">
-        Download everything Smile keeps that's linked to you, or delete it all. If you'd rather ask the site owner, give them your reference code — it
-        lets them delete your data without seeing any of it.
+        Download everything Smile keeps that's linked to your browser.
       </p>
       <div className="row">
         <span className="pill soft">Reference: {ref ?? "none — nothing is linked to you"}</span>
         <a className="btn small" href="/api/memory/export" download>
           <Icon name="download" size={15} /> Download my data
         </a>
-        <button
-          className="btn small danger"
-          onClick={async () => {
-            if (!confirm("Delete all your Smile data — your name, memory, saved conversations and consent choices? This can't be undone.")) return;
-            try {
-              await api.deleteAllData();
-              resetPrefs();
-              clearProfile();
-              setDone("All your data has been deleted.");
-              setError("");
-            } catch (e) {
-              setError((e as ApiError).message);
-            }
-          }}
-        >
-          <Icon name="trash" size={15} /> Delete all my data
-        </button>
       </div>
-      {done && <p className="ok" role="status">{done}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
     </section>
   );
 }

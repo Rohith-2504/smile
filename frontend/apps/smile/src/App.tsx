@@ -10,8 +10,11 @@ import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { NamePrompt } from "./ui/NamePrompt";
 import { loadProfile } from "./lib/profile";
 import { Home } from "./screens/Home";
+import { LittleWorld } from "./screens/LittleWorld";
 import { MiniMave } from "./screens/MiniMave";
 import { Moments } from "./screens/Moments";
+import { MusicCorner } from "./screens/MusicCorner";
+import { Play } from "./screens/Play";
 import { Thoughts } from "./screens/Thoughts";
 import { Surprises } from "./screens/Surprises";
 import { Settings } from "./screens/Settings";
@@ -19,10 +22,13 @@ import { About } from "./screens/About";
 
 const TITLES: Record<string, string> = {
   home: "Smile ✿ — a little unexpected happiness",
+  play: "Play Arcade · Smile ✿",
   mave: "Maverick · Smile ✿",
   moments: "Little Moments · Smile ✿",
-  thoughts: "Thoughts · Smile ✿",
+  thoughts: "Little Thoughts · Smile ✿",
   surprises: "Surprises · Smile ✿",
+  music: "Music Corner · Smile ✿",
+  world: "My Little World · Smile ✿",
   settings: "Settings & privacy · Smile ✿",
   about: "About Maverick · Smile ✿",
 };
@@ -62,6 +68,8 @@ function Shell() {
   const page = (() => {
     if ((need && !site.has(need)) || maveOff) return <Resting />;
     switch (loc.page) {
+      case "play":
+        return <Play hash={loc.hash} />;
       case "mave":
         return <MiniMave tab={loc.tab ?? "chat"} query={loc.query} />;
       case "moments":
@@ -70,6 +78,10 @@ function Shell() {
         return <Thoughts query={loc.query} />;
       case "surprises":
         return <Surprises />;
+      case "music":
+        return <MusicCorner />;
+      case "world":
+        return <LittleWorld />;
       case "settings":
         return <Settings />;
       case "about":

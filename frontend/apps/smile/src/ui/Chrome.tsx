@@ -7,12 +7,14 @@ import { useSite, type Feature } from "../lib/site";
 import { navigate, onLink, type Location } from "../lib/router";
 import { Icon } from "./Icon";
 
-const NAV: { page: Location["page"]; label: string; to: string; feature?: Feature }[] = [
-  { page: "home", label: "Home", to: "/" },
-  { page: "mave", label: "Maverick", to: "/mave" },
-  { page: "moments", label: "Little Moments", to: "/moments", feature: "moments" },
-  { page: "thoughts", label: "Thoughts", to: "/thoughts", feature: "thoughts" },
-  { page: "surprises", label: "Surprises", to: "/surprises", feature: "surprises" },
+const NAV: { page: Location["page"]; label: string; to: string; icon: string; feature?: Feature }[] = [
+  { page: "home", label: "Home", to: "/", icon: "sun" },
+  { page: "play", label: "Play", to: "/play", icon: "sparkles", feature: "games" },
+  { page: "mave", label: "Mini Mave", to: "/mave", icon: "smile" },
+  { page: "surprises", label: "Surprises", to: "/surprises", icon: "gift", feature: "surprises" },
+  { page: "thoughts", label: "Little Thoughts", to: "/thoughts", icon: "book", feature: "thoughts" },
+  { page: "music", label: "Music Corner", to: "/music", icon: "music", feature: "music" },
+  { page: "world", label: "My Little World", to: "/world", icon: "flower", feature: "character" },
 ];
 
 /** Nav entries for the features that are switched on (Maverick shows if chat or his 3D self is available). */
@@ -85,11 +87,12 @@ export function TopNav({ loc }: { loc: Location }) {
       <div className="topnav-inner">
         <a href="/" className="brand" onClick={(e) => onLink(e, "/")} aria-label="Smile — home">
           <Logo />
+          <span className="brand-sub">A Little Unexpected Happiness</span>
         </a>
         <nav aria-label="Main" className="nav-links">
           {nav.map((n) => (
             <a key={n.page} href={n.to} className="nav-link" aria-current={loc.page === n.page ? "page" : undefined} onClick={(e) => onLink(e, n.to)}>
-              {n.label}
+              <Icon name={n.icon} size={15} /> {n.label}
             </a>
           ))}
         </nav>
@@ -102,6 +105,9 @@ export function TopNav({ loc }: { loc: Location }) {
           <button className="icon-btn" onClick={toggleSound} aria-pressed={prefs.sound} aria-label={prefs.sound ? "Sound on — turn off" : "Sound off — turn on"}>
             <Icon name={prefs.sound ? "soundOn" : "soundOff"} size={18} />
           </button>
+          <a href="/surprises" className="icon-btn hide-sm" aria-label="Surprises & invitations" onClick={(e) => onLink(e, "/surprises")}>
+            <Icon name="sparkles" size={18} />
+          </a>
           <a href="/settings" className="icon-btn hide-sm" aria-label="Settings & privacy" aria-current={loc.page === "settings" ? "page" : undefined} onClick={(e) => onLink(e, "/settings")}>
             <Icon name="gear" size={18} />
           </a>

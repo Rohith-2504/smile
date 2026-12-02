@@ -74,8 +74,8 @@ def test_owner_sees_names_and_can_remove_one(env):
     assert "visitor_name_removed" in {r[0] for r in db.q("SELECT action FROM admin_audit")}
 
 
-def test_deleting_my_data_deletes_my_name(env):
+def test_visitor_cannot_self_delete_all_data(env):
     v = client(LOCAL)
     v.put("/api/profile", json={"name": "Meena"})
-    assert v.delete("/api/data").status_code == 204
-    assert db.q("SELECT COUNT(*) FROM visitors WHERE name = 'Meena'")[0][0] == 0
+    assert v.delete("/api/data").status_code in (404, 405)
+    assert db.q("SELECT COUNT(*) FROM visitors WHERE name = 'Meena'")[0][0] == 1

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ApiError, type StepUp } from "./api";
+import { api, ApiError, type StepUp } from "./api";
 import type { Health } from "./types";
 
 // ---------------------------------------------------------------- data loading
@@ -126,6 +126,10 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
   const [req, setReq] = useState<{ action: string; run: (s: StepUp) => Promise<void> } | null>(null);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
+  const [mfa, setMfa] = useState(true);
+  useEffect(() => {
+    api.status().then((st) => setMfa(st.mfa)).catch(() => undefined);
+  }, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -149,7 +153,7 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
     setBusy(true);
     setError(null);
     try {
-      await req.run({ password, code: code.replace(/\s/g, "") });
+      await req.run(mfa ? { password, code: code.replace(/\s/g, "") } : { password });
       setReq(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "That didn't work.");
@@ -165,24 +169,26 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
       <dialog ref={dialog} className="modal" onClose={() => setReq(null)} aria-labelledby="stepup-title">
         <form onSubmit={submit}>
           <h2 id="stepup-title">Confirm: {req?.action}</h2>
-          <p className="muted">Every change needs your password and a fresh code from your authenticator app.</p>
+          <p className="muted">{mfa ? "Every change needs your password and a fresh code from your authenticator app." : "Every change needs your password."}</p>
           <label>
             Password
             <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus />
           </label>
-          <label>
-            Authenticator code
-            <input
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9 ]{6,8}"
-              maxLength={8}
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              required
-              placeholder="123 456"
-            />
-          </label>
+          {mfa && (
+            <label>
+              Authenticator code
+              <input
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9 ]{6,8}"
+                maxLength={8}
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                required
+                placeholder="123 456"
+              />
+            </label>
+          )}
           {error && (
             <p className="notice bad" role="alert">
               {error}

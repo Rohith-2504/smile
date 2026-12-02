@@ -137,9 +137,10 @@ export interface AuditRow {
 }
 export interface Security {
   currentIp: string;
-  account: { createdAt: string | null; passwordChangedAt: string | null; recoveryCodesLeft: number; failedAttempts: number; lockedUntil: string | null };
+  account: { createdAt: string | null; passwordChangedAt: string | null; recoveryCodesLeft: number; mfa: boolean; failedAttempts: number; lockedUntil: string | null };
   sessions: AdminSession[];
   allowlist: AllowEntry[];
+  ipGate: boolean;
   counts7d: { loginOk: number; loginFailed: number; gateDenied: number };
   audit: AuditRow[];
 }

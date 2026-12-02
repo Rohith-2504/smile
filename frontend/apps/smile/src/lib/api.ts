@@ -178,7 +178,52 @@ export const api = {
   conversation: (id: string) => call<{ id: string; title: string; messages: SavedMessage[] }>(`/api/chat/conversations/${id}`),
   deleteConversation: (id: string) => call<void>(`/api/chat/conversations/${id}`, json("DELETE")),
   deleteAllConversations: () => call<void>("/api/chat/conversations", json("DELETE")),
+  createPlan: (b: {
+    sessionId: string;
+    title: string;
+    activity: string;
+    proposedDate?: string;
+    proposedTime?: string;
+    location?: string;
+    notes?: string;
+    visitorMessage?: string;
+    confirmed: boolean;
+  }) => call<PlanRecord>("/api/plans", json("POST", b)),
+  plans: (sessionId: string) => call<PlanRecord[]>(`/api/plans?sessionId=${encodeURIComponent(sessionId)}`),
+  invitations: (sessionId: string) => call<Invitation[]>(`/api/invitations?sessionId=${encodeURIComponent(sessionId)}`),
+  respondInvitation: (id: number, sessionId: string, response: "accepted" | "declined" | "ignored") =>
+    call<{ ok: boolean; id: number; response: string }>(`/api/invitations/${id}/respond`, json("POST", { sessionId, response })),
 };
+
+export interface Invitation {
+  id: number;
+  title: string;
+  description: string;
+  scheduledDate: string;
+  scheduledTime: string;
+  activityType: string;
+  destination: string;
+  message: string;
+  myResponse: "accepted" | "declined" | "ignored" | null;
+}
+
+export interface PlanProposal {
+  title: string;
+  activity: string;
+  proposedDate?: string;
+  proposedTime?: string;
+  location?: string;
+  notes?: string;
+}
+
+export interface PlanRecord extends PlanProposal {
+  id: number;
+  visitorMessage: string;
+  status: string;
+  ownerNote: string;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface ChatOptions {
   sessionId: string;
@@ -193,7 +238,19 @@ export interface ChatHandlers {
   onMeta?: (m: { provider: string; offline: boolean; memory: boolean; mode: Mode; conversationId: string | null }) => void;
   onSupport?: (s: { category: string; text: string }) => void;
   onDelta: (text: string) => void;
-  onDone: (d: { reaction: Reaction; safety: string | null; mode: Mode; action: Action | null; thought: Thought | null }) => void;
+  onDone: (d: {
+    reaction: Reaction;
+    safety: string | null;
+    mode: Mode;
+    emotion?: string;
+    animation?: string;
+    gesture?: string | null;
+    action: Action | null;
+    actions?: string[];
+    suggestions?: string[];
+    plan?: PlanProposal | null;
+    thought: Thought | null;
+  }) => void;
   onError: (e: { message: string; retryable: boolean }) => void;
 }
 

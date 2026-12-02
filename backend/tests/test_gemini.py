@@ -10,6 +10,14 @@ from app.services import ai
 from .test_api import chat, client, sse  # noqa: F401  (client is a fixture)
 
 
+@pytest.fixture(autouse=True)
+def _own_database(tmp_path):
+    """The provider remembers working / resting models in the settings table: keep that in a throwaway database."""
+    from app import db
+
+    db.reset_for_tests(tmp_path / "gemini.db")
+
+
 def reply(*texts: str, finish: str | None = "STOP", block: str | None = None, usage: tuple[int, int, int] | None = (12, 5, 3)):
     """Fake streamed chunks: one per text, finish reason and usage on the last one."""
     chunks = []
@@ -139,10 +147,10 @@ def test_chat_error_carries_a_short_code(client):  # noqa: F811
 
 @pytest.mark.anyio
 async def test_server_and_network_errors():
-    p, _ = gemini(error=errors.ServerError(503, {"error": {"code": 503, "message": "overloaded", "status": "UNAVAILABLE"}}))
+    p, models = gemini(error=errors.ServerError(503, {"error": {"code": 503, "message": "overloaded", "status": "UNAVAILABLE"}}))
     with pytest.raises(ai.ProviderError) as e:
         await collect(p)
-    assert e.value.kind == "api"
+    assert e.value.kind == "rate_limit" and "lot of messages" in str(e.value) and len(models.calls) == 3  # tried 3 models, then a friendly note
     import httpx
     import httpx2  # what google-genai uses
 
@@ -278,3 +286,53 @@ async def test_all_models_out_of_quota_is_a_friendly_rate_limit():
     with pytest.raises(ai.ProviderError) as e:
         await collect(p)
     assert e.value.kind == "rate_limit" and e.value.code == "429 RESOURCE_EXHAUSTED"
+
+
+@pytest.mark.anyio
+async def test_a_slow_model_is_skipped(monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr(ai, "GEMINI_TRY_SECONDS", 0.2)
+    p, models = gemini(reply("Quick!"))
+    real = models.generate_content_stream
+
+    async def slow_first(*, model, contents, config):
+        if model == "gemini-3.5-flash":
+            await asyncio.sleep(5)
+        return await real(model=model, contents=contents, config=config)
+
+    models.generate_content_stream = slow_first
+    assert await collect(p) == "Quick!" and p.model == "gemini-3.8-flash-preview"
+
+
+@pytest.mark.anyio
+async def test_think_less_setting_is_dropped_for_models_that_reject_it():
+    p, models = gemini(reply("Hi!"))
+    real = models.generate_content_stream
+
+    async def picky(*, model, contents, config):
+        if config.thinking_config is not None:
+            raise errors.ClientError(400, {"error": {"code": 400, "message": "Thinking level is not supported for this model.", "status": "INVALID_ARGUMENT"}})
+        return await real(model=model, contents=contents, config=config)
+
+    models.generate_content_stream = picky
+    assert await collect(p) == "Hi!" and p.model == "gemini-3.5-flash"  # same model, just without the setting
+    assert models.calls[-1]["config"].thinking_config is None
+
+
+def test_think_less_settings_by_model():
+    p, _ = gemini(reply("x"))
+    assert p._config("s", "gemini-3.5-flash").thinking_config.thinking_level is not None
+    assert p._config("s", "gemini-2.5-flash").thinking_config.thinking_budget == 0
+    assert p._config("s", "gemini-2.5-flash-lite").thinking_config is None
+    assert p._config("s", "gemini-3.6-pro").thinking_config is None
+
+
+@pytest.mark.anyio
+async def test_other_server_instances_remember_the_working_model():
+    p, models = gemini(reply("Hello!"), unavailable={"gemini-3.5-flash"})
+    assert await collect(p) == "Hello!" and p.model == "gemini-3.8-flash-preview"
+    # a fresh instance (e.g. another serverless function) goes straight to the model that worked
+    q, models2 = gemini(reply("Hello again!"), unavailable={"gemini-3.5-flash"})
+    assert await collect(q) == "Hello again!"
+    assert [c["model"] for c in models2.calls] == ["gemini-3.8-flash-preview"]
