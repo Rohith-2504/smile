@@ -200,7 +200,11 @@ def test_delete_visitor_by_reference_and_clear_analytics(env):
     r = owner.post("/api/me/analytics/clear", json=step(env, scope="all"), headers=H)
     assert r.status_code == 200 and db.q("SELECT COUNT(*) FROM events")[0][0] == 0
     health = owner.get("/api/me/health").json()
-    assert health["assets"]["Mini Mave model"]["ok"] is True and health["ai"]["status"] == "ok"
+    # the character model isn't in git (it's added separately), so it's reported present only where it exists
+    from app.admin.manage import ASSETS  # noqa: PLC0415
+
+    assert health["assets"]["Mini Mave model"]["ok"] is (ASSETS / "minimave_matt.glb").is_file()
+    assert health["ai"]["status"] == "ok"
     acts = {r["action"] for r in db.q("SELECT action FROM admin_audit WHERE ok = 1")}
     assert {"visitor_data_deleted", "analytics_exported", "analytics_cleared"} <= acts
 
