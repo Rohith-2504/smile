@@ -1,199 +1,259 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { SONGS, type SongDef } from "@smile/character-engine";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
-export type TeluguCategory =
+export type AudioCategory =
   | "Telugu Melodies"
-  | "Romantic Classics"
   | "Peaceful & Acoustic"
   | "Happy & Feel-Good"
-  | "Dance & Energetic"
-  | "Old Is Gold"
   | "Late Night Telugu"
-  | "Devotional";
+  | "Mini Mave Original";
 
-export const TELUGU_CATEGORIES: TeluguCategory[] = [
+export type TeluguCategory = AudioCategory;
+
+export const TELUGU_CATEGORIES: AudioCategory[] = [
   "Telugu Melodies",
-  "Romantic Classics",
   "Peaceful & Acoustic",
   "Happy & Feel-Good",
-  "Dance & Energetic",
-  "Old Is Gold",
   "Late Night Telugu",
-  "Devotional",
 ];
 
-export interface TeluguTrack {
+export interface LocalTrack {
   id: string;
   source: "telugu" | "original";
   title: string;
-  movie: string;
-  singer: string;
-  composer: string;
-  category: TeluguCategory | "Mini Mave Original";
+  subtitle: string;
+  artist: string;
+  language: "te" | "en" | "instrumental";
+  category: AudioCategory;
   mood: string;
+  durationSec: number;
   duration: string;
+  src: string;
   accent: string;
-  youtubeId?: string;
-  spotifySearch: string;
-  originalSong?: SongDef;
+  description: string;
 }
 
-export const TELUGU_TRACKS: TeluguTrack[] = [
+export type TeluguTrack = LocalTrack;
+
+function fmtDuration(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${r.toString().padStart(2, "0")}`;
+}
+
+export const TELUGU_TRACKS: LocalTrack[] = [
   {
-    id: "tel_samajavaragamana",
+    id: "nannu-palimpa",
     source: "telugu",
-    title: "Samajavaragamana",
-    movie: "Ala Vaikunthapurramuloo",
-    singer: "Sid Sriram",
-    composer: "Thaman S",
+    title: "Nannu Palimpa",
+    subtitle: "Smile Telugu Studio",
+    artist: "Smile Studio",
+    language: "te",
     category: "Telugu Melodies",
     mood: "Calm & Melodic",
-    duration: "3:41",
+    durationSec: 32.7,
+    duration: fmtDuration(32.7),
+    src: "/assets/audio/nannu-palimpa.mp3",
     accent: "linear-gradient(135deg, #fbe8dc 0%, #f8c8d8 100%)",
-    youtubeId: "OCg6BWlAXSw",
-    spotifySearch: "Samajavaragamana Sid Sriram",
+    description: "Warm Carnatic-inspired acoustic pluck over a gentle tanpura-style drone.",
   },
   {
-    id: "tel_inkem",
+    id: "vennela-raagam",
     source: "telugu",
-    title: "Inkem Inkem Inkem Kaavaale",
-    movie: "Geetha Govindam",
-    singer: "Sid Sriram",
-    composer: "Gopi Sundar",
-    category: "Romantic Classics",
-    mood: "Warm & Sweet",
-    duration: "4:27",
-    accent: "linear-gradient(135deg, #f8c8d8 0%, #e9ddf8 100%)",
-    youtubeId: "q6e_b0NERCA",
-    spotifySearch: "Inkem Inkem Inkem Kaavaale",
-  },
-  {
-    id: "tel_buttabomma",
-    source: "telugu",
-    title: "Butta Bomma",
-    movie: "Ala Vaikunthapurramuloo",
-    singer: "Armaan Malik",
-    composer: "Thaman S",
-    category: "Happy & Feel-Good",
-    mood: "Cheerful",
-    duration: "3:18",
-    accent: "linear-gradient(135deg, #ffe4d6 0%, #f2b99a 100%)",
-    youtubeId: "2mDCVzruYzQ",
-    spotifySearch: "Butta Bomma Armaan Malik",
-  },
-  {
-    id: "tel_naatu",
-    source: "telugu",
-    title: "Naatu Naatu",
-    movie: "RRR",
-    singer: "Rahul Sipligunj, Kaala Bhairava",
-    composer: "M. M. Keeravani",
-    category: "Dance & Energetic",
-    mood: "High Energy",
-    duration: "3:35",
-    accent: "linear-gradient(135deg, #f2b99a 0%, #d98c91 100%)",
-    youtubeId: "OsU0CGZoV8E",
-    spotifySearch: "Naatu Naatu RRR",
-  },
-  {
-    id: "tel_vellipomaakey",
-    source: "telugu",
-    title: "Vellipomaakey",
-    movie: "Sahasam Swasaga Sagipo",
-    singer: "Sid Sriram",
-    composer: "A. R. Rahman",
+    title: "Vennela Raagam",
+    subtitle: "Smile Telugu Studio",
+    artist: "Smile Studio",
+    language: "te",
     category: "Late Night Telugu",
-    mood: "Late Night",
-    duration: "4:23",
-    accent: "linear-gradient(135deg, #d7d2e8 0%, #b9a7d8 100%)",
-    youtubeId: "G7lM5n-1B2E",
-    spotifySearch: "Vellipomaakey Sid Sriram AR Rahman",
+    mood: "Moonlit & Soft",
+    durationSec: 37.9,
+    duration: fmtDuration(37.9),
+    src: "/assets/audio/vennela-raagam.mp3",
+    accent: "linear-gradient(135deg, #e9ddf8 0%, #d8e6f8 100%)",
+    description: "Moonlit ragam bells and soft evening harmonies.",
   },
   {
-    id: "tel_nuvvunte",
+    id: "chai-monsoon",
     source: "telugu",
-    title: "Nuvvunte Naa Jathaga",
-    movie: "I (Telugu)",
-    singer: "Sid Sriram, Isshrath Quadhri",
-    composer: "A. R. Rahman",
+    title: "Chai & Monsoon",
+    subtitle: "Smile Telugu Studio",
+    artist: "Smile Studio",
+    language: "te",
     category: "Peaceful & Acoustic",
-    mood: "Peaceful",
-    duration: "5:50",
-    accent: "linear-gradient(135deg, #e9f2e6 0%, #d9ead3 100%)",
-    youtubeId: "W6M9gZ8Q-hY",
-    spotifySearch: "Nuvvunte Naa Jathaga",
+    mood: "Rainy & Cozy",
+    durationSec: 34.3,
+    duration: fmtDuration(34.3),
+    src: "/assets/audio/chai-monsoon.mp3",
+    accent: "linear-gradient(135deg, #d8ece8 0%, #e9ddf8 100%)",
+    description: "Soft monsoon rain texture beneath warm acoustic chords.",
   },
   {
-    id: "tel_malli_raava",
+    id: "utsavam-beat",
     source: "telugu",
-    title: "Malli Raava",
-    movie: "Malli Raava",
-    singer: "Sunitha, Shravan Bharadwaj",
-    composer: "Shravan Bharadwaj",
-    category: "Old Is Gold",
-    mood: "Nostalgic",
-    duration: "3:52",
-    accent: "linear-gradient(135deg, #f1e8dd 0%, #e4d5c3 100%)",
-    youtubeId: "V7jT8N0P4yI",
-    spotifySearch: "Malli Raava Shravan Bharadwaj",
+    title: "Utsavam Beat",
+    subtitle: "Smile Telugu Studio",
+    artist: "Smile Studio",
+    language: "te",
+    category: "Happy & Feel-Good",
+    mood: "Festive & Bright",
+    durationSec: 29.0,
+    duration: fmtDuration(29.0),
+    src: "/assets/audio/utsavam-beat.mp3",
+    accent: "linear-gradient(135deg, #ffe4d6 0%, #f2b99a 100%)",
+    description: "Bright festive Telugu-inspired marimba and upbeat rhythm.",
   },
   {
-    id: "tel_srivalli",
+    id: "nidra-lullaby",
     source: "telugu",
-    title: "Srivalli",
-    movie: "Pushpa: The Rise",
-    singer: "Sid Sriram",
-    composer: "Devi Sri Prasad",
+    title: "Nidra Lullaby",
+    subtitle: "Smile Telugu Studio",
+    artist: "Smile Studio",
+    language: "te",
+    category: "Late Night Telugu",
+    mood: "Sleep & Rest",
+    durationSec: 35.3,
+    duration: fmtDuration(35.3),
+    src: "/assets/audio/nidra-lullaby.mp3",
+    accent: "linear-gradient(135deg, #f3e4ec 0%, #e3d6f5 100%)",
+    description: "Gentle late-night lullaby chimes for winding down.",
+  },
+  {
+    id: "navvu-chime",
+    source: "telugu",
+    title: "Navvu Chime",
+    subtitle: "Smile Telugu Studio",
+    artist: "Smile Studio",
+    language: "te",
     category: "Telugu Melodies",
-    mood: "Breezy",
-    duration: "3:44",
-    accent: "linear-gradient(135deg, #fbe8dc 0%, #e9ddf8 100%)",
-    youtubeId: "hcMzwMrr1tE",
-    spotifySearch: "Srivalli Sid Sriram",
-  },
-  {
-    id: "tel_om_namo",
-    source: "telugu",
-    title: "Om Namo Venkatesaya",
-    movie: "Annamayya Classic",
-    singer: "S. P. Balasubrahmanyam",
-    composer: "M. M. Keeravani",
-    category: "Devotional",
-    mood: "Serene",
-    duration: "4:12",
-    accent: "linear-gradient(135deg, #fff5e6 0%, #f5dfb8 100%)",
-    youtubeId: "mZ7q7p4N5wA",
-    spotifySearch: "Om Namo Venkatesaya SPB",
+    mood: "Cheer-Up",
+    durationSec: 28.2,
+    duration: fmtDuration(28.2),
+    src: "/assets/audio/navvu-chime.mp3",
+    accent: "linear-gradient(135deg, #f8c8d8 0%, #fbe8dc 100%)",
+    description: "Uplifting kalimba arpeggios written to spark a small smile.",
   },
 ];
 
-export const ORIGINAL_TRACKS: TeluguTrack[] = SONGS.map((s) => ({
-  id: `orig_${s.id}`,
-  source: "original",
-  title: s.title,
-  movie: "Smile Original",
-  singer: "Mini Mave",
-  composer: "Smile Studio",
-  category: "Mini Mave Original",
-  mood: s.category,
-  duration: `${s.bpm} bpm`,
-  accent: "linear-gradient(135deg, #ece6f6 0%, #f6e1e0 100%)",
-  spotifySearch: s.title,
-  originalSong: s,
-}));
+export const ORIGINAL_TRACKS: LocalTrack[] = [
+  {
+    id: "bangaladumpa-boogie",
+    source: "original",
+    title: "Bangaladumpa Boogie",
+    subtitle: "Mini Mave Original",
+    artist: "Mini Mave",
+    language: "en",
+    category: "Mini Mave Original",
+    mood: "Funny & Bouncy",
+    durationSec: 28.0,
+    duration: fmtDuration(28.0),
+    src: "/assets/audio/bangaladumpa-boogie.mp3",
+    accent: "linear-gradient(135deg, #ffe6d5 0%, #f7c7b5 100%)",
+    description: "Playful potato bounce with bouncy bass and cheeky plucks.",
+  },
+  {
+    id: "chinna-cloud",
+    source: "original",
+    title: "Chinna Cloud",
+    subtitle: "Mini Mave Original",
+    artist: "Mini Mave",
+    language: "en",
+    category: "Mini Mave Original",
+    mood: "Cheer-Up",
+    durationSec: 30.0,
+    duration: fmtDuration(30.0),
+    src: "/assets/audio/chinna-cloud.mp3",
+    accent: "linear-gradient(135deg, #e7effb 0%, #f8d9e6 100%)",
+    description: "Soft floating bells for cloudy afternoons.",
+  },
+  {
+    id: "padukko-lullaby",
+    source: "original",
+    title: "Padukko Lullaby",
+    subtitle: "Mini Mave Original",
+    artist: "Mini Mave",
+    language: "en",
+    category: "Mini Mave Original",
+    mood: "Sleep & Calm",
+    durationSec: 33.3,
+    duration: fmtDuration(33.3),
+    src: "/assets/audio/padukko-lullaby.mp3",
+    accent: "linear-gradient(135deg, #e9ddf8 0%, #f5e2ec 100%)",
+    description: "Chandamama-inspired bedtime melody for deep rest.",
+  },
+  {
+    id: "chai-ready",
+    source: "original",
+    title: "Chai Ready",
+    subtitle: "Mini Mave Original",
+    artist: "Mini Mave",
+    language: "en",
+    category: "Mini Mave Original",
+    mood: "Happy Morning",
+    durationSec: 30.0,
+    duration: fmtDuration(30.0),
+    src: "/assets/audio/chai-ready.mp3",
+    accent: "linear-gradient(135deg, #fbe8dc 0%, #f5d0a9 100%)",
+    description: "Sunny morning acoustic groove to start the day warm.",
+  },
+  {
+    id: "sunlit-desk",
+    source: "original",
+    title: "Sunlit Desk",
+    subtitle: "Smile Instrumental",
+    artist: "Smile Studio",
+    language: "instrumental",
+    category: "Peaceful & Acoustic",
+    mood: "Focus & Chill",
+    durationSec: 35.1,
+    duration: fmtDuration(35.1),
+    src: "/assets/audio/sunlit-desk.mp3",
+    accent: "linear-gradient(135deg, #f4ece1 0%, #e7dcc8 100%)",
+    description: "Warm editorial study keys with soft ambient air.",
+  },
+  {
+    id: "midnight-window",
+    source: "original",
+    title: "Midnight Window",
+    subtitle: "Smile Instrumental",
+    artist: "Smile Studio",
+    language: "instrumental",
+    category: "Late Night Telugu",
+    mood: "Night & Quiet",
+    durationSec: 34.3,
+    duration: fmtDuration(34.3),
+    src: "/assets/audio/midnight-window.mp3",
+    accent: "linear-gradient(135deg, #dfd9ee 0%, #c9d5e8 100%)",
+    description: "Quiet nocturnal harmonics for late-night reading.",
+  },
+];
 
-export const ALL_TRACKS: TeluguTrack[] = [...TELUGU_TRACKS, ...ORIGINAL_TRACKS];
+export const ALL_TRACKS: LocalTrack[] = [...TELUGU_TRACKS, ...ORIGINAL_TRACKS];
 
 interface MusicContextValue {
-  current: TeluguTrack | null;
+  current: LocalTrack | null;
   playing: boolean;
+  currentTime: number;
+  duration: number;
+  volume: number;
+  audioError: string | null;
   shuffle: boolean;
   repeat: boolean;
   danceSync: boolean;
   favorites: string[];
   recent: string[];
-  playTrack: (t: TeluguTrack) => void;
+  playTrack: (t: LocalTrack) => void;
   togglePlay: () => void;
+  seek: (seconds: number) => void;
+  setVolume: (v: number) => void;
   next: () => void;
   prev: () => void;
   toggleShuffle: () => void;
@@ -216,13 +276,26 @@ function loadList(key: string): string[] {
 }
 
 export function MusicProvider({ children }: { children: ReactNode }) {
-  const [current, setCurrent] = useState<TeluguTrack | null>(null);
+  const [current, setCurrent] = useState<LocalTrack | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [volume, setVolumeState] = useState(0.8);
+  const [audioError, setAudioError] = useState<string | null>(null);
   const [shuffle, setShuffle] = useState(false);
   const [repeat, setRepeat] = useState(false);
   const [danceSync, setDanceSync] = useState(true);
   const [favorites, setFavorites] = useState<string[]>(() => loadList("smile.music.favs"));
   const [recent, setRecent] = useState<string[]>(() => loadList("smile.music.recent"));
+
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const repeatRef = useRef(repeat);
+  const shuffleRef = useRef(shuffle);
+  const currentRef = useRef(current);
+
+  repeatRef.current = repeat;
+  shuffleRef.current = shuffle;
+  currentRef.current = current;
 
   useEffect(() => {
     try { localStorage.setItem("smile.music.favs", JSON.stringify(favorites)); } catch { /* ignore */ }
@@ -231,49 +304,179 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     try { localStorage.setItem("smile.music.recent", JSON.stringify(recent)); } catch { /* ignore */ }
   }, [recent]);
 
-  const playTrack = useCallback((t: TeluguTrack) => {
+  const playTrack = useCallback((t: LocalTrack) => {
+    setAudioError(null);
     setCurrent(t);
+    setCurrentTime(0);
+    setDuration(t.durationSec);
     setPlaying(true);
     setRecent((prev) => [t.id, ...prev.filter((x) => x !== t.id)].slice(0, 12));
   }, []);
 
   const next = useCallback(() => {
-    if (!current) return playTrack(ALL_TRACKS[0]);
-    if (repeat) return playTrack(current);
-    if (shuffle) {
-      const pick = ALL_TRACKS[Math.floor(Math.random() * ALL_TRACKS.length)];
+    const cur = currentRef.current;
+    if (!cur) return playTrack(ALL_TRACKS[0]);
+    if (shuffleRef.current) {
+      const pool = ALL_TRACKS.filter((x) => x.id !== cur.id);
+      const pick = pool[Math.floor(Math.random() * pool.length)] || ALL_TRACKS[0];
       return playTrack(pick);
     }
-    const idx = ALL_TRACKS.findIndex((x) => x.id === current.id);
+    const idx = ALL_TRACKS.findIndex((x) => x.id === cur.id);
     playTrack(ALL_TRACKS[(idx + 1) % ALL_TRACKS.length]);
-  }, [current, repeat, shuffle, playTrack]);
+  }, [playTrack]);
 
   const prev = useCallback(() => {
-    if (!current) return playTrack(ALL_TRACKS[0]);
-    const idx = ALL_TRACKS.findIndex((x) => x.id === current.id);
+    const cur = currentRef.current;
+    if (!cur) return playTrack(ALL_TRACKS[0]);
+    const idx = ALL_TRACKS.findIndex((x) => x.id === cur.id);
     playTrack(ALL_TRACKS[(idx - 1 + ALL_TRACKS.length) % ALL_TRACKS.length]);
-  }, [current, playTrack]);
+  }, [playTrack]);
+
+  // Initialize single shared HTMLAudioElement
+  useEffect(() => {
+    const audio = new Audio();
+    audio.preload = "metadata";
+    audio.volume = volume;
+    audioRef.current = audio;
+
+    const onTime = () => setCurrentTime(audio.currentTime || 0);
+    const onLoaded = () => {
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        setDuration(audio.duration);
+      }
+    };
+    const onEnded = () => {
+      if (repeatRef.current) {
+        audio.currentTime = 0;
+        void audio.play().catch(() => setPlaying(false));
+      } else {
+        next();
+      }
+    };
+    const onError = () => {
+      setAudioError("Could not load local audio track.");
+      setPlaying(false);
+    };
+
+    audio.addEventListener("timeupdate", onTime);
+    audio.addEventListener("loadedmetadata", onLoaded);
+    audio.addEventListener("ended", onEnded);
+    audio.addEventListener("error", onError);
+
+    return () => {
+      audio.pause();
+      audio.removeEventListener("timeupdate", onTime);
+      audio.removeEventListener("loadedmetadata", onLoaded);
+      audio.removeEventListener("ended", onEnded);
+      audio.removeEventListener("error", onError);
+      audio.src = "";
+      audioRef.current = null;
+    };
+  }, [next]);
+
+  // Load new track src when current changes
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (!current) {
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      return;
+    }
+    if (!audio.src.endsWith(current.src)) {
+      audio.src = current.src;
+      audio.load();
+    }
+    if (playing) {
+      void audio.play().catch(() => {
+        setPlaying(false);
+      });
+    }
+  }, [current?.id]);
+
+  // Sync play/pause state
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || !current) return;
+    if (playing) {
+      void audio.play().catch(() => setPlaying(false));
+    } else {
+      audio.pause();
+    }
+  }, [playing, current]);
+
+  // Sync volume
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.volume = volume;
+  }, [volume]);
+
+  const seek = useCallback((seconds: number) => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const clamped = Math.max(0, Math.min(seconds, duration || current?.durationSec || 0));
+    audio.currentTime = clamped;
+    setCurrentTime(clamped);
+  }, [duration, current]);
+
+  const setVolume = useCallback((v: number) => {
+    setVolumeState(Math.max(0, Math.min(1, v)));
+  }, []);
+
+  const closePlayer = useCallback(() => {
+    setPlaying(false);
+    setCurrent(null);
+    setCurrentTime(0);
+    setAudioError(null);
+  }, []);
 
   const value = useMemo<MusicContextValue>(
     () => ({
       current,
       playing,
+      currentTime,
+      duration,
+      volume,
+      audioError,
       shuffle,
       repeat,
       danceSync,
       favorites,
       recent,
       playTrack,
-      togglePlay: () => setPlaying((p) => !p),
+      togglePlay: () => {
+        if (!current) playTrack(ALL_TRACKS[0]);
+        else setPlaying((p) => !p);
+      },
+      seek,
+      setVolume,
       next,
       prev,
       toggleShuffle: () => setShuffle((s) => !s),
       toggleRepeat: () => setRepeat((r) => !r),
       toggleDanceSync: () => setDanceSync((d) => !d),
       toggleFavorite: (id) => setFavorites((f) => (f.includes(id) ? f.filter((x) => x !== id) : [...f, id])),
-      closePlayer: () => { setPlaying(false); setCurrent(null); },
+      closePlayer,
     }),
-    [current, playing, shuffle, repeat, danceSync, favorites, recent, playTrack, next, prev],
+    [
+      current,
+      playing,
+      currentTime,
+      duration,
+      volume,
+      audioError,
+      shuffle,
+      repeat,
+      danceSync,
+      favorites,
+      recent,
+      playTrack,
+      seek,
+      setVolume,
+      next,
+      prev,
+      closePlayer,
+    ],
   );
 
   return <MusicCtx.Provider value={value}>{children}</MusicCtx.Provider>;

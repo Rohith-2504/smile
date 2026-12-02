@@ -2,10 +2,33 @@ import { useMusic } from "../lib/musicContext";
 import { navigate } from "../lib/router";
 import { Icon } from "./Icon";
 
+function fmtTime(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${r.toString().padStart(2, "0")}`;
+}
+
 export function MiniPlayer() {
-  const { current, playing, shuffle, repeat, favorites, togglePlay, next, prev, toggleShuffle, toggleRepeat, toggleFavorite, closePlayer } = useMusic();
+  const {
+    current,
+    playing,
+    currentTime,
+    duration,
+    shuffle,
+    repeat,
+    favorites,
+    togglePlay,
+    next,
+    prev,
+    toggleShuffle,
+    toggleRepeat,
+    toggleFavorite,
+    closePlayer,
+  } = useMusic();
   if (!current) return null;
   const isFav = favorites.includes(current.id);
+  const total = duration > 0 ? duration : current.durationSec;
 
   return (
     <aside className="mini-player" aria-label="Music mini-player">
@@ -16,7 +39,7 @@ export function MiniPlayer() {
         <div style={{ minWidth: 0 }}>
           <div className="mini-title">{current.title}</div>
           <div className="muted small" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-            {current.singer} · {current.movie}
+            {current.mood} · {fmtTime(currentTime)} / {fmtTime(total)}
           </div>
         </div>
       </div>

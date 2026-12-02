@@ -1,6 +1,7 @@
 """Smile ✿ backend — FastAPI. Run: uvicorn app.main:app --port 8000 (see backend/README.md)."""
 from __future__ import annotations
 
+import os
 import time
 from contextlib import asynccontextmanager
 
@@ -82,7 +83,7 @@ async def unhandled(request: Request, exc: Exception):  # never leak stack trace
 
 
 @app.get("/api/health")
-def health() -> dict:
+def health(live: bool = False) -> dict:
     p = ai.provider()
     db_err = None
     db_detail = None
@@ -93,7 +94,19 @@ def health() -> dict:
         db_ok = False
         db_err = type(exc).__name__
         db_detail = str(exc).splitlines()[0][:180]
-    out = {"ok": db_ok, "version": settings.version, "provider": p.name, "offline": p.offline, "db": "ok" if db_ok else "error"}
+    gemini_configured = bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
+    out: dict = {
+        "ok": db_ok,
+        "version": settings.version,
+        "provider": p.name,
+        "offline": p.offline,
+        "db": "ok" if db_ok else "error",
+        "geminiConfigured": gemini_configured,
+        "geminiModel": settings.gemini_model,
+        "ragEnabled": True,
+    }
+    if live:
+        out["geminiLive"] = "ok" if (gemini_configured and not p.offline and p.available()) else "unavailable"
     if db_err:
         out["dbError"] = db_err
         out["dbDetail"] = db_detail

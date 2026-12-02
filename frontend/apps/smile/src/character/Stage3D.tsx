@@ -1,10 +1,10 @@
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { useEffect, useRef, type MutableRefObject } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { Box3, PMREMGenerator, PerspectiveCamera, Plane, Raycaster, Vector2, Vector3, type Bone } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { FOV, fitFrame, measureClipBounds, measurePads, regionBox, type CharacterInstance, type Pads, type Region } from "@smile/character-engine";
 import { track } from "../lib/analytics";
-import type { Framing, Part } from "./Stage";
+import { Portrait, type Framing, type Part } from "./Stage";
 
 /** The 3D part of the stage (three.js + R3F). Loaded on demand, only when Maverick can actually be shown. */
 const DEG = Math.PI / 180;
@@ -33,6 +33,7 @@ function Character({ instance, look, onPart }: { instance: CharacterInstance; lo
     });
     bones.current = b;
     return () => {
+      scene.environment = null;
       env.dispose();
       pmrem.dispose();
     };
@@ -146,16 +147,57 @@ function PointerLook({ look, enabled }: { look: MutableRefObject<Look>; enabled:
 
 export default function Stage3D({ instance, framing, onPart, lookEnabled }: { instance: CharacterInstance; framing: Framing; onPart?: (p: Part) => void; lookEnabled: boolean }) {
   const look = useRef<Look>({ point: null });
+  const [visible, setVisible] = useState(() => (typeof document === "undefined" ? true : document.visibilityState === "visible"));
+  const [contextLost, setContextLost] = useState(false);
+  const cleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    const onVis = () => setVisible(document.visibilityState === "visible");
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      cleanupRef.current?.();
+      cleanupRef.current = null;
+    };
+  }, []);
+
+  if (contextLost) {
+    return (
+      <div className="poster" role="img" aria-label="Maverick 2D fallback while 3D context restores.">
+        <Portrait className="poster-art" />
+        <p>3D stage paused — restoring view…</p>
+        <button type="button" className="btn small" onClick={() => setContextLost(false)}>
+          Reload 3D
+        </button>
+      </div>
+    );
+  }
+
   return (
         <Canvas
           shadows
-          dpr={[1, 2]}
-          gl={{ alpha: true, antialias: true }}
+          frameloop={visible ? "always" : "never"}
+          dpr={[1, 1.5]}
+          gl={{ alpha: true, antialias: true, powerPreference: "default" }}
           camera={{ fov: FOV, near: 0.05, far: 60, position: [0.5, 1, 4.2] }}
-          onCreated={({ gl: r }) =>
-            // count real GPU context losses only — not the canvas cleaning itself up when it unmounts
-            r.domElement.addEventListener("webglcontextlost", () => r.domElement.isConnected && track("render_error", { kind: "context_lost" }))
-          }
+          onCreated={({ gl: r }) => {
+            const el = r.domElement;
+            const onLost = (e: Event) => {
+              e.preventDefault();
+              if (el.isConnected) {
+                track("render_error", { kind: "context_lost" });
+                setContextLost(true);
+              }
+            };
+            const onRestored = () => setContextLost(false);
+            el.addEventListener("webglcontextlost", onLost);
+            el.addEventListener("webglcontextrestored", onRestored);
+            cleanupRef.current?.();
+            cleanupRef.current = () => {
+              el.removeEventListener("webglcontextlost", onLost);
+              el.removeEventListener("webglcontextrestored", onRestored);
+            };
+          }}
           aria-label="Maverick, an animated 3D character. Click his head, hands or outfit for a reaction."
         >
           <hemisphereLight args={["#fff6ec", "#e4d9ee", 0.65]} />

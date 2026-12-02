@@ -1,0 +1,150 @@
+{
+  "version": 1,
+  "license": "Original CC0 synthesized for Smile",
+  "tracks": [
+    {
+      "id": "nannu-palimpa",
+      "title": "Nannu Palimpa",
+      "artist": "Smile Studio",
+      "language": "te",
+      "category": "telugu",
+      "mood": "chill",
+      "description": "Warm Carnatic-inspired acoustic pluck over a gentle tanpura-style drone.",
+      "durationSec": 32.7,
+      "src": "/assets/audio/nannu-palimpa.mp3",
+      "license": "Original CC0 generated for Smile"
+    },
+    {
+      "id": "vennela-raagam",
+      "title": "Vennela Raagam",
+      "artist": "Smile Studio",
+      "language": "te",
+      "category": "telugu",
+      "mood": "night",
+      "description": "Moonlit ragam bells and soft evening harmonies.",
+      "durationSec": 37.9,
+      "src": "/assets/audio/vennela-raagam.mp3",
+      "license": "Original CC0 generated for Smile"
+    },
+    {
+      "id": "chai-monsoon",
+      "title": "Chai & Monsoon",
+      "artist": "Smile Studio",
+      "language": "te",
+      "category": "telugu",
+      "mood": "chill",
+      "description": "Soft monsoon rain texture beneath warm acoustic chords.",
+      "durationSec": 34.3,
+      "src": "/assets/audio/chai-monsoon.mp3",
+      "license": "Original CC0 generated for Smile"
+    },
+    {
+      "id": "utsavam-beat",
+      "title": "Utsavam Beat",
+      "artist": "Smile Studio",
+      "language": "te",
+      "category": "telugu",
+      "mood": "happy",
+      "description": "Bright festive Telugu-inspired marimba and upbeat rhythm.",
+      "durationSec": 29.0,
+      "src": "/assets/audio/utsavam-beat.mp3",
+      "license": "Original CC0 generated for Smile"
+    },
+    {
+      "id": "nidra-lullaby",
+      "title": "Nidra Lullaby",
+      "artist": "Smile Studio",
+      "language": "te",
+      "category": "telugu",
+      "mood": "sleep",
+      "description": "Gentle late-night lullaby chimes for winding down.",
+      "durationSec": 35.3,
+      "src": "/assets/audio/nidra-lullaby.mp3",
+      "license": "Original CC0 generated for Smile"
+    },
+    {
+      "id": "navvu-chime",
+      "title": "Navvu Chime",
+      "artist": "Smile Studio",
+      "language": "te",
+      "category": "telugu",
+      "mood": "cheer-up",
+      "description": "Uplifting kalimba arpeggios written to spark a small smile.",
+      "durationSec": 28.2,
+      "src": "/assets/audio/navvu-chime.mp3",
+      "license": "Original CC0 generated for Smile"
+    },
+    {
+      "id": "bangaladumpa-boogie",
+      "title": "Bangaladumpa Boogie",
+      "artist": "Mini Mave Original",
+      "language": "en",
+      "category": "original",
+      "mood": "funny",
+      "description": "Playful potato bounce with bouncy bass and cheeky plucks.",
+      "durationSec": 28.0,
+      "src": "/assets/audio/bangaladumpa-boogie.mp3",
+      "license": "Original CC0 generated for Smile"
+    },
+    {
+      "id": "chinna-cloud",
+      "title": "Chinna Cloud",
+      "artist": "Mini Mave Original",
+      "language": "en",
+      "category": "original",
+      "mood": "cheer-up",
+      "description": "Soft floating bells for cloudy afternoons.",
+      "durationSec": 30.0,
+      "src": "/assets/audio/chinna-cloud.mp3",
+      "license": "Original CC0 generated for Smile"
+    },
+    {
+      "id": "padukko-lullaby",
+      "title": "Padukko Lullaby",
+      "artist": "Mini Mave Original",
+      "language": "en",
+      "category": "original",
+      "mood": "sleep",
+      "description": "Chandamama-inspired bedtime melody for deep rest.",
+      "durationSec": 33.3,
+      "src": "/assets/audio/padukko-lullaby.mp3",
+      "license": "Original CC0 generated for Smile"
+    },
+    {
+      "id": "chai-ready",
+      "title": "Chai Ready",
+      "artist": "Mini Mave Original",
+      "language": "en",
+      "category": "original",
+      "mood": "happy",
+      "description": "Sunny morning acoustic groove to start the day warm.",
+      "durationSec": 30.0,
+      "src": "/assets/audio/chai-ready.mp3",
+      "license": "Original CC0 generated for Smile"
+    },
+    {
+      "id": "sunlit-desk",
+      "title": "Sunlit Desk",
+      "artist": "Smile Studio",
+      "language": "instrumental",
+      "category": "original",
+      "mood": "chill",
+      "description": "Warm editorial study keys with soft ambient air.",
+      "durationSec": 35.1,
+      "src": "/assets/audio/sunlit-desk.mp3",
+      "license": "Original CC0 generated for Smile"
+    },
+    {
+      "id": "midnight-window",
+      "title": "Midnight Window",
+      "artist": "Smile Studio",
+      "language": "instrumental",
+      "category": "original",
+      "mood": "night",
+      "description": "Quiet nocturnal harmonics for late-night reading.",
+      "durationSec": 34.3,
+      "src": "/assets/audio/midnight-window.mp3",
+      "license": "Original CC0 generated for Smile"
+    }
+  ]
+}
