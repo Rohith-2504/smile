@@ -85,15 +85,18 @@ async def unhandled(request: Request, exc: Exception):  # never leak stack trace
 def health() -> dict:
     p = ai.provider()
     db_err = None
+    db_detail = None
     try:
         db.q("SELECT 1")
         db_ok = True
     except Exception as exc:  # noqa: BLE001
         db_ok = False
         db_err = type(exc).__name__
+        db_detail = str(exc).splitlines()[0][:180]
     out = {"ok": db_ok, "version": settings.version, "provider": p.name, "offline": p.offline, "db": "ok" if db_ok else "error"}
     if db_err:
         out["dbError"] = db_err
+        out["dbDetail"] = db_detail
     return out
 
 
