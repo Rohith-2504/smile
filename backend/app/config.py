@@ -3,13 +3,16 @@ from __future__ import annotations
 
 import ipaddress
 import os
+import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
 
 def _load_dotenv() -> None:
-    """Load backend/.env if present (overrides stale local shell env vars when not on Vercel)."""
+    """Load backend/.env if present (skipped under pytest so tests run isolated)."""
+    if os.environ.get("PYTEST_CURRENT_TEST") or "pytest" in sys.modules:
+        return
     env_file = Path(__file__).resolve().parents[1] / ".env"
     if not env_file.is_file():
         return

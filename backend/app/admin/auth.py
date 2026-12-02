@@ -14,6 +14,7 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import os
 import secrets
 import struct
 import time
@@ -166,7 +167,18 @@ def recovery_codes_left() -> int:
 # ---------------------------------------------------------------- owner account
 def owner() -> dict | None:
     rows = db.q("SELECT * FROM admin WHERE id = 1")
-    return dict(rows[0]) if rows else None
+    if rows:
+        return dict(rows[0])
+    env_hash = os.environ.get("SMILE_ADMIN_PASSWORD_HASH", "").strip()
+    if env_hash.startswith("scrypt$"):
+        now = _utc()
+        db.x(
+            "INSERT INTO admin (id, password_hash, totp_secret_enc, created_at, password_changed_at) VALUES (1, ?, '', ?, ?)",
+            (env_hash, now, now),
+        )
+        rows = db.q("SELECT * FROM admin WHERE id = 1")
+        return dict(rows[0]) if rows else None
+    return None
 
 
 def create_owner(password: str, mfa: bool = False) -> tuple[str, list[str]]:
