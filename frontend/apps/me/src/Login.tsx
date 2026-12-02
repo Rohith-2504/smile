@@ -12,11 +12,26 @@ export function Login({ onSignedIn, notice }: { onSignedIn: (r: { method: string
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const [statusLoading, setStatusLoading] = useState(true);
+
+  const loadStatus = () => {
+    setStatusLoading(true);
+    setStatusError(null);
     api
       .status()
       .then(setStatus)
-      .catch((e) => setStatusError(e instanceof ApiError ? e.message : "Can't reach the server."));
+      .catch((e) => {
+        if (e instanceof ApiError && e.status >= 500) {
+          setStatusError("The owner service is temporarily unavailable (database connection or server error).");
+        } else {
+          setStatusError(e instanceof ApiError ? e.message : "Can't reach the server.");
+        }
+      })
+      .finally(() => setStatusLoading(false));
+  };
+
+  useEffect(() => {
+    loadStatus();
   }, []);
 
   const submit = async (e: FormEvent) => {
@@ -48,10 +63,19 @@ export function Login({ onSignedIn, notice }: { onSignedIn: (r: { method: string
             {notice}
           </p>
         )}
-        {statusError ? (
-          <p className="notice bad" role="alert">
-            {statusError}
+        {statusLoading ? (
+          <p className="muted" role="status">
+            Checking owner status…
           </p>
+        ) : statusError ? (
+          <div className="stack">
+            <p className="notice bad" role="alert">
+              {statusError}
+            </p>
+            <button type="button" className="btn primary block" onClick={loadStatus}>
+              Retry
+            </button>
+          </div>
         ) : status && !status.initialised ? (
           <div className="setup">
             <h1>Set up the owner account</h1>
