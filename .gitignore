@@ -1,0 +1,40 @@
+# ---- secrets & local data (never commit) ----
+.env
+.env.*
+!.env.example
+backend/data/
+*.db
+*.db-shm
+*.db-wal
+.claude/settings.local.json
+
+# ---- dependencies & build output ----
+node_modules/
+.venv/
+venv/
+dist/
+build/
+.vite/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+*.tsbuildinfo
+
+# ---- the 3D character: not in this repository yet (pushed separately once finished) ----
+# Model pipeline, reference photos, renders, exports and source dumps
+character/
+# Built character + prop models the website loads when present (the site works without them)
+frontend/apps/character-lab/public/assets/character/
+# Blender tooling used to build the character
+tools/
+.mcp.json
+
+# ---- editor / OS / Blender backups ----
+*.blend1
+*.blend2
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+*.log

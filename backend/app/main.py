@@ -1,0 +1,104 @@
+"""Smile ✿ backend — FastAPI. Run: uvicorn app.main:app --port 8000 (see backend/README.md)."""
+from __future__ import annotations
+
+import time
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from . import db, maintenance
+from .admin import manage as admin_manage
+from .admin import routes as admin_routes
+from .admin.gate import gate_middleware
+from .config import settings
+from .web import mount_website
+from .routes import chat, events, experience, history, privacy, thoughts
+from .services import ai
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    db.connect()  # migrates and seeds first-run content
+    maintenance.run_retention()
+    yield
+
+
+app = FastAPI(title="Smile API", version=settings.version, lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
+# compress pages, scripts and JSON (Starlette leaves text/event-stream alone, so chat still streams)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.allowed_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allow_headers=["Content-Type"],
+)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Permissions-Policy", "camera=(), geolocation=(), microphone=(self)")
+    if settings.cookie_secure:  # served over HTTPS: tell browsers to stay on HTTPS
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
+
+
+# /me perimeter: addresses not on the owner's allowlist get a plain 404 for /api/me/* and /me/*
+app.middleware("http")(gate_middleware)
+
+
+@app.middleware("http")
+async def request_metrics(request: Request, call_next):  # outermost: route template, status, duration — nothing else
+    path = request.scope["path"]
+    if not path.startswith("/api/"):
+        return await call_next(request)
+    t0 = time.perf_counter()
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        route = request.scope.get("route")
+        maintenance.log_request(request.method, getattr(route, "path", None) or "(unmatched)", status, int((time.perf_counter() - t0) * 1000))
+
+
+@app.exception_handler(Exception)
+async def unhandled(request: Request, exc: Exception):  # never leak stack traces
+    return JSONResponse(status_code=500, content={"detail": "Something went wrong on our side."})
+
+
+@app.get("/api/health")
+def health() -> dict:
+    p = ai.provider()
+    try:
+        db.q("SELECT 1")
+        db_ok = True
+    except Exception:  # noqa: BLE001
+        db_ok = False
+    return {"ok": db_ok, "version": settings.version, "provider": p.name, "offline": p.offline, "db": "ok" if db_ok else "error"}
+
+
+app.include_router(history.router)  # before chat: /api/chat/conversations
+app.include_router(chat.router)
+app.include_router(experience.router)
+app.include_router(thoughts.router)
+app.include_router(privacy.router)
+app.include_router(events.router)
+app.include_router(admin_routes.router)
+app.include_router(admin_manage.router)
+
+# The built owner dashboard (frontend/apps/me) is served here, behind the same IP gate.
+if settings.admin_static_dir.is_dir():
+    app.mount("/me", StaticFiles(directory=settings.admin_static_dir, html=True), name="me")
+
+# The built visitor website (frontend/apps/smile/dist) at / — registered last so /api and /me take precedence.
+mount_website(app, settings.web_static_dir)

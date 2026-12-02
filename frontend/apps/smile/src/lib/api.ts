@@ -1,0 +1,272 @@
+/** Typed client for the Smile backend (/api). No secrets here — the AI key lives on the server. */
+
+export interface Health {
+  ok: boolean;
+  version: string;
+  provider: string;
+  offline: boolean;
+}
+export interface Consent {
+  analytics: boolean;
+  memory: boolean;
+  history: boolean;
+  updatedAt: string | null;
+  reference: string | null;
+}
+export interface MemoryItem {
+  id: number;
+  text: string;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+export type Reaction = "happy" | "laughing" | "caring" | "mischievous" | "thinking" | "confused" | "neutral";
+export type Mode = "goofy" | "caring" | "mischievous";
+export type Action = "dance" | "sing" | "celebrate" | "wave" | "think";
+
+export interface Thought {
+  id: number;
+  category: string;
+  language: string;
+  text: string;
+  originalScript: string | null;
+  transliteration: string | null;
+  translation: string | null;
+  author: string | null;
+  work: string | null;
+  attribution: "verified_quote" | "public_domain" | "original" | "unattributed";
+  credit: string;
+  moodTags: string[];
+  featured: boolean;
+}
+export interface ThoughtCategory {
+  id: string;
+  label: string;
+  blurb: string;
+  count: number;
+}
+export interface SiteInfo {
+  greeting: string;
+  intro: string;
+  disabledFeatures: string[];
+  features: string[];
+}
+export interface CatalogItem {
+  id: string;
+  label: string;
+  status: "ready" | "simple" | "planned";
+  kind: string;
+  enabled: boolean;
+  description?: string;
+  note?: string;
+}
+export interface CharacterConfig {
+  outfits: CatalogItem[];
+  accessories: CatalogItem[];
+  props: CatalogItem[];
+  bike: CatalogItem;
+  disabledClips: string[];
+  statusLegend: Record<string, string>;
+}
+export interface MoodOption {
+  id: string;
+  label: string;
+  emoji: string;
+  reply: string;
+  expression: string;
+  clip?: string;
+}
+export interface Activities {
+  activities: { id: string; title: string; kind: string; blurb: string }[];
+  happiness: string[];
+  funQuestions: string[];
+  compliments: string[];
+  challenges: { id: string; title: string; text: string; clip?: string }[];
+  kindNotes: string[];
+  morning: string[];
+  goodnight: string[];
+  wouldYouRather: [string, string][];
+  emojiRiddles: { emoji: string; answer: string; hint: string }[];
+  moods: MoodOption[];
+  quiz: { q: string; options: { text: string; score: string }[] }[];
+  quizResults: Record<string, { title: string; text: string }>;
+  reminders: { id: string; text: string; emoji: string; clip?: string }[];
+}
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  messages: number;
+}
+export interface SavedMessage {
+  role: "user" | "assistant";
+  content: string;
+  mode: Mode | null;
+  reaction: Reaction | null;
+  at: string;
+}
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 10_000): Promise<T> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const r = await fetch(path, {
+      ...init,
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", ...(init.headers ?? {}) },
+      signal: ctrl.signal,
+    });
+    if (r.status === 204) return undefined as T;
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const detail = typeof body?.detail === "string" ? body.detail : r.status === 429 ? "Too many requests — please wait a moment." : "Something went wrong. Please try again.";
+      throw new ApiError(detail, r.status);
+    }
+    return body as T;
+  } catch (e) {
+    if (e instanceof ApiError) throw e;
+    throw new ApiError(ctrl.signal.aborted ? "The server took too long to answer. Please try again." : "Can't reach Smile's server right now.", 0);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const json = (method: string, body?: unknown): RequestInit => ({ method, body: body === undefined ? undefined : JSON.stringify(body) });
+
+export const api = {
+  health: () => call<Health>("/api/health", {}, 5000),
+  site: () => call<SiteInfo>("/api/site"),
+  consent: () => call<Consent>("/api/consent"),
+  setConsent: (c: Partial<Pick<Consent, "analytics" | "memory" | "history">>) => call<Consent>("/api/consent", json("PUT", c)),
+  memory: () => call<{ enabled: boolean; items: MemoryItem[] }>("/api/memory"),
+  addMemory: (text: string) => call<MemoryItem>("/api/memory", json("POST", { text })),
+  editMemory: (id: number, text: string) => call<MemoryItem>(`/api/memory/${id}`, json("PATCH", { text })),
+  deleteMemory: (id: number) => call<void>(`/api/memory/${id}`, json("DELETE")),
+  clearMemory: () => call<void>("/api/memory", json("DELETE")),
+  deleteAllData: () => call<void>("/api/data", json("DELETE")),
+
+  activities: () => call<Activities>("/api/activities"),
+  activity: (sessionId: string, activity: string, phase: "start" | "complete", result?: string) =>
+    call<void>(`/api/activities/${phase}`, json("POST", { sessionId, activity, ...(result ? { result } : {}) })).catch(() => undefined),
+  characterConfig: () => call<CharacterConfig>("/api/character/config"),
+
+  thoughtCategories: () => call<ThoughtCategory[]>("/api/thoughts/categories"),
+  thoughts: (category?: string) => call<Thought[]>(`/api/thoughts${category ? `?category=${encodeURIComponent(category)}` : ""}`),
+  thoughtToday: () => call<Thought>("/api/thoughts/today"),
+  thoughtRandom: (opts: { category?: string; mood?: string; exclude?: number[] } = {}) => {
+    const q = new URLSearchParams();
+    if (opts.category) q.set("category", opts.category);
+    if (opts.mood) q.set("mood", opts.mood);
+    if (opts.exclude?.length) q.set("exclude", opts.exclude.slice(-60).join(","));
+    return call<Thought>(`/api/thoughts/random?${q}`);
+  },
+
+  conversations: () => call<{ enabled: boolean; items: ConversationSummary[] }>("/api/chat/conversations"),
+  conversation: (id: string) => call<{ id: string; title: string; messages: SavedMessage[] }>(`/api/chat/conversations/${id}`),
+  deleteConversation: (id: string) => call<void>(`/api/chat/conversations/${id}`, json("DELETE")),
+  deleteAllConversations: () => call<void>("/api/chat/conversations", json("DELETE")),
+};
+
+export interface ChatOptions {
+  sessionId: string;
+  messages: ChatMessage[];
+  useMemory: boolean;
+  mood?: string | null;
+  mode?: "auto" | Mode;
+  conversationId?: string | null;
+  saveHistory?: boolean;
+}
+export interface ChatHandlers {
+  onMeta?: (m: { provider: string; offline: boolean; memory: boolean; mode: Mode; conversationId: string | null }) => void;
+  onSupport?: (s: { category: string; text: string }) => void;
+  onDelta: (text: string) => void;
+  onDone: (d: { reaction: Reaction; safety: string | null; mode: Mode; action: Action | null; thought: Thought | null }) => void;
+  onError: (e: { message: string; retryable: boolean }) => void;
+}
+
+/** Streams a reply (Server-Sent Events over fetch). Abort the signal to stop generation. */
+export async function streamChat(o: ChatOptions, h: ChatHandlers, signal: AbortSignal): Promise<void> {
+  let r: Response;
+  try {
+    r = await fetch("/api/chat", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sessionId: o.sessionId,
+        messages: o.messages,
+        useMemory: o.useMemory,
+        mode: o.mode ?? "auto",
+        ...(o.mood ? { mood: o.mood } : {}),
+        ...(o.conversationId ? { conversationId: o.conversationId } : {}),
+        saveHistory: !!o.saveHistory,
+      }),
+      signal,
+    });
+  } catch {
+    if (!signal.aborted) h.onError({ message: "Can't reach Mini Mave right now. Check your connection and try again.", retryable: true });
+    return;
+  }
+  if (!r.ok || !r.body) {
+    const body = await r.json().catch(() => ({}));
+    const msg =
+      r.status === 429
+        ? "Mini Mave needs a tiny breather — try again in a moment."
+        : r.status === 422
+          ? "That message couldn't be sent (it may be too long). Try a shorter one, or start a new chat."
+          : typeof body?.detail === "string"
+            ? body.detail
+            : "Something went wrong. Please try again.";
+    h.onError({ message: msg, retryable: r.status !== 422 });
+    return;
+  }
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i: number;
+      while ((i = buf.indexOf("\n\n")) >= 0) {
+        const block = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        let ev = "message",
+          data = "";
+        for (const line of block.split("\n")) {
+          if (line.startsWith("event: ")) ev = line.slice(7);
+          else if (line.startsWith("data: ")) data += line.slice(6);
+        }
+        if (!data) continue;
+        const d = JSON.parse(data);
+        if (ev === "meta") h.onMeta?.(d);
+        else if (ev === "support") h.onSupport?.(d);
+        else if (ev === "delta") h.onDelta(d.text);
+        else if (ev === "done") h.onDone(d);
+        else if (ev === "error") h.onError(d);
+      }
+    }
+  } catch {
+    if (!signal.aborted) h.onError({ message: "The connection dropped. Please try again.", retryable: true });
+  }
+}
+
+export function newSessionId(): string {
+  const a = new Uint8Array(12);
+  crypto.getRandomValues(a);
+  return Array.from(a, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** One id per browser tab, shared by chat and activity events (never sent anywhere else). */
+export const TAB_SESSION = newSessionId();

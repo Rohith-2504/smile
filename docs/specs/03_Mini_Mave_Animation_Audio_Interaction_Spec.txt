@@ -1,0 +1,158 @@
+[Title] SMILE ✿  |  MINI MAVE PROJECT
+[Title] 03 — ANIMATION, AUDIO & INTERACTION LIBRARY
+Animation inventory, state machine, singing and dance behavior, audio/lip-sync expectations, props, implementation rules and acceptance tests.
+[Heading1] 1. Animation principles
+[ListBullet] Preserve one canonical model and rig across every animation.
+[ListBullet] Use short reusable clips, not one monolithic animation per feature.
+[ListBullet] Blend idle, gestures, facial expressions and audio where appropriate.
+[ListBullet] Trigger movement from meaningful events; avoid constant distracting motion.
+[ListBullet] All clips must be interruptible and return safely to idle.
+[ListBullet] Support reduced-motion and static-poster fallback.
+[Heading1] 2. Character animation state machine
+State | Behavior | Transitions
+LOADING | Load model, rig, materials and clips | Success → IDLE; failure → POSTER_FALLBACK
+IDLE | Breathing, blink, subtle weight shift | Listening, thinking, greeting, activity, sleepy
+GREETING | Wave, smile, small nod | IDLE / LISTENING
+LISTENING | Attentive posture, occasional nod | THINKING / SPEAKING
+THINKING | Look aside/up, hand-to-chin | SPEAKING / IDLE
+SPEAKING | Lip-sync plus subtle head/hand motion | IDLE / LISTENING
+HAPPY | Smile, bounce, small celebration | IDLE / DANCE
+LAUGHING | Short natural laugh | IDLE
+CARING | Gentle eye contact, softened posture | LISTENING / IDLE
+MISCHIEVOUS | Side glance, brow raise, smirk | IDLE / LAUGHING
+SINGING | Singing pose and audio-synced mouth shapes | IDLE on end/stop
+DANCING | Selected dance loop | IDLE on end/stop
+SLEEPY | Yawn, slow blink, settle | IDLE / GOODNIGHT
+GOODNIGHT | Small wave and sleepy smile | IDLE
+BIKE_SCENE | Bike interactions / controlled ride loop | IDLE / scene exit
+ERROR_FALLBACK | Safe idle/poster fallback | Retry / IDLE
+[Heading1] 3. Core animation pack
+Clip ID | Action | Duration / notes
+idle_breath | Subtle breathing and weight shift | 4–7s loop; low amplitude
+idle_blink | Natural blink variation | Event-driven, not mechanical
+greet_wave | Raise hand and wave | 1.5–2.5s
+listen_nod | Small nod | 0.6–1.2s; sparingly
+think_glance | Look aside/up and chin touch | 2–3s
+laugh_soft | Short natural laugh | 1.5–2.5s
+happy_bounce | Small happy bounce | 1–2s
+shrug_playful | Small shrug | 1–1.5s
+point_side | Point toward UI activity | 0.8–1.5s
+thumbs_up | Thumbs-up | 1–1.5s
+heart_hands | Small heart gesture | 1.5–2.5s; optional
+goodnight_yawn | Yawn and settle | 2.5–4s
+[Heading1] 4. Singing system
+Singing is optional entertainment. Use original lyrics and original/generated or properly licensed music only. Do not reproduce copyrighted lyrics or melodies.
+Component | Requirement
+Song types | Silly jingle, cheer-up, good morning, goodnight, celebration, topic-based original song.
+Audio source | Approved audio/music generation service or original pre-created assets; credentials server-side.
+Lip-sync | Prefer phoneme/viseme timestamps. If unavailable, use timed approximate mouth shapes and do not claim precise lip-sync.
+Visemes | At minimum: rest, A, E, I, O, U, M/B/P, F/V, L and wide-smile.
+Performance | Subtle head sway, hand gestures, breathing and optional beat accents.
+Controls | Play, pause, stop, volume and captions/transcript; stop immediately silences audio.
+Consent | No autoplay; visitor initiates playback.
+Fallback | Offer text lyrics or approved original jingle if generation fails.
+[Heading1] 5. Dance library
+Dance ID | Style | Description / notes
+dance_goofy | Goofy | Loose shoulder bounce, side steps and playful hands; default fun loop.
+dance_happy | Happy | Small hops, claps and cheerful arm movements.
+dance_celebration | Celebration | Two-step, arms up and little turn.
+dance_random | Random mix | Choose from approved short clips; no unsafe movement.
+dance_sway | Chill sway | Gentle side-to-side sway for music listening.
+dance_bhangra_inspired | Folk-inspired | Respectful simplified shoulder/arm movement; don't claim cultural authenticity without review.
+dance_sing_along | Sing-and-move | Small movements coordinated with singing; beat sync optional.
+[Heading1] 6. Bike interaction and hand signals
+The bike is optional and generic until a specific make/model is selected. Keep bike, rider rig, helmet and signaling poses as separate assets/clips.
+Clip ID | Action | Requirements
+bike_stand_pose | Stand beside bike | Relaxed pose, hand near handlebar.
+bike_helmet_hold | Hold helmet | Separate prop; correct hand attachment.
+bike_put_helmet | Put on helmet | Head/hand contact without clipping.
+bike_mount | Mount stationary bike | Correct foot/hand contact; blend to seated pose.
+bike_idle_seated | Sit on stationary bike | Hands on bars, feet placed naturally.
+bike_signal_left | Left-turn signal | Clear, stable left arm extension.
+bike_signal_right | Right-turn signal | Clear, stable right arm extension.
+bike_slow_stop | Slow/stop signal | Legible, non-comedic gesture.
+bike_wave | Friendly wave | Stationary only.
+bike_ride_loop | Stylized controlled ride | Helmet on; controlled path; no stunts or phone use.
+bike_dismount | Dismount | Return to stand without foot sliding.
+[Heading1] 7. Other activity animations and props
+Activity | Animation | Prop
+Music listening | Put on headphones, nod to beat, remove headphones | Headphones / earbuds
+Guitar | Sit, hold guitar, strum original instrumental loop | Guitar
+Working/thinking | Type, pause, think, smile | Laptop
+Reading | Hold book, turn page, look up | Book
+Coffee/chill | Hold cup, sip, relax | Cup
+Celebration | Clap, small jump, fist pump | Optional confetti
+Sleep | Yawn, settle, slow blink | Optional pillow
+Travel | Adjust backpack, look around, check map | Backpack / map
+[Heading1] 8. Facial blendshapes
+Control | Purpose
+browRaise_L/R | Asymmetric eyebrow raise
+browLower_L/R | Concern or focus
+eyeBlink_L/R | Blink
+eyeWide | Surprise
+eyeSquint | Smile/laugh
+smile / smileOpen | Closed/open smile
+frownSoft | Subtle concern
+mouthOpen / jawOpen | Speech base and jaw motion
+viseme_A/E/I/O/U | Speech/singing vowels
+viseme_MBP | Closed lips for M/B/P
+viseme_FV | Lower lip to upper teeth
+cheekRaise | Smile/laugh support
+[Heading1] 9. Audio and user controls
+[ListBullet] Global sound toggle, per-character volume and stop-all-audio control.
+[ListBullet] Never autoplay generated songs or voice responses.
+[ListBullet] Show a visible listening indicator while microphone capture is active.
+[ListBullet] Show a visible speaking/singing indicator while audio plays.
+[ListBullet] Provide captions or transcript for spoken/sung content.
+[ListBullet] Request microphone permission only after deliberate user action.
+[ListBullet] Do not retain raw voice recordings unless separately and explicitly opted into.
+[Heading1] 10. Technical implementation direction
+Use one animation controller around the GLB model. In React Three Fiber, load with useGLTF and manage clips through Three.js AnimationMixer or a suitable abstraction. Keep expression weights separate so face changes can blend with body clips. Keep outfit state independent from animation state.
+System | Implementation rule
+Animation registry | Map stable IDs to clip names, duration, loop mode and allowed transitions.
+State controller | Single source of truth; define interruption and priority.
+Priority | Stop/safety > user command > audio sync > conversational reaction > ambient idle.
+Crossfade | Blend clips to avoid snapping; tune per clip.
+Outfit controller | Toggle compatible meshes; preserve skeleton and state.
+Expression controller | Blend morph target weights smoothly.
+Audio sync | Use viseme timestamps or phoneme events; clean up on stop.
+Asset loading | Lazy-load optional outfits, props and bike; preload default outfit and idle.
+Fallback | Missing clip → idle; failed model → poster.
+[Heading1] 11. Mobile performance
+[ListBullet] Keep default scene to one character, simple environment and restrained lighting.
+[ListBullet] Load only default outfit initially; lazy-load other clothes and bike assets.
+[ListBullet] Compress textures and geometry; test Draco/KTX2 or equivalent on target devices.
+[ListBullet] Limit simultaneous animation layers and transparent materials.
+[ListBullet] Pause/reduce animation when tab is hidden or character is off-screen.
+[ListBullet] Provide low-quality mode and 2D poster fallback.
+[Heading1] 12. Acceptance tests
+[ListBullet] Model enters idle without visible pose pop.
+[ListBullet] Core clips play and return to idle.
+[ListBullet] Outfit changes preserve face, body, rig and current scene.
+[ListBullet] Expressions blend smoothly and can be interrupted.
+[ListBullet] Lip-sync is believable; approximate sync is not misrepresented as exact.
+[ListBullet] Stop immediately stops audio and returns character to idle.
+[ListBullet] Reduced-motion mode disables nonessential motion.
+[ListBullet] Bike mount, helmet, signals and dismount do not visibly clip.
+[ListBullet] Page remains responsive on a mid-range phone.
+[ListBullet] Missing optional assets never crash the application.
+[Heading1] 13. First release vs later expansion
+Category | First release | Later
+Model | One optimized rigged GLB | LOD and refined facial rig
+Outfits | Signature casual, hoodie, ethnic kurta, sporty | Full wardrobe
+Expressions | Neutral, smile, laugh, think, caring, surprised, sleepy | Expanded nuances
+Animations | Idle, blink, greet, listen, think, laugh, wave, thumbs-up | Dance, singing, guitar, laptop, bike, travel
+Audio | Mute/volume and optional voice playback | Original song generation and robust lip-sync
+Props | Headphones and laptop | Guitar, cup, book, backpack, bike and helmet
+[Heading1] 14. Recommended build order
+[ListNumber] Lock base model and rig before creating many outfits.
+[ListNumber] Build idle, blink, wave, listen, think, smile and laugh first.
+[ListNumber] Integrate into website and validate mobile performance.
+[ListNumber] Add outfit swapping on the same skeleton.
+[ListNumber] Add expressions and conversation-driven reactions.
+[ListNumber] Add audio playback, then singing and lip-sync.
+[ListNumber] Add dance clips and optional beat synchronization.
+[ListNumber] Add bike scene after core character pipeline is stable.
+[Heading1] 15. Claude / Antigravity handoff
+Claude: convert this inventory into a concrete asset manifest, rig specification, animation state chart, naming convention and task list. Identify what can use a licensed animation library and what needs custom Blender work. Do not assume a generated image is a production-ready 3D model.
+Antigravity: implement the approved animation controller, asset loading, outfit switching, UI controls and tests. Every animation ID must map to a real asset or be clearly marked unavailable; never silently replace an animation with a static image and claim it works.

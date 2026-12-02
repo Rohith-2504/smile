@@ -1,0 +1,130 @@
+SMILE ✿  |  MINI MAVE PROJECT
+[Title] 01 — PLATFORM PRODUCT & FUNCTIONAL SPECIFICATION
+Purpose: A build-ready product brief describing what Smile is, what the website contains, how each feature behaves, how users move through it, and the functional, privacy, accessibility, and technical requirements.
+[Heading1] 1. Product vision
+Smile is a small, welcoming interactive web experience designed to create moments of lightness through playful interactions, thoughtful surprises, mini activities, and an AI-powered animated companion called Mini Mave. It is not a dating product, therapy product, productivity dashboard, or an attempt to solve someone's life. Its purpose is simple: offer a comfortable place to relax, laugh, explore, and leave with a little more happiness.
+[Heading1] 2. Product principles
+[ListBullet] Warm, personal, playful, and calm. Avoid loud gamification, aggressive pop-ups, streak pressure, or attention traps.
+[ListBullet] Optional by default: visitors can explore without creating an account. Chat, memory, notifications, microphone, and camera features require clear consent.
+[ListBullet] Character consistency: Mini Mave must remain visually recognizable across outfits, expressions, scenes, and animation states.
+[ListBullet] Honest AI: Mini Mave is an AI character inspired by a real person; it must never claim to be that person or imply that the real person is live behind the screen.
+[ListBullet] Privacy-first: collect the minimum data needed, explain why it is needed, provide memory review and deletion, and never use private disclosures to manipulate the visitor.
+[ListBullet] Graceful degradation: if 3D, audio, network, or AI services fail, the rest of the website remains usable.
+[Heading1] 3. Audience and experience goals
+Primary audience: one invited visitor using a personal, friendly experience. Design for mobile first, then desktop. The experience should be understandable without instructions and should not require technical knowledge.
+Goal | Observable success signal
+Feel welcomed | Visitor understands the site and can enter/skip the intro easily.
+Enjoy a quick interaction | A visitor can complete a small activity in under 1–3 minutes.
+Meet Mini Mave | Character feels expressive, consistent, and clearly AI-powered.
+Feel in control | Visitor can mute audio, stop animation, skip, clear memory, and leave at any time.
+Return voluntarily | There are fresh optional interactions, not streaks or guilt-based reminders.
+[Heading1] 4. Information architecture / sitemap
+Area | Purpose | Core elements
+Welcome / landing | Introduce Smile and set the tone | Logo, short welcome, Enter, Skip animation, sound toggle
+Smile home | Main playful hub | Mini Mave stage, greeting, activity cards, surprise button
+Mini Mave companion | Conversational character experience | 3D viewport, chat panel, mood/animation controls, voice controls
+Play corner | Small low-pressure activities | Mood picker, silly questions, mini quiz, random prompt, light challenges
+Little reminders | Gentle supportive content | Optional reminders, kind notes, no medical/therapeutic claims
+Surprise corner | Unexpected positive moments | Random note, flower moment, original song, animation, small celebration
+Settings & privacy | Visitor control | Audio, motion, accessibility, memory consent/review/delete, data policy
+About Mini Mave | Transparent character intro | AI disclosure, character purpose, boundaries
+[Heading1] 5. Main user journey
+[ListNumber] Landing: show a calm welcome with a clear Enter button and an optional Skip button. Do not autoplay sound.
+[ListNumber] Home: show Mini Mave in an idle loop, one friendly greeting, and a small number of activity choices.
+[ListNumber] Interaction: visitor chooses chat, a mini activity, a surprise, or simply watches the character.
+[ListNumber] Companion: chat can be text-first. Voice is optional and activated only after a user gesture and microphone permission.
+[ListNumber] Memory: before storing personal details across sessions, explain what will be saved and obtain opt-in consent. The experience works without memory.
+[ListNumber] Exit: no guilt language. A simple close/return action is always available.
+[Heading1] 6. Feature requirements
+[Heading2] 6.1 Welcome and home
+[ListBullet] Responsive layout: phone portrait is the primary target; tablet and desktop should adapt cleanly.
+[ListBullet] One clear primary action. Keep copy short and warm. Avoid modal overload.
+[ListBullet] Character idle animation should be subtle and low CPU. Provide a reduced-motion/static mode.
+[ListBullet] Persist only harmless interface preferences (e.g., sound off) locally where appropriate.
+[Heading2] 6.2 Mini Mave chat
+[ListBullet] Text chat with streaming or incremental response display if supported by the chosen model provider.
+[ListBullet] Character reacts to the conversation state: listening, thinking, speaking, happy, concerned/caring, amused, confused. Reactions should be subtle and not infer emotions with certainty.
+[ListBullet] Provide stop-generation, retry, copy, clear conversation, and mute controls.
+[ListBullet] Use a server-side AI endpoint. Never expose API keys in frontend code.
+[ListBullet] Include safety handling for self-harm, abuse, medical, legal, and crisis disclosures: respond supportively, avoid pretending to be a professional, and direct to appropriate real-world support when needed.
+[Heading2] 6.3 Activities and surprises
+Feature | Expected behavior | Guardrail
+Random silly prompt | Offers one short, optional conversation starter | No repeated prompts in the same session if avoidable
+Mini quiz | Light personality/fun questions and playful result | Do not present as a psychological assessment
+Mood selector | Visitor may choose how they feel | Never force mood disclosure or diagnose
+Kind note | Displays a short supportive message | Avoid empty toxic positivity
+Flower / visual surprise | Small animation or reveal | Must be skippable and not block navigation
+Original song | Plays an original short song or jingle | Audio only after user action; clear stop button
+[Heading2] 6.4 Wardrobe and appearance controls
+A wardrobe panel may let the visitor choose an outfit. A separate optional automatic mode can choose a context-appropriate outfit based on a user-selected activity or scene. Do not infer sensitive traits or use location/time data without permission. The same base body, face, hair, glasses, beard, and proportions must remain fixed.
+[Heading1] 7. Functional requirements and priorities
+Priority | Requirement | Acceptance criteria
+P0 | Responsive home and navigation | Works at 360px mobile width; no horizontal overflow.
+P0 | Stable Mini Mave identity | Same model/rig and facial identity across all states.
+P0 | Consent and privacy controls | Memory/audio permissions are opt-in, revocable, and explained.
+P0 | Chat backend security | Secrets server-side; input validation, rate limits, error handling.
+P1 | Outfit switching | Change outfit without changing body/face or resetting the scene.
+P1 | Mood/expression control | Expression and body animation can be triggered independently.
+P1 | Animation fallback | If a clip fails, return to idle without crashing.
+P2 | Voice conversation | Only after microphone permission; visible recording state.
+P2 | Personalized memory | User can inspect, edit, and delete stored memories.
+P2 | Optional proactive prompts | Only with explicit opt-in and easy disable.
+[Heading1] 8. Technical architecture recommendation
+Treat this as a recommendation for Claude to evaluate and refine, not a mandate. Keep the architecture modular so the 3D character, AI conversation, and content experiences can be developed independently.
+Layer | Suggested technology | Responsibility
+Frontend | React + TypeScript + Vite | Routes, UI, state, responsive layout
+3D rendering | Three.js via React Three Fiber; Drei helpers | GLB loading, camera, lighting, animation mixer, outfit controls
+3D authoring | Blender | Model cleanup, materials, rig, clothing meshes, animation export
+AI backend | FastAPI (Python) or existing preferred backend | Secure AI requests, prompt assembly, safety checks, memory endpoints
+Data | SQLite for prototype; PostgreSQL for production | Consent records, optional memory, user settings
+Assets | GLB/glTF, compressed textures, audio files | Character, clothing, animations, environment
+Deployment | Static frontend + API hosting | HTTPS, environment variables, logs, monitoring
+[Heading1] 9. Suggested frontend modules
+[ListBullet] AppShell / routing
+[ListBullet] WelcomeScreen and HomeScreen
+[ListBullet] CharacterStage (3D canvas)
+[ListBullet] CharacterController (animation and expression state)
+[ListBullet] WardrobeController
+[ListBullet] ChatPanel and ChatMessageList
+[ListBullet] ActivityHub
+[ListBullet] SurpriseExperience
+[ListBullet] AudioController
+[ListBullet] ConsentAndPrivacySettings
+[ListBullet] AccessibilitySettings
+[ListBullet] API client and typed data models
+[Heading1] 10. Data and privacy model
+[ListBullet] Anonymous use should be possible. Do not require login for the basic experience.
+[ListBullet] Memory is disabled until the visitor opts in. Separate session context from persistent memory.
+[ListBullet] Store only user-approved memory items; label each item with creation time and allow review, edit, and delete.
+[ListBullet] Do not store raw microphone recordings by default. Process voice transiently unless a separate explicit feature requires storage.
+[ListBullet] Use HTTPS, server-side secrets, access controls, retention limits, and deletion workflows.
+[ListBullet] Do not send private chat content to analytics. Use privacy-preserving aggregate event metrics only if needed and disclosed.
+[Heading1] 11. Accessibility and performance
+[ListBullet] Respect prefers-reduced-motion and provide an in-app animation pause/static option.
+[ListBullet] All controls need keyboard focus, visible focus styles, accessible labels, and sufficient contrast.
+[ListBullet] Captions or text transcript for spoken content; volume and mute controls.
+[ListBullet] Lazy-load the 3D model and audio; show a lightweight poster/2D fallback while loading.
+[ListBullet] Optimize GLB geometry, textures, draw calls, and animation complexity for mid-range mobile devices.
+[ListBullet] Target smooth interaction, but do not promise a fixed frame rate on every device. Measure on real phones.
+[Heading1] 12. Error states and edge cases
+Failure | Required behavior
+3D asset fails | Show poster image and retry option; keep all other UI functional.
+AI API unavailable | Show a friendly retry message; keep activities usable.
+Audio permission denied | Continue with text and silent animations.
+Slow network | Loading indicator, cancel action, timeout and retry.
+Visitor clears memory | Confirm deletion, clear server copy, refresh local cache.
+Animation missing | Fall back to idle; never freeze the whole scene.
+[Heading1] 13. Build phases and handoff
+Phase | Deliverable | Definition of done
+0 — Discovery | Confirm experience scope, references, asset plan | Claude produces architecture, task breakdown, risks and data contracts.
+1 — Visual prototype | Responsive UI with static character poster | Navigation and core layout validated on phone and desktop.
+2 — 3D character integration | Base GLB in CharacterStage | Stable camera, lighting, idle, loading and fallback.
+3 — Character systems | Outfits, expressions, animation state machine | Switches do not break identity or reset unrelated state.
+4 — AI companion | Chat, persona, consent-based memory | Secure backend and privacy controls pass tests.
+5 — Audio and polish | Voice, singing, lip-sync, sound controls | All audio user-triggered and stoppable.
+6 — QA and release | Performance, accessibility, security, deployment | Acceptance checklist passes; no secrets in client bundle.
+[Heading1] 14. What Claude and Antigravity should do
+Claude: act as product architect and technical lead. Read all three documents first; produce the system architecture, asset pipeline, component map, state machine, data schemas, API contracts, milestones, risks, and implementation plan. Ask only for decisions that block progress. Do not start by generating a large amount of unverified code.
+Antigravity: act as implementation and finishing environment. Follow the approved architecture; integrate assets, implement UI and behavior, run the app, test mobile/desktop, fix visual and functional defects, and report what is complete versus mocked. Never claim a feature is real if it is only a placeholder.
+[Heading1] 15. Definition of a successful Smile release
+A visitor can open the website on a phone, understand the experience immediately, interact with Mini Mave, change his outfit, trigger moods and animations, use optional chat, enjoy a small surprise, and leave whenever they want. The experience remains warm, quick, private, accessible, and technically stable.

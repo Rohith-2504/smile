@@ -1,0 +1,431 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { detectIntent } from "@smile/character-engine";
+import { useHasCharacter, useMave } from "../character/MaveProvider";
+import { answering, react, thinking } from "../character/actions";
+import { api, streamChat, newSessionId, type Action, type ConversationSummary, type Mode, type Thought } from "../lib/api";
+import { track } from "../lib/analytics";
+import { setPrefs, usePrefs } from "../lib/prefs";
+import { onLink } from "../lib/router";
+import { Drawer } from "../ui/Chrome";
+import { Icon } from "../ui/Icon";
+import { ThoughtCard } from "../ui/ThoughtCard";
+
+interface Bubble {
+  id: number;
+  role: "user" | "assistant";
+  content: string;
+  at: number;
+  kind?: "support" | "error";
+  streaming?: boolean;
+  thought?: Thought | null;
+}
+
+// session context lives in this tab: switching tabs or pages keeps the conversation
+const session = { id: newSessionId(), bubbles: [] as Bubble[], nextId: 1, conversationId: null as string | null };
+const MODES: { id: "auto" | Mode; label: string; hint: string }[] = [
+  { id: "auto", label: "Auto", hint: "He picks from the conversation" },
+  { id: "goofy", label: "Goofy", hint: "Jokes, silly questions, songs" },
+  { id: "caring", label: "Caring", hint: "Calm, listening, gentle" },
+  { id: "mischievous", label: "Mischievous", hint: "Teasing, comebacks, banter" },
+];
+const STARTERS = ["Hi Mave!", "Tell me something silly", "Give me a little thought for today", "Can you dance?", "Who are you, really?"];
+const ACTION_CLIPS: Record<Action, string[]> = {
+  dance: ["dance_groove", "dance_happy", "dance_goofy", "dance_sway", "dance_shoulder", "dance_cute"],
+  sing: ["sing_gesture", "sing_idle"],
+  celebrate: ["celebrate"],
+  wave: ["wave"],
+  think: ["think_glance"],
+};
+
+export function currentMood(): string | null {
+  try {
+    return sessionStorage.getItem("smile.mood");
+  } catch {
+    return null;
+  }
+}
+
+const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
+  const { instance, controller } = useMave();
+  const hasChar = useHasCharacter();
+  const starters = hasChar ? STARTERS : STARTERS.map((x) => (x === "Can you dance?" ? "Tell me a joke" : x));
+  const prefs = usePrefs();
+  const [bubbles, setBubbles] = useState<Bubble[]>(session.bubbles);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [offline, setOffline] = useState<boolean | null>(null);
+  const [memoryOn, setMemoryOn] = useState(false);
+  const [historyOn, setHistoryOn] = useState(false);
+  const [mode, setMode] = useState<Mode | null>(null);
+  const [mood, setMood] = useState<string | null>(currentMood);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [saved, setSaved] = useState<ConversationSummary[]>([]);
+  const [copied, setCopied] = useState<number | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const typingTimer = useRef<number>();
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    track("chat_opened");
+    api.health().then((h) => setOffline(h.offline)).catch(() => setOffline(null));
+    api.consent().then((c) => { setMemoryOn(c.memory); setHistoryOn(c.history); }).catch(() => undefined);
+    return () => {
+      abort.current?.abort();
+      controller?.listen(false);
+    };
+  }, [controller]);
+
+  useEffect(() => {
+    session.bubbles = bubbles;
+    const el = listRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, [bubbles]);
+
+  const update = (id: number, patch: Partial<Bubble>) => setBubbles((bs) => bs.map((b) => (b.id === id ? { ...b, ...patch } : b)));
+
+  const act = useCallback(
+    (a: Action | null) => {
+      if (!a || !controller || instance?.moment) return;
+      const options = ACTION_CLIPS[a].filter((c) => !disabledClips.includes(c) && controller.resolveClip(c));
+      if (options.length) controller.playAnimation(options[Math.floor(Math.random() * options.length)], { forMs: a === "dance" || a === "sing" ? 9000 : 0 });
+    },
+    [controller, instance, disabledClips],
+  );
+
+  const send = async (content: string, history?: Bubble[]) => {
+    const msg = content.trim();
+    if (!msg || busy) return;
+    const base = (history ?? bubbles).filter((b) => !b.kind);
+    const userB: Bubble = { id: session.nextId++, role: "user", content: msg, at: Date.now() };
+    const replyB: Bubble = { id: session.nextId++, role: "assistant", content: "", at: Date.now(), streaming: true };
+    setBubbles([...(history ?? bubbles), userB, replyB]);
+    setText("");
+    setBusy(true);
+    track("message_sent");
+
+    // conversation moments (laptop/armchair/headphones…) appear only when the topic needs them
+    const intent = detectIntent(msg, instance?.manifest.moments ?? []);
+    if (instance && (intent.kind === "moment" || intent.kind === "end")) instance.reactToMessage(msg);
+    else thinking(instance);
+
+    const ctrl = new AbortController();
+    abort.current = ctrl;
+    let reply = "";
+    let started = false;
+    await streamChat(
+      {
+        sessionId: session.id,
+        messages: [...base, userB].map(({ role, content }) => ({ role, content })),
+        useMemory: memoryOn,
+        mood,
+        mode: prefs.chatMode,
+        conversationId: session.conversationId,
+        saveHistory: historyOn,
+      },
+      {
+        onMeta: (m) => {
+          setOffline(m.offline);
+          setMode(m.mode);
+          if (m.conversationId) session.conversationId = m.conversationId;
+        },
+        onSupport: (s) =>
+          setBubbles((bs) => {
+            const i = bs.findIndex((b) => b.id === replyB.id);
+            const sup: Bubble = { id: session.nextId++, role: "assistant", content: s.text, kind: "support", at: Date.now() };
+            return [...bs.slice(0, i), sup, ...bs.slice(i)];
+          }),
+        onDelta: (t) => {
+          if (!started) {
+            started = true;
+            answering(instance);
+          }
+          reply += t;
+          update(replyB.id, { content: reply });
+        },
+        onDone: (d) => {
+          update(replyB.id, { streaming: false, thought: d.thought });
+          const voice = prefs.voiceReplies && prefs.sound;
+          if (d.action && !voice) act(d.action);
+          else react(instance, d.reaction, voice);
+          if (!d.action && d.mode && !voice) controller?.setCharacterMode(d.mode);
+          if (voice && instance && reply) instance.speak(reply);
+        },
+        onError: (e) => {
+          setBubbles((bs) => bs.map((b) => (b.id === replyB.id ? { ...b, content: e.message, kind: "error", streaming: false } : b)));
+          if (instance && !instance.moment) instance.expression.setPreset("friendly");
+        },
+      },
+      ctrl.signal,
+    );
+    if (ctrl.signal.aborted) update(replyB.id, { streaming: false, content: reply || "(stopped)" });
+    setBusy(false);
+    abort.current = null;
+  };
+
+  const stop = () => {
+    abort.current?.abort();
+    instance?.audio.stop();
+    track("chat_stopped");
+  };
+  const retry = () => {
+    const lastUser = [...bubbles].reverse().find((b) => b.role === "user" && !b.kind);
+    if (!lastUser) return;
+    track("chat_retried");
+    void send(lastUser.content, bubbles.slice(0, bubbles.findIndex((b) => b.id === lastUser.id)));
+  };
+  const fresh = () => {
+    stop();
+    setBubbles([]);
+    session.id = newSessionId();
+    session.conversationId = null;
+    track("chat_cleared");
+  };
+  const copy = async (b: Bubble) => {
+    try {
+      await navigator.clipboard.writeText(b.content);
+      setCopied(b.id);
+      window.setTimeout(() => setCopied(null), 1500);
+    } catch {
+      /* clipboard blocked */
+    }
+  };
+  const openHistory = async () => {
+    setHistoryOpen(true);
+    const r = await api.conversations().catch(() => ({ enabled: false, items: [] }));
+    setSaved(r.items);
+  };
+  const reopen = async (id: string) => {
+    const c = await api.conversation(id).catch(() => null);
+    if (!c) return;
+    stop();
+    session.conversationId = c.id;
+    setBubbles(c.messages.map((m) => ({ id: session.nextId++, role: m.role, content: m.content, at: Date.parse(m.at) })));
+    setHistoryOpen(false);
+  };
+  const onType = (v: string) => {
+    setText(v);
+    controller?.listen(true);
+    window.clearTimeout(typingTimer.current);
+    typingTimer.current = window.setTimeout(() => controller?.listen(false), 4000);
+  };
+  const clearMood = () => {
+    try {
+      sessionStorage.removeItem("smile.mood");
+    } catch {
+      /* ignore */
+    }
+    setMood(null);
+  };
+
+  const last = bubbles[bubbles.length - 1];
+  return (
+    <div className="chat">
+      <div className="chat-bar">
+        <div className="mode-pick" role="radiogroup" aria-label="Which Mini Mave">
+          {MODES.map((m) => (
+            <button
+              key={m.id}
+              role="radio"
+              aria-checked={prefs.chatMode === m.id}
+              className={prefs.chatMode === m.id ? "chip on" : "chip"}
+              title={m.hint}
+              onClick={() => {
+                setPrefs({ chatMode: m.id });
+                track("mode_selected", { mode: m.id });
+              }}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+        <div className="row tight">
+          {historyOn && (
+            <button className="icon-btn" onClick={() => void openHistory()} aria-label="Saved conversations">
+              <Icon name="history" size={18} />
+            </button>
+          )}
+          <button className="icon-btn" onClick={fresh} disabled={!bubbles.length} aria-label="Start a new chat">
+            <Icon name="edit" size={18} />
+          </button>
+        </div>
+      </div>
+      <div className="chat-status">
+        <span className={offline ? "pill warn" : "pill"}>{offline === null ? "Checking…" : offline ? "Offline mode · simple replies" : "AI replies"}</span>
+        {mode && <span className="pill soft">{mode === "goofy" ? "Goofy Mave" : mode === "caring" ? "Caring Mave" : "Mischievous Mave"}</span>}
+        {mood && (
+          <button className="pill soft" onClick={clearMood} aria-label={`Mood: ${mood}. Remove`}>
+            mood: {mood} ×
+          </button>
+        )}
+        {memoryOn && <span className="pill soft">memory on</span>}
+        <span className="pill soft">{historyOn ? "saving chats" : "not saved"}</span>
+      </div>
+
+      <div className="messages" ref={listRef} aria-live="polite" aria-relevant="additions">
+        {bubbles.length === 0 && (
+          <div className="chat-empty">
+            <p className="serif">Say hi to Mini Mave 👋</p>
+            <p className="muted small">
+              {historyOn ? "This chat is saved so you can come back to it." : "This chat isn't saved anywhere — it disappears when you close the tab."}{" "}
+              {!historyOn && (
+                <a href="/settings#chat" onClick={(e) => onLink(e, "/settings#chat")}>
+                  Change
+                </a>
+              )}
+            </p>
+            <div className="chips center">
+              {starters.map((s) => (
+                <button key={s} className="chip" onClick={() => void send(s)}>
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {bubbles.map((b) => {
+          const intro = b.thought && b.content.includes(b.thought.text) ? b.content.split(b.thought.text)[0].trim() : null;
+          return (
+            <div key={b.id} className={`msg ${b.role} ${b.kind ?? ""}`}>
+              <div className="msg-body">
+                {b.thought ? (
+                  <>
+                    {intro && <p>{intro}</p>}
+                    <ThoughtCard t={b.thought} size="sm" />
+                  </>
+                ) : (
+                  b.content || (b.streaming ? <span className="dots" role="status" aria-label="Mini Mave is typing"><i /><i /><i /></span> : null)
+                )}
+              </div>
+              <div className="msg-meta">
+                <time dateTime={new Date(b.at).toISOString()}>{time(b.at)}</time>
+                {b.role === "assistant" && !b.streaming && b.content && b.kind !== "error" && (
+                  <button className="msg-act" onClick={() => void copy(b)} aria-label="Copy message">
+                    <Icon name={copied === b.id ? "check" : "copy"} size={14} />
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {last?.kind === "error" && !busy && (
+        <button className="btn small retry" onClick={retry}>
+          <Icon name="retry" size={16} /> Try again
+        </button>
+      )}
+
+      <form
+        className="composer"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send(text);
+        }}
+      >
+        <label className="sr-only" htmlFor="chat-input">
+          Message Mini Mave
+        </label>
+        <textarea
+          id="chat-input"
+          ref={inputRef}
+          value={text}
+          rows={1}
+          maxLength={2000}
+          placeholder="Type a message"
+          onChange={(e) => onType(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              void send(text);
+            }
+          }}
+        />
+        <VoiceInput onText={(t) => setText((x) => (x ? x + " " : "") + t)} />
+        {busy ? (
+          <button type="button" className="icon-btn send" onClick={stop} aria-label="Stop the reply">
+            <Icon name="stop" size={18} />
+          </button>
+        ) : (
+          <button type="submit" className="icon-btn send" disabled={!text.trim()} aria-label="Send">
+            <Icon name="send" size={18} />
+          </button>
+        )}
+      </form>
+      <label className="toggle small voice-toggle">
+        <input type="checkbox" checked={prefs.voiceReplies} onChange={(e) => setPrefs({ voiceReplies: e.target.checked, sound: e.target.checked ? true : prefs.sound })} />
+        Read replies aloud
+      </label>
+
+      <Drawer open={historyOpen} title="Saved conversations" onClose={() => setHistoryOpen(false)}>
+        {saved.length === 0 ? (
+          <p className="muted">Nothing saved yet.</p>
+        ) : (
+          <ul className="list">
+            {saved.map((c) => (
+              <li key={c.id} className="item">
+                <button className="linkish grow" onClick={() => void reopen(c.id)}>
+                  <b>{c.title || "Untitled chat"}</b>
+                  <span className="muted small block">
+                    {new Date(c.updatedAt).toLocaleString()} · {c.messages} messages
+                  </span>
+                </button>
+                <button
+                  className="icon-btn"
+                  aria-label={`Delete “${c.title}”`}
+                  onClick={async () => {
+                    await api.deleteConversation(c.id).catch(() => undefined);
+                    if (session.conversationId === c.id) session.conversationId = null;
+                    setSaved((s) => s.filter((x) => x.id !== c.id));
+                  }}
+                >
+                  <Icon name="trash" size={16} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Drawer>
+    </div>
+  );
+}
+
+type SpeechRecognitionCtor = new () => {
+  lang: string;
+  interimResults: boolean;
+  onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+  onend: () => void;
+  onerror: () => void;
+  start: () => void;
+  stop: () => void;
+};
+
+/** Optional voice input (the browser's own speech-to-text; nothing is stored by Smile). */
+function VoiceInput({ onText }: { onText: (t: string) => void }) {
+  const w = window as unknown as { SpeechRecognition?: SpeechRecognitionCtor; webkitSpeechRecognition?: SpeechRecognitionCtor };
+  const SR = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+  const [rec, setRec] = useState(false);
+  const ref = useRef<InstanceType<SpeechRecognitionCtor> | null>(null);
+  if (!SR) return null;
+  const toggle = () => {
+    if (rec) return ref.current?.stop();
+    const r = new SR();
+    r.lang = "en-IN";
+    r.interimResults = false;
+    r.onresult = (e) => onText(e.results[0][0].transcript);
+    r.onend = () => setRec(false);
+    r.onerror = () => setRec(false);
+    ref.current = r;
+    setRec(true);
+    track("voice_input_used");
+    r.start();
+  };
+  return (
+    <button type="button" className={rec ? "icon-btn rec" : "icon-btn"} onClick={toggle} aria-pressed={rec} aria-label={rec ? "Stop voice input" : "Speak instead of typing"}>
+      <Icon name="mic" size={18} />
+    </button>
+  );
+}
+

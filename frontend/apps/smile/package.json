@@ -1,0 +1,33 @@
+{
+  "name": "@smile/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@fontsource/caveat": "5.1.0",
+    "@fontsource/cormorant-garamond": "5.1.0",
+    "@fontsource/dm-sans": "5.1.0",
+    "@fontsource/playfair-display": "5.1.0",
+    "@react-three/fiber": "8.17.10",
+    "@smile/character-engine": "0.1.0",
+    "@smile/minimave": "0.1.0",
+    "lucide-react": "0.460.0",
+    "motion": "11.11.17",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "three": "0.169.0"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.12",
+    "@types/react-dom": "18.3.1",
+    "@types/three": "0.169.0",
+    "@vitejs/plugin-react": "4.3.3",
+    "vite": "5.4.10"
+  }
+}

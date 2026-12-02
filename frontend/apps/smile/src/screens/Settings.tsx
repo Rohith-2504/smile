@@ -1,0 +1,359 @@
+import { useEffect, useState } from "react";
+import { useMave } from "../character/MaveProvider";
+import { api, ApiError, type MemoryItem } from "../lib/api";
+import { track } from "../lib/analytics";
+import { resetPrefs, setPrefs, usePrefs } from "../lib/prefs";
+import { Icon } from "../ui/Icon";
+
+function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void; label: string }) {
+  return (
+    <div className="seg" role="radiogroup" aria-label={label}>
+      {options.map(([v, l]) => (
+        <button key={v} role="radio" aria-checked={value === v} className={value === v ? "seg-btn on" : "seg-btn"} onClick={() => onChange(v)}>
+          {l}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Settings() {
+  const prefs = usePrefs();
+  const { instance } = useMave();
+  useEffect(() => {
+    track("settings_opened");
+  }, []);
+  return (
+    <div className="page settings">
+      <header className="page-hero compact">
+        <p className="eyebrow">Settings & privacy</p>
+        <h1 className="display">Your choices, in one place.</h1>
+        <p className="lede">Everything here is optional and can be changed any time.</p>
+      </header>
+      <nav className="settings-toc" aria-label="Sections">
+        {[["sound", "Sound"], ["motion", "Motion & Mini Mave"], ["chat", "Chat"], ["memory", "Memory"], ["privacy", "Analytics"], ["access", "Accessibility"], ["data", "Your data"]].map(([id, l]) => (
+          <a key={id} href={`#${id}`} className="chip">
+            {l}
+          </a>
+        ))}
+      </nav>
+      <div className="settings-grid">
+        <section id="sound" className="card">
+          <h2>Sound & voice</h2>
+          <label className="toggle">
+            <input type="checkbox" checked={prefs.sound} onChange={(e) => { setPrefs({ sound: e.target.checked }); if (!e.target.checked) instance?.audio.stop(); }} />
+            Sound on <span className="muted small">(off by default — nothing ever plays on its own)</span>
+          </label>
+          <label className="field">
+            <span>Volume</span>
+            <input type="range" min={0} max={1} step={0.05} value={prefs.volume} onChange={(e) => setPrefs({ volume: Number(e.target.value) })} />
+          </label>
+          <label className="toggle">
+            <input type="checkbox" checked={prefs.voiceReplies} onChange={(e) => setPrefs({ voiceReplies: e.target.checked })} />
+            Mini Mave reads chat replies aloud <span className="muted small">(your browser's voice; captions always shown)</span>
+          </label>
+        </section>
+
+        <section id="motion" className="card">
+          <h2>Motion & Mini Mave</h2>
+          <Seg label="Motion" value={prefs.motion} onChange={(v) => setPrefs({ motion: v })} options={[["system", "Follow my device"], ["reduced", "Reduced"], ["full", "Full"]] as const} />
+          <p className="muted small">Reduced motion keeps Mini Mave still while idle and turns off decorative effects.</p>
+          <Seg label="Idle liveliness" value={prefs.liveliness} onChange={(v) => setPrefs({ liveliness: v })} options={[["lively", "Lively idle"], ["calm", "Calm idle"]] as const} />
+          <label className="toggle">
+            <input type="checkbox" checked={prefs.lookAtCursor} onChange={(e) => setPrefs({ lookAtCursor: e.target.checked })} />
+            His eyes follow my pointer
+          </label>
+          <button className="btn small" disabled={!instance} onClick={() => instance?.stop()}>
+            <Icon name="stop" size={15} /> Stop his animation now
+          </button>
+        </section>
+
+        <ChatSettings />
+        <MemorySettings />
+        <AnalyticsSettings />
+
+        <section id="access" className="card">
+          <h2>Accessibility</h2>
+          <Seg label="Text size" value={prefs.textSize} onChange={(v) => setPrefs({ textSize: v })} options={[["normal", "Normal text"], ["large", "Large text"]] as const} />
+          <label className="toggle">
+            <input type="checkbox" checked={prefs.contrast} onChange={(e) => setPrefs({ contrast: e.target.checked })} />
+            Higher contrast
+          </label>
+        </section>
+
+        <DataSettings />
+      </div>
+    </div>
+  );
+}
+
+function ChatSettings() {
+  const prefs = usePrefs();
+  const [history, setHistory] = useState(false);
+  const [count, setCount] = useState(0);
+  const [msg, setMsg] = useState("");
+  const refresh = () =>
+    api
+      .conversations()
+      .then((r) => { setHistory(r.enabled); setCount(r.items.length); })
+      .catch(() => undefined);
+  useEffect(() => {
+    void refresh();
+  }, []);
+  return (
+    <section id="chat" className="card">
+      <h2>Chat</h2>
+      <p className="muted small">Which side of Mini Mave leads by default. “Auto” lets him follow the conversation.</p>
+      <Seg
+        label="Default mode"
+        value={prefs.chatMode}
+        onChange={(v) => setPrefs({ chatMode: v })}
+        options={[["auto", "Auto"], ["goofy", "Goofy"], ["caring", "Caring"], ["mischievous", "Mischievous"]] as const}
+      />
+      <label className="toggle">
+        <input
+          type="checkbox"
+          checked={history}
+          onChange={async (e) => {
+            const on = e.target.checked;
+            if (!on && count > 0 && !confirm(`Turning this off deletes your ${count} saved conversation${count === 1 ? "" : "s"}. Continue?`)) return;
+            try {
+              const c = await api.setConsent({ history: on });
+              setHistory(c.history);
+              track("history_toggled", { on });
+              setMsg(on ? "New chats will be saved for you." : "Saving is off, and saved chats were deleted.");
+              await refresh();
+            } catch (err) {
+              setMsg((err as ApiError).message);
+            }
+          }}
+        />
+        Save my conversations so I can come back to them
+      </label>
+      <p className="muted small">
+        <b>Off by default.</b> When on, your chats are kept on Smile's server, linked to a random anonymous cookie — readable only from this browser, never
+        shown to anyone else (including the site's owner). Turning it off deletes them.
+      </p>
+      {history && (
+        <div className="row">
+          <span className="pill soft">
+            {count} saved chat{count === 1 ? "" : "s"}
+          </span>
+          {count > 0 && (
+            <button
+              className="btn small ghost"
+              onClick={async () => {
+                if (!confirm("Delete all saved conversations? This can't be undone.")) return;
+                await api.deleteAllConversations().catch(() => undefined);
+                await refresh();
+                setMsg("All saved conversations deleted.");
+              }}
+            >
+              <Icon name="trash" size={15} /> Clear conversation history
+            </button>
+          )}
+        </div>
+      )}
+      {msg && (
+        <p className="ok" role="status">
+          {msg}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function MemorySettings() {
+  const [enabled, setEnabled] = useState(false);
+  const [items, setItems] = useState<MemoryItem[]>([]);
+  const [draft, setDraft] = useState("");
+  const [editing, setEditing] = useState<{ id: number; text: string } | null>(null);
+  const [error, setError] = useState("");
+  const [offerClear, setOfferClear] = useState(false);
+  const refresh = () =>
+    api
+      .memory()
+      .then((m) => { setEnabled(m.enabled); setItems(m.items); setError(""); })
+      .catch((e: ApiError) => setError(e.message));
+  useEffect(() => {
+    void refresh();
+  }, []);
+  const toggle = async (on: boolean) => {
+    try {
+      const c = await api.setConsent({ memory: on });
+      setEnabled(c.memory);
+      track("memory_toggled", { on });
+      setOfferClear(!on && items.length > 0);
+      await refresh();
+    } catch (e) {
+      setError((e as ApiError).message);
+    }
+  };
+  const add = async () => {
+    if (!draft.trim()) return;
+    try {
+      await api.addMemory(draft.trim());
+      setDraft("");
+      await refresh();
+    } catch (e) {
+      setError((e as ApiError).message);
+    }
+  };
+  return (
+    <section id="memory" className="card">
+      <h2>Memory</h2>
+      <p className="muted small">
+        <b>Off by default.</b> When on, Mini Mave remembers only the things <i>you</i> save here (like “I love filter coffee”) and uses them in later
+        chats. He never saves things on his own, never guesses things about you, and you can see, edit or delete every item.
+      </p>
+      <ul className="plain small muted memory-kinds">
+        <li><b>This conversation</b> — what you've said in the open chat; gone when you start a new one (unless you save chats).</li>
+        <li><b>Saved memory</b> — only the items listed below.</li>
+        <li><b>Guesses</b> — never stored, never treated as facts.</li>
+      </ul>
+      <label className="toggle">
+        <input type="checkbox" checked={enabled} onChange={(e) => void toggle(e.target.checked)} />
+        Let Mini Mave remember what I save
+      </label>
+      {offerClear && (
+        <div className="callout">
+          Memory is off — saved items won't be used. Delete them too?
+          <div className="row">
+            <button className="btn small" onClick={async () => { await api.clearMemory(); setOfferClear(false); await refresh(); }}>
+              Delete saved items
+            </button>
+            <button className="btn ghost small" onClick={() => setOfferClear(false)}>
+              Keep them
+            </button>
+          </div>
+        </div>
+      )}
+      {enabled && (
+        <>
+          <form className="row" onSubmit={(e) => { e.preventDefault(); void add(); }}>
+            <label className="sr-only" htmlFor="mem-new">
+              Something to remember
+            </label>
+            <input id="mem-new" className="input grow" maxLength={300} placeholder="Something Mini Mave should remember" value={draft} onChange={(e) => setDraft(e.target.value)} />
+            <button className="btn primary small" type="submit" disabled={!draft.trim()}>
+              Save
+            </button>
+          </form>
+          <ul className="list compact">
+            {items.length === 0 && <li className="muted small">Nothing saved yet.</li>}
+            {items.map((m) => (
+              <li key={m.id} className="item">
+                {editing?.id === m.id ? (
+                  <form className="row grow" onSubmit={async (e) => { e.preventDefault(); await api.editMemory(m.id, editing.text); setEditing(null); await refresh(); }}>
+                    <input className="input grow" aria-label="Edit memory" maxLength={300} value={editing.text} onChange={(e) => setEditing({ id: m.id, text: e.target.value })} />
+                    <button className="btn primary small" type="submit">Save</button>
+                    <button className="btn ghost small" type="button" onClick={() => setEditing(null)}>Cancel</button>
+                  </form>
+                ) : (
+                  <>
+                    <span>
+                      {m.text}
+                      <small className="muted block">Saved {new Date(m.createdAt).toLocaleString()}</small>
+                    </span>
+                    <span className="row tight">
+                      <button className="icon-btn" aria-label={`Edit “${m.text}”`} onClick={() => setEditing({ id: m.id, text: m.text })}>
+                        <Icon name="edit" size={16} />
+                      </button>
+                      <button className="icon-btn" aria-label={`Delete “${m.text}”`} onClick={async () => { await api.deleteMemory(m.id); await refresh(); }}>
+                        <Icon name="trash" size={16} />
+                      </button>
+                    </span>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+          {items.length > 0 && (
+            <button className="btn ghost small" onClick={async () => { if (confirm("Delete all saved memory? This can't be undone.")) { await api.clearMemory(); await refresh(); } }}>
+              <Icon name="trash" size={15} /> Clear all memory
+            </button>
+          )}
+        </>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
+    </section>
+  );
+}
+
+function AnalyticsSettings() {
+  const prefs = usePrefs();
+  const [returning, setReturning] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api.consent().then((c) => setReturning(c.analytics)).catch(() => undefined);
+  }, []);
+  return (
+    <section id="privacy" className="card">
+      <h2>Analytics</h2>
+      <p className="muted small">
+        Smile counts simple, anonymous events — like “a song was played” or which outfit was picked — so the site can be improved. It never collects
+        what you type or say, your location, your IP address, or a device fingerprint, and it respects your browser's Do Not Track / Global Privacy Control.
+      </p>
+      <Seg label="Analytics" value={prefs.analytics} onChange={(v) => setPrefs({ analytics: v })} options={[["anonymous", "Anonymous counts"], ["off", "Off"]] as const} />
+      <label className="toggle">
+        <input
+          type="checkbox"
+          checked={returning}
+          disabled={prefs.analytics === "off"}
+          onChange={async (e) => {
+            try {
+              const c = await api.setConsent({ analytics: e.target.checked });
+              setReturning(c.analytics);
+            } catch (err) {
+              setError((err as ApiError).message);
+            }
+          }}
+        />
+        Also count return visits <span className="muted small">(sets a random, anonymous ID cookie)</span>
+      </label>
+      {error && <p className="error" role="alert">{error}</p>}
+    </section>
+  );
+}
+
+function DataSettings() {
+  const [ref, setRef] = useState<string | null>(null);
+  const [done, setDone] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api.consent().then((c) => setRef(c.reference)).catch(() => undefined);
+  }, [done]);
+  return (
+    <section id="data" className="card wide">
+      <h2>Your data</h2>
+      <p className="muted small">
+        Download everything Smile keeps that's linked to you, or delete it all. If you'd rather ask the site owner, give them your reference code — it
+        lets them delete your data without seeing any of it.
+      </p>
+      <div className="row">
+        <span className="pill soft">Reference: {ref ?? "none — nothing is linked to you"}</span>
+        <a className="btn small" href="/api/memory/export" download>
+          <Icon name="download" size={15} /> Download my data
+        </a>
+        <button
+          className="btn small danger"
+          onClick={async () => {
+            if (!confirm("Delete all your Smile data — memory, saved conversations and consent choices? This can't be undone.")) return;
+            try {
+              await api.deleteAllData();
+              resetPrefs();
+              setDone("All your data has been deleted.");
+              setError("");
+            } catch (e) {
+              setError((e as ApiError).message);
+            }
+          }}
+        >
+          <Icon name="trash" size={15} /> Delete all my data
+        </button>
+      </div>
+      {done && <p className="ok" role="status">{done}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+    </section>
+  );
+}

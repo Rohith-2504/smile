@@ -1,0 +1,311 @@
+import { useEffect, useMemo, useState } from "react";
+import { SONGS } from "@smile/character-engine";
+import { useMave } from "../character/MaveProvider";
+import { useSite } from "../lib/site";
+import { reactToPart, Stage } from "../character/Stage";
+import { api, type CatalogItem, type CharacterConfig } from "../lib/api";
+import { track } from "../lib/analytics";
+import { setPrefs, usePrefs } from "../lib/prefs";
+import { MAVE_TABS, navigate, type MaveTab } from "../lib/router";
+import { useAsync } from "../ui/Chrome";
+import { Icon } from "../ui/Icon";
+import { ChatPanel } from "./ChatPanel";
+
+const TAB_LABEL: Record<MaveTab, string> = { chat: "Chat", wardrobe: "Wardrobe", expressions: "Expressions", animations: "Animations", activities: "Activities", bike: "Bike" };
+const TAB_ICON: Record<MaveTab, string> = { chat: "chat", wardrobe: "shirt", expressions: "smile", animations: "sparkles", activities: "music", bike: "bike" };
+const STATUS: Record<CatalogItem["status"], string> = { ready: "", simple: "simple model", planned: "coming later" };
+const GROUPS: [string, string][] = [
+  ["gesture", "Gestures"],
+  ["dance", "Dances"],
+  ["sing", "Singing"],
+  ["activity", "Activities"],
+  ["core", "Everyday"],
+];
+const EXPRESSION_LABEL: Record<string, string> = {
+  neutral: "Neutral", friendly: "Friendly", happy: "Happy", laughing: "Laughing", mischievous: "Mischievous", caring: "Caring", thoughtful: "Thoughtful",
+  thinking: "Thinking", confused: "Confused", surprised: "Surprised", shocked: "Shocked", annoyed: "Annoyed", sleepy: "Sleepy", yawning: "Yawning",
+  relaxed: "Relaxed", shy: "Shy", excited: "Excited", curious: "Curious", listening: "Listening", speaking: "Speaking", cool: "Cool", singing: "Singing",
+};
+
+const niceLabel = (id: string) => id.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+export function MiniMave({ tab, query }: { tab: MaveTab; query: URLSearchParams }) {
+  const { instance, controller, snapshot, phase, available } = useMave();
+  const site = useSite();
+  const cfg = useAsync(() => api.characterConfig(), []);
+  const has3d = available === "yes";
+  // tabs that make sense here: chat needs the chat feature; the rest need Mini Mave's 3D self
+  const tabs = MAVE_TABS.filter((t) => (t === "chat" ? site.has("chat") : has3d && (t !== "wardrobe" || site.has("wardrobe"))));
+  const tabKey = tabs.join();
+  useEffect(() => {
+    if (available !== "checking" && tabs.length && !tabs.includes(tab)) navigate(`/mave/${tabs[0]}`, { replace: true, keepScroll: true });
+  }, [available, tab, tabKey]); // tabs is derived from these inputs
+  const [hideStage, setHideStage] = useState(false);
+  const disabled = cfg.data?.disabledClips ?? [];
+
+  // deep links like /mave/animations?play=dance_groove
+  useEffect(() => {
+    const clip = query.get("play");
+    if (clip && phase === "ready" && controller && !disabled.includes(clip)) {
+      const t = window.setTimeout(() => controller.playAnimation(clip, { forMs: 12000 }), 400);
+      navigate(`/mave/${tab}`, { replace: true, keepScroll: true });
+      return () => window.clearTimeout(t);
+    }
+  }, [query, phase, controller, tab, disabled]);
+
+  const caption = snapshot?.caption && snapshot.audio.state !== "idle" ? snapshot.caption.line : null;
+  return (
+    <div className={`mave-page tab-${tab} ${hideStage ? "stage-hidden" : ""}`}>
+      <div className="mave-stage">
+        <Stage framing={tab === "chat" ? "upper" : "full"} caption={caption} className="stage-panel" onPart={(p) => {
+          if (!controller) return;
+          if (p === "outfit" && tab !== "wardrobe") navigate("/mave/wardrobe", { keepScroll: true });
+          reactToPart(p, instance, (c) => controller.playAnimation(c));
+        }} />
+        <button className="stage-toggle icon-btn" onClick={() => setHideStage((h) => !h)} aria-pressed={hideStage} aria-label={hideStage ? "Show Mini Mave" : "Hide Mini Mave to make room"}>
+          <Icon name={hideStage ? "smile" : "close"} size={16} />
+        </button>
+      </div>
+      <section className="mave-panel" aria-label="Mini Mave controls">
+        <div className="tabs" role="tablist" aria-label="Mini Mave">
+          {tabs.map((t) => (
+            <a
+              key={t}
+              role="tab"
+              href={`/mave/${t}`}
+              aria-selected={tab === t}
+              className={tab === t ? "tab on" : "tab"}
+              onClick={(e) => {
+                e.preventDefault();
+                navigate(`/mave/${t}`, { keepScroll: true });
+              }}
+            >
+              <Icon name={TAB_ICON[t]} size={17} /> {TAB_LABEL[t]}
+            </a>
+          ))}
+        </div>
+        <div className="tab-body" role="tabpanel" aria-label={TAB_LABEL[tab]}>
+          {tab === "chat" && <ChatPanel disabledClips={disabled} />}
+          {tab === "wardrobe" && <WardrobePanel cfg={cfg.data} />}
+          {tab === "expressions" && <ExpressionsPanel />}
+          {tab === "animations" && <AnimationsPanel disabled={disabled} />}
+          {tab === "activities" && <ActivitiesPanel music={site.has("music")} />}
+          {tab === "bike" && <BikePanel cfg={cfg.data} />}
+          {!instance && phase !== "ready" && tab !== "chat" && <p className="muted small">Mini Mave is still loading — the controls work once he's here.</p>}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function WardrobePanel({ cfg }: { cfg: CharacterConfig | null }) {
+  const { instance, controller, snapshot } = useMave();
+  const [, force] = useState(0);
+  if (!cfg) return <p className="muted">Loading the wardrobe…</p>;
+  const outfit = snapshot?.outfit ?? "signature";
+  const toggle = (item: CatalogItem) => {
+    if (!controller || !instance) return;
+    const on = !instance.objects.isVisible(item.id);
+    const ok = item.kind === "prop" ? (instance.setProp(item.id, on), true) : controller.setAccessory(item.id, on);
+    if (ok && on) controller.playAnimation("look_around");
+    force((n) => n + 1);
+  };
+  const usable = (i: CatalogItem) => i.enabled && i.status !== "planned";
+  return (
+    <div className="wardrobe">
+      <h3 className="panel-title">Outfits</h3>
+      <p className="muted small">Each outfit is a real, separate clothing model. Only the ones that exist can be worn — the rest are listed so you know what's coming.</p>
+      <ul className="swatches">
+        {cfg.outfits.filter((o) => o.enabled || o.status === "planned").map((o) => (
+          <li key={o.id}>
+            <button
+              className={outfit === o.id ? "swatch on" : "swatch"}
+              disabled={o.status === "planned" || !instance}
+              aria-pressed={outfit === o.id}
+              onClick={() => {
+                if (controller?.setOutfit(o.id)) controller.playAnimation("turn");
+              }}
+            >
+              <span className="swatch-name">{o.label}</span>
+              {o.status === "planned" ? <span className="swatch-tag">coming later</span> : o.description ? <span className="swatch-tag">{o.description}</span> : null}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <h3 className="panel-title">Accessories</h3>
+      <ItemToggles items={cfg.accessories} usable={usable} toggle={toggle} />
+      <h3 className="panel-title">Props</h3>
+      <p className="muted small">Props appear only when you switch them on — nothing shows up on its own.</p>
+      <ItemToggles items={cfg.props.filter((p) => p.id !== "prop_seat")} usable={usable} toggle={toggle} />
+    </div>
+  );
+}
+
+function ItemToggles({ items, usable, toggle }: { items: CatalogItem[]; usable: (i: CatalogItem) => boolean; toggle: (i: CatalogItem) => void }) {
+  const { instance } = useMave();
+  return (
+    <ul className="toggles">
+      {items.map((i) => {
+        const on = !!instance?.objects.isVisible(i.id);
+        return (
+          <li key={i.id}>
+            <button className={on ? "toggle-pill on" : "toggle-pill"} disabled={!usable(i) || !instance} aria-pressed={on} onClick={() => toggle(i)}>
+              {i.label}
+              {STATUS[i.status] && <span className="swatch-tag">{STATUS[i.status]}</span>}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function ExpressionsPanel() {
+  const { instance, controller, snapshot } = useMave();
+  const names = Object.keys(instance?.manifest.expressions ?? {}).filter((n) => n !== "speaking" && n !== "neutral");
+  const current = snapshot?.expressionOverride;
+  return (
+    <div>
+      <p className="muted small">Pick a face. It stays until you pick another or tap “Back to normal”.</p>
+      <div className="grid-buttons">
+        {names.map((n) => (
+          <button key={n} className={current === n ? "chip on" : "chip"} aria-pressed={current === n} onClick={() => controller?.setExpression(n)}>
+            {EXPRESSION_LABEL[n] ?? niceLabel(n)}
+          </button>
+        ))}
+      </div>
+      <div className="row">
+        <button className="btn small" disabled={!current} onClick={() => controller?.setExpression(null)}>
+          Back to normal
+        </button>
+        <button className="btn small ghost" disabled={!controller} onClick={() => controller?.blink()}>
+          Blink
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function AnimationsPanel({ disabled }: { disabled: string[] }) {
+  const { instance, controller, snapshot } = useMave();
+  const prefs = usePrefs();
+  const clips = useMemo(() => (instance?.manifest.clips ?? []).filter((c) => !disabled.includes(c.id) && !c.id.startsWith("idle_") && c.id !== "sit" && c.id !== "sit_down" && c.id !== "stand_up"), [instance, disabled]);
+  const playing = snapshot?.clip;
+  return (
+    <div>
+      {GROUPS.map(([g, label]) => {
+        const list = clips.filter((c) => (c.group ?? "gesture") === g);
+        if (!list.length) return null;
+        return (
+          <div key={g} className="clip-group">
+            <h3 className="panel-title">{label}</h3>
+            <div className="grid-buttons">
+              {list.map((c) => (
+                <button key={c.id} className={playing === c.id ? "chip on" : "chip"} aria-pressed={playing === c.id} onClick={() => controller?.playAnimation(c.id)}>
+                  {c.label ?? niceLabel(c.id)}
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+      <div className="row">
+        <button className="btn small" onClick={() => controller?.stopAnimation()} disabled={!controller}>
+          <Icon name="stop" size={15} /> Stop
+        </button>
+        <label className="toggle small">
+          <input type="checkbox" checked={prefs.liveliness === "calm"} onChange={(e) => setPrefs({ liveliness: e.target.checked ? "calm" : "lively" })} />
+          Calmer idle (fewer little gestures)
+        </label>
+      </div>
+    </div>
+  );
+}
+
+const SONG_KIND: Record<string, string> = { silly: "Silly", "cheer-up": "Cheer-up", goodnight: "Goodnight", "good-morning": "Good morning", celebration: "Celebration" };
+function ActivitiesPanel({ music }: { music: boolean }) {
+  const { instance, snapshot } = useMave();
+  const prefs = usePrefs();
+  const moments = instance?.manifest.moments ?? [];
+  const playing = snapshot?.audio.kind === "song" && snapshot.audio.state !== "idle" ? snapshot.audio.id : null;
+  const startSong = (id: string) => {
+    if (!instance) return;
+    const s = SONGS.find((x) => x.id === id)!;
+    if (!prefs.sound) setPrefs({ sound: true }); // a deliberate tap on Play
+    instance.audio.setMuted(false);
+    void instance.playSong(s);
+    track("song_played", { song: id });
+  };
+  return (
+    <div>
+      <h3 className="panel-title">Little activities</h3>
+      <p className="muted small">He brings out props for these, and puts them away after.</p>
+      <div className="grid-buttons">
+        {moments.map((m) => (
+          <button key={m.id} className={snapshot?.moment === m.id ? "chip on" : "chip"} aria-pressed={snapshot?.moment === m.id} onClick={() => (snapshot?.moment === m.id ? instance?.endMoment() : instance?.startMoment(m.id))}>
+            {m.label ?? m.id}
+          </button>
+        ))}
+        {snapshot?.moment && (
+          <button className="chip" onClick={() => instance?.endMoment()}>
+            Stop activity
+          </button>
+        )}
+      </div>
+      {music && (
+      <>
+      <h3 className="panel-title" id="songs">
+        Original songs
+      </h3>
+      <p className="muted small">Written for Smile. Captions show the lyrics; the singing voice is your browser's, and lip-sync is approximate.</p>
+      <ul className="list">
+        {SONGS.map((s) => (
+          <li key={s.id} className={playing === s.id ? "item on" : "item"}>
+            <div>
+              <b>{s.title}</b>
+              <span className="muted small block">
+                {SONG_KIND[s.category] ?? s.category} · {s.bpm} bpm
+              </span>
+            </div>
+            {playing === s.id ? (
+              <button className="btn small primary" onClick={() => { track("song_stopped", { song: s.id }); instance?.audio.stop(); }}>
+                <Icon name="stop" size={15} /> Stop
+              </button>
+            ) : (
+              <button className="btn small" disabled={!instance} onClick={() => startSong(s.id)}>
+                <Icon name="play" size={15} /> Play
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <label className="field">
+        <span>Volume</span>
+        <input type="range" min={0} max={1} step={0.05} value={prefs.volume} onChange={(e) => setPrefs({ volume: Number(e.target.value) })} aria-label="Volume" />
+      </label>
+      </>
+      )}
+    </div>
+  );
+}
+
+function BikePanel({ cfg }: { cfg: CharacterConfig | null }) {
+  const bike = cfg?.bike;
+  const helmet = cfg?.accessories.find((a) => a.id === "acc_helmet");
+  return (
+    <div className="bike-panel">
+      <svg viewBox="0 0 220 110" className="bike-art" aria-hidden="true">
+        <circle cx="50" cy="78" r="26" />
+        <circle cx="172" cy="78" r="26" />
+        <path d="M50 78 L92 44 L140 44 L172 78 M92 44 L110 78 L140 44 M128 30 L146 30 M138 30 L140 44" />
+      </svg>
+      <h3 className="panel-title">The bike isn't here yet</h3>
+      <p>{bike?.note ?? "No motorcycle model is in the project right now."}</p>
+      <ul className="plain small muted">
+        <li>Bike: {bike?.status === "planned" ? "not made yet" : bike?.status}</li>
+        <li>Helmet: {helmet?.status === "planned" ? "not made yet" : helmet?.status}</li>
+        <li>When a bike model is added, it can appear beside Mini Mave only when you choose it — with indicators, wheels and steering. Riding needs a model built to fit his skeleton.</li>
+      </ul>
+    </div>
+  );
+}

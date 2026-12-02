@@ -1,0 +1,246 @@
+import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { api, type Thought } from "../lib/api";
+import { track } from "../lib/analytics";
+import { reducedMotion, setPrefs, usePrefs } from "../lib/prefs";
+import { useAsync } from "../ui/Chrome";
+import { Icon } from "../ui/Icon";
+import { ThoughtCard, thoughtAsText } from "../ui/ThoughtCard";
+
+const FAV = "favourites";
+
+export function Thoughts({ query }: { query: URLSearchParams }) {
+  const prefs = usePrefs();
+  const cats = useAsync(() => api.thoughtCategories(), []);
+  const all = useAsync(() => api.thoughts(), []);
+  const today = useAsync(() => api.thoughtToday(), []);
+  const [cat, setCat] = useState<string>(() => query.get("category") ?? "all");
+  const [index, setIndex] = useState(0);
+  const [dir, setDir] = useState(1);
+  const [shareMsg, setShareMsg] = useState<string | null>(null);
+
+  const list = useMemo<Thought[]>(() => {
+    const items = all.data ?? [];
+    if (cat === "all") {
+      // today's thought first, then the rest
+      const t = today.data;
+      return t ? [t, ...items.filter((x) => x.id !== t.id)] : items;
+    }
+    if (cat === FAV) return items.filter((t) => prefs.favorites.includes(t.id));
+    return items.filter((t) => t.category === cat);
+  }, [all.data, today.data, cat, prefs.favorites]);
+  const current = list.length ? list[((index % list.length) + list.length) % list.length] : null;
+
+  useEffect(() => setIndex(0), [cat]);
+  useEffect(() => {
+    if (current) track("thought_viewed", { category: current.category });
+  }, [current]);
+
+  const move = (step: number) => {
+    setDir(step);
+    setIndex((i) => i + step);
+    setShareMsg(null);
+  };
+  const random = () => {
+    if (list.length < 2) return;
+    let n = index;
+    while (n % list.length === index % list.length) n = Math.floor(Math.random() * list.length);
+    setDir(1);
+    setIndex(n);
+  };
+  const fav = current ? prefs.favorites.includes(current.id) : false;
+  const toggleFav = () => {
+    if (!current) return;
+    setPrefs({ favorites: fav ? prefs.favorites.filter((x) => x !== current.id) : [...prefs.favorites, current.id] });
+    track("thought_favorited", { category: current.category, on: !fav });
+  };
+  const share = async (via: "native" | "copy" | "image") => {
+    if (!current) return;
+    track("thought_shared", { category: current.category, via });
+    if (via === "image") {
+      await saveImage(current);
+      setShareMsg("Saved as an image.");
+      return;
+    }
+    const text = thoughtAsText(current);
+    if (via === "native" && navigator.share) {
+      try {
+        await navigator.share({ text });
+        return;
+      } catch {
+        /* cancelled */
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setShareMsg("Copied — paste it anywhere.");
+    } catch {
+      setShareMsg("Couldn't copy here — select the text instead.");
+    }
+  };
+
+  const d = reducedMotion(prefs) ? 0 : 0.35;
+  const label = (id: string) => cats.data?.find((c) => c.id === id)?.label ?? id;
+  return (
+    <div className="page thoughts-page">
+      <header className="page-hero">
+        <p className="eyebrow">Thoughts</p>
+        <h1 className="display">Little things to remember.</h1>
+        <p className="lede">Shayari, Telugu lines and small thoughts — credited to the people who wrote them, or marked as written for Smile.</p>
+      </header>
+
+      <nav className="cat-nav" aria-label="Categories">
+        <button className={cat === "all" ? "chip on" : "chip"} aria-pressed={cat === "all"} onClick={() => setCat("all")}>
+          All
+        </button>
+        {(cats.data ?? []).filter((c) => c.count > 0).map((c) => (
+          <button key={c.id} className={cat === c.id ? "chip on" : "chip"} aria-pressed={cat === c.id} onClick={() => setCat(c.id)} title={c.blurb}>
+            {c.label}
+          </button>
+        ))}
+        <button className={cat === FAV ? "chip on" : "chip"} aria-pressed={cat === FAV} onClick={() => setCat(FAV)}>
+          <Icon name="heart" size={14} filled={cat === FAV} /> Saved ({prefs.favorites.length})
+        </button>
+      </nav>
+
+      <section className="book" aria-live="polite">
+        <div className="book-page">
+          {all.error ? (
+            <p className="muted">Thoughts are resting right now. Try again in a little while.</p>
+          ) : !current ? (
+            <p className="muted serif">{cat === FAV ? "Nothing saved yet — tap the heart on any thought you'd like to keep." : "…"}</p>
+          ) : (
+            <AnimatePresence mode="wait" custom={dir}>
+              <motion.div
+                key={current.id}
+                initial={{ opacity: 0, x: 18 * dir }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -18 * dir }}
+                transition={{ duration: d, ease: "easeOut" }}
+              >
+                <p className="book-meta">
+                  <span>{label(current.category)}</span>
+                  {cat === "all" && today.data?.id === current.id && <span className="tag">Today's thought</span>}
+                </p>
+                <ThoughtCard t={current} size="lg" />
+              </motion.div>
+            </AnimatePresence>
+          )}
+        </div>
+        {current && (
+          <div className="book-controls">
+            <button className="icon-btn lg" onClick={() => move(-1)} aria-label="Previous thought" disabled={list.length < 2}>
+              <Icon name="prev" />
+            </button>
+            <span className="muted small counter">
+              {(((index % list.length) + list.length) % list.length) + 1} / {list.length}
+            </span>
+            <button className="icon-btn lg" onClick={() => move(1)} aria-label="Next thought" disabled={list.length < 2}>
+              <Icon name="forward" />
+            </button>
+            <span className="divider" aria-hidden="true" />
+            <button className="btn small" onClick={random} disabled={list.length < 2}>
+              <Icon name="shuffle" size={16} /> Give me a random thought
+            </button>
+            <button className={fav ? "icon-btn on" : "icon-btn"} onClick={toggleFav} aria-pressed={fav} aria-label={fav ? "Remove from saved" : "Save this thought"}>
+              <Icon name="heart" size={18} filled={fav} />
+            </button>
+            <details className="share">
+              <summary className="icon-btn" aria-label="Share">
+                <Icon name="send" size={18} />
+              </summary>
+              <div className="share-menu">
+                {"share" in navigator && <button onClick={() => void share("native")}>Share…</button>}
+                <button onClick={() => void share("copy")}>Copy text</button>
+                <button onClick={() => void share("image")}>Save as image</button>
+              </div>
+            </details>
+          </div>
+        )}
+        {shareMsg && (
+          <p className="muted small center" role="status">
+            {shareMsg}
+          </p>
+        )}
+      </section>
+
+      <p className="fine center attribution-note">
+        Lines by real poets and writers are short excerpts, checked against a source before they appear here. Anything not by a known author is marked
+        “Original · written for Smile”. Meanings are Smile's own plain-language renderings.
+      </p>
+    </div>
+  );
+}
+
+/** Draws the thought onto a clean 1080×1350 card and downloads it as a PNG. */
+async function saveImage(t: Thought) {
+  const W = 1080, H = 1350, pad = 110;
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const g = c.getContext("2d")!;
+  try {
+    await Promise.all([document.fonts.load('48px "Cormorant Garamond"'), document.fonts.load('28px "DM Sans"')]);
+  } catch {
+    /* fall back to system fonts */
+  }
+  g.fillStyle = "#FFFCF8";
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = "#F1E8DD";
+  g.fillRect(0, H - 150, W, 150);
+  g.fillStyle = "#D98C91";
+  g.beginPath();
+  g.arc(W / 2, 140, 10, 0, Math.PI * 2);
+  g.fill();
+
+  const wrap = (text: string, font: string, max: number) => {
+    g.font = font;
+    const out: string[] = [];
+    for (const para of text.split("\n")) {
+      let line = "";
+      for (const w of para.split(" ")) {
+        const test = line ? `${line} ${w}` : w;
+        if (g.measureText(test).width > max && line) {
+          out.push(line);
+          line = w;
+        } else line = test;
+      }
+      out.push(line);
+    }
+    return out;
+  };
+  const main = wrap(t.text, '500 54px "Cormorant Garamond", Georgia, serif', W - pad * 2);
+  const meaning = t.translation ? wrap(t.translation, 'italic 32px "Cormorant Garamond", Georgia, serif', W - pad * 2) : [];
+  const blockH = main.length * 70 + (meaning.length ? 40 + meaning.length * 44 : 0) + 90;
+  let y = Math.max(240, (H - 150 - blockH) / 2);
+  g.fillStyle = "#38302E";
+  g.textAlign = "center";
+  g.font = '500 54px "Cormorant Garamond", Georgia, serif';
+  for (const l of main) {
+    g.fillText(l, W / 2, y);
+    y += 70;
+  }
+  if (meaning.length) {
+    y += 20;
+    g.fillStyle = "#827671";
+    g.font = 'italic 32px "Cormorant Garamond", Georgia, serif';
+    for (const l of meaning) {
+      g.fillText(l, W / 2, y);
+      y += 44;
+    }
+  }
+  y += 50;
+  g.fillStyle = "#6f645f";
+  g.font = '28px "DM Sans", system-ui, sans-serif';
+  g.fillText(`— ${t.credit}`, W / 2, y);
+  g.fillStyle = "#38302E";
+  g.font = '600 30px "DM Sans", system-ui, sans-serif';
+  g.fillText("Smile ✿", W / 2, H - 62);
+  const blob: Blob | null = await new Promise((res) => c.toBlob(res, "image/png"));
+  if (!blob) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "smile-thought.png";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
