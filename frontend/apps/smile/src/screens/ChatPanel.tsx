@@ -72,12 +72,32 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
   const [mode, setMode] = useState<Mode | null>(null);
   const [mood, setMood] = useState<string | null>(currentMood);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
   const [saved, setSaved] = useState<ConversationSummary[]>([]);
   const [copied, setCopied] = useState<number | null>(null);
   const abort = useRef<AbortController | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const quickMenuRef = useRef<HTMLDivElement>(null);
   const typingTimer = useRef<number>();
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!quickOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (quickMenuRef.current && !quickMenuRef.current.contains(e.target as Node)) {
+        setQuickOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setQuickOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [quickOpen]);
 
   useEffect(() => {
     track("chat_opened");
@@ -348,16 +368,6 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
         </button>
       )}
 
-      {!busy && (
-        <div className="chips" style={{ padding: "6px 0 8px", flexWrap: "wrap", gap: 6 }}>
-          {QUICK_ACTIONS.map((qa) => (
-            <button key={qa.label} type="button" className="chip" onClick={() => void send(qa.prompt)}>
-              {qa.label}
-            </button>
-          ))}
-        </div>
-      )}
-
       <form
         className="composer"
         onSubmit={(e) => {
@@ -365,6 +375,39 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
           void send(text);
         }}
       >
+        <div className="quick-dropup" ref={quickMenuRef}>
+          <button
+            type="button"
+            className={`icon-btn quick-dropup-btn${quickOpen ? " on" : ""}`}
+            aria-haspopup="menu"
+            aria-expanded={quickOpen}
+            aria-label="Quick prompts"
+            title="Quick prompts"
+            disabled={busy}
+            onClick={() => setQuickOpen((o) => !o)}
+          >
+            <Icon name="sparkles" size={16} />
+            <span className="quick-dropup-caret" aria-hidden="true">▴</span>
+          </button>
+          {quickOpen && (
+            <div className="quick-dropup-menu" role="menu" aria-label="Quick prompts">
+              {QUICK_ACTIONS.map((qa) => (
+                <button
+                  key={qa.label}
+                  type="button"
+                  role="menuitem"
+                  className="quick-dropup-item"
+                  onClick={() => {
+                    setQuickOpen(false);
+                    void send(qa.prompt);
+                  }}
+                >
+                  {qa.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <label className="sr-only" htmlFor="chat-input">
           Message Maverick
         </label>

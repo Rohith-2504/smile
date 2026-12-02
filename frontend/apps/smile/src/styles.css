@@ -1450,11 +1450,67 @@ main {
   margin: 0 0 8px;
 }
 .composer {
+  position: relative;
   display: flex;
   gap: 6px;
   align-items: flex-end;
   padding: 10px 12px 4px;
   border-top: 1px solid var(--line);
+}
+.quick-dropup {
+  position: relative;
+  flex: 0 0 auto;
+}
+.quick-dropup-btn {
+  width: auto;
+  height: 44px;
+  padding: 0 11px;
+  gap: 4px;
+  border-radius: 22px;
+  border: 1px solid var(--line-2);
+  background: var(--ivory);
+  color: var(--ink-2);
+}
+.quick-dropup-btn.on,
+.quick-dropup-btn:hover:not(:disabled) {
+  background: var(--rose-wash, rgba(226, 138, 152, 0.14));
+  border-color: var(--rose, #d98c91);
+  color: var(--ink);
+}
+.quick-dropup-caret {
+  font-size: 0.72rem;
+  line-height: 1;
+}
+.quick-dropup-menu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  z-index: 30;
+  min-width: 184px;
+  padding: 6px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--card, #fffaf5);
+  box-shadow: 0 12px 28px rgba(56, 48, 46, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.quick-dropup-item {
+  width: 100%;
+  text-align: left;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.quick-dropup-item:hover,
+.quick-dropup-item:focus-visible {
+  background: var(--rose-wash, rgba(226, 138, 152, 0.16));
 }
 .composer textarea {
   flex: 1 1 auto;
