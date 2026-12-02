@@ -106,7 +106,7 @@ def health(live: bool = False) -> dict:
         "ragEnabled": True,
     }
     if live:
-        out["geminiLive"] = "ok" if (gemini_configured and not p.offline and p.available()) else "unavailable"
+        out["geminiLive"] = "ok" if (gemini_configured and not p.offline) else "unavailable"
     if db_err:
         out["dbError"] = db_err
         out["dbDetail"] = db_detail

@@ -206,7 +206,7 @@ def _name(value: object) -> str:
 # A reply must start within these times, or the next model is tried / the visitor gets a friendly "busy" note.
 GEMINI_TRY_SECONDS = 7.0  # per model, until the first words arrive
 GEMINI_TOTAL_SECONDS = 18.0  # all models together
-_DEFAULT_GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"]
+_DEFAULT_GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-flash"]
 _BUSY_TEXT = f"{CHARACTER} is getting a lot of messages — try again in a moment."
 
 

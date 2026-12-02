@@ -9,16 +9,20 @@ from pathlib import Path
 
 
 def _load_dotenv() -> None:
-    """Load backend/.env if present (without overriding existing process env vars)."""
+    """Load backend/.env if present (overrides stale local shell env vars when not on Vercel)."""
     env_file = Path(__file__).resolve().parents[1] / ".env"
     if not env_file.is_file():
         return
+    override = not os.environ.get("VERCEL")
     for raw in env_file.read_text(encoding="utf-8").splitlines():
         line = raw.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         k, v = line.split("=", 1)
-        os.environ.setdefault(k.strip(), v.strip())
+        if override:
+            os.environ[k.strip()] = v.strip()
+        else:
+            os.environ.setdefault(k.strip(), v.strip())
 
 
 _load_dotenv()
