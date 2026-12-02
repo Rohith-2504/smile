@@ -116,9 +116,26 @@ def database_url() -> str:
     return settings.database_url
 
 
+def _normalize_pg_url(url: str) -> str:
+    """Percent-encode special characters in the password (like @, #, /, [, ]) if unencoded."""
+    if "://" not in url or "@" not in url:
+        return url
+    scheme, rest = url.split("://", 1)
+    creds, hostpart = rest.rsplit("@", 1)
+    if ":" in creds:
+        from urllib.parse import quote, unquote
+
+        user, pw = creds.split(":", 1)
+        pw_enc = quote(unquote(pw), safe="")
+        return f"{scheme}://{user}:{pw_enc}@{hostpart}"
+    return url
+
+
 def _connect_postgres(url: str):
     import psycopg  # imported only when a PostgreSQL URL is configured
     from psycopg.types.numeric import FloatLoader
+
+    url = _normalize_pg_url(url)
 
     def row_factory(cur):
         cols = [c.name for c in cur.description] if cur.description else []
