@@ -327,16 +327,18 @@ export function Home() {
           </div>
           <div className="mosaic">
             {tiles.map((c) => (
-              <a key={c.to} href={c.to} className={`tile tone-${c.tone} ${c.size}`} onClick={(e) => onLink(e, c.to)}>
-                <span className="tile-icon">
-                  <Icon name={c.icon} size={22} />
-                </span>
-                <span className="tile-title">{c.title}</span>
-                <span className="tile-text">{c.text}</span>
-                <span className="tile-go" aria-hidden="true">
-                  <Icon name="next" size={18} />
-                </span>
-              </a>
+              <div key={c.to} className={`tile tone-${c.tone} ${c.size}`}>
+                <a href={c.to} className="tile-link" onClick={(e) => onLink(e, c.to)}>
+                  <span className="tile-icon">
+                    <Icon name={c.icon} size={22} />
+                  </span>
+                  <span className="tile-title">{c.title}</span>
+                  <span className="tile-text">{c.text}</span>
+                  <span className="tile-go" aria-hidden="true">
+                    <Icon name="next" size={18} />
+                  </span>
+                </a>
+              </div>
             ))}
           </div>
         </Reveal>
