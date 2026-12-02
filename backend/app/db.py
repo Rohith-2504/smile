@@ -12,6 +12,7 @@ import os
 import re
 import sqlite3
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -152,23 +153,52 @@ def _connect_postgres(url: str):
     return conn
 
 
+class DatabaseUnavailable(RuntimeError):
+    """The database couldn't be reached recently; callers fall back instead of waiting on it again."""
+
+
+# After a failed PostgreSQL connection, don't try again for a while: every attempt costs a slow timeout, and repeated
+# failed logins make poolers (e.g. Supabase) block the project for several minutes.
+CONNECT_BACKOFF_SECONDS = 30.0
+_failed_at: float | None = None
+
+
+def available() -> bool:
+    """False while backing off after a failed connection."""
+    return _failed_at is None or time.monotonic() - _failed_at >= CONNECT_BACKOFF_SECONDS
+
+
 def connect(path: Path | None = None):
     """Open (once) and migrate the database."""
-    global _conn, dialect
+    global _conn, dialect, _failed_at
     with _lock:
         if _conn is None:
             url = database_url() if path is None else ""
             if url:
                 dialect = "postgres"
-                _conn = _connect_postgres(url)
-                with _conn.transaction():
-                    # one instance migrates at a time (several serverless instances may start together)
-                    _conn.execute("SELECT pg_advisory_xact_lock(724153)")
-                    migrate(_conn)
-                    _load_serial_tables()
-                    from .services.thoughts import seed_if_empty
+                if not available():
+                    raise DatabaseUnavailable("database unreachable (backing off)")
+                try:
+                    conn = _connect_postgres(url)
+                    _conn = conn
+                    with conn.transaction():
+                        # one instance migrates at a time (several serverless instances may start together)
+                        conn.execute("SELECT pg_advisory_xact_lock(724153)")
+                        migrate(conn)
+                        _load_serial_tables()
+                        from .services.thoughts import seed_if_empty
 
-                    seed_if_empty()
+                        seed_if_empty()
+                except Exception:
+                    _failed_at = time.monotonic()
+                    if _conn is not None:
+                        try:
+                            _conn.close()
+                        except Exception:  # noqa: BLE001
+                            pass
+                    _conn = None
+                    raise
+                _failed_at = None
             else:
                 dialect = "sqlite"
                 p = Path(path or settings.db_path)

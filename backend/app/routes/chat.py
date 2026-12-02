@@ -114,31 +114,47 @@ def _log_owner_turn(
         log.exception("failed to save conversation log")
 
 
+def _safe(what: str, fn, default):
+    """Run a database-backed step; if the database is down, carry on without it (chat only needs the AI)."""
+    try:
+        return fn()
+    except Exception as e:  # noqa: BLE001
+        log.warning("chat: skipped %s (%s)", what, type(e).__name__)
+        return default
+
+
 @router.post("/api/chat")
 async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
     rate_limit(request, "chat", settings.chat_rate_per_min)
-    if "chat" in site_config.get_site()["disabledFeatures"]:
+    if "chat" in _safe("site settings", lambda: site_config.get_site()["disabledFeatures"], []):
         raise HTTPException(status_code=503, detail="Chat with Maverick is resting right now. Please come back a little later.")
     messages = _normalise(req.messages)
     last_user = messages[-1]["content"]
     category = safety.classify(last_user)
 
-    memories: list[str] = []
-    vid = visitor_id(request)
-    if req.use_memory and vid:
+    vid = _safe("visitor", lambda: visitor_id(request), None)
+
+    def _memories() -> list[str]:
         consented = db.q("SELECT memory_consent FROM visitors WHERE id = ?", (vid,))
         if consented and consented[0]["memory_consent"]:
-            memories = [r["text"] for r in db.q("SELECT text FROM memories WHERE visitor_id = ? ORDER BY id", (vid,))]
+            return [r["text"] for r in db.q("SELECT text FROM memories WHERE visitor_id = ? ORDER BY id", (vid,))]
+        return []
+
+    memories: list[str] = _safe("memories", _memories, []) if (req.use_memory and vid) else []
 
     mode = personality.choose_mode(messages, req.mood, None if req.mode == "auto" else req.mode, category)
     wants_thought = bool(personality.THOUGHT_REQUEST.search(last_user)) and not category
     hint_cat, real_only = personality.thought_hint(last_user)
-    candidates = th.suggestions(req.mood or ("overwhelmed" if mode == "caring" else None), category=hint_cat, real_only=real_only) if wants_thought else []
-    rag_chunks = [] if category else rag.retrieve(last_user, top_k=3)
-    cal = admin_auth.get_settings()
+    candidates = (
+        _safe("thoughts", lambda: th.suggestions(req.mood or ("overwhelmed" if mode == "caring" else None), category=hint_cat, real_only=real_only), [])
+        if wants_thought
+        else []
+    )
+    rag_chunks = [] if category else _safe("knowledge", lambda: rag.retrieve(last_user, top_k=3), [])
+    cal = _safe("personality tuning", admin_auth.get_settings, {})
     prov = ai.provider()
     structured = not prov.offline and prov.name == "gemini"
-    name = name_of(vid)
+    name = _safe("name", lambda: name_of(vid), None)
     system = build_system(
         memories,
         mode,
@@ -149,8 +165,8 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
         calibration=cal,
         structured=structured,
     )
-    history_vid = history_visitor(request) if req.save_history else None
-    cid = ensure_conversation(history_vid, req.conversation_id, last_user) if history_vid else None
+    history_vid = _safe("history", lambda: history_visitor(request), None) if req.save_history else None
+    cid = _safe("history", lambda: ensure_conversation(history_vid, req.conversation_id, last_user), None) if history_vid else None
     offline_thought = th.public(candidates[0]) if candidates and prov.offline else None
 
     async def gen():
@@ -227,8 +243,7 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
             )
             if reply.strip():
                 if cid:
-                    add_message(cid, "user", last_user)
-                    add_message(cid, "assistant", reply, final_mode, final_reaction)
+                    _safe("history", lambda: (add_message(cid, "user", last_user), add_message(cid, "assistant", reply, final_mode, final_reaction)), None)
                 _log_owner_turn(req.session_id, vid, name, prov.name, last_user, reply, final_mode, final_emotion, final_anim)
         except ai.ProviderError as e:
             ok, err = False, e.kind
@@ -243,9 +258,13 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
                 ai.hints.reset(token)
             except ValueError:  # generator closed from another context (visitor left)
                 pass
-        db.x(
-            "INSERT INTO chat_stats (at, provider, latency_ms, ok, error_kind, safety_category, input_tokens, output_tokens) VALUES (?,?,?,?,?,?,?,?)",
-            (db.now(), prov.name, int((time.monotonic() - t0) * 1000), int(ok), err, category, usage.input_tokens, usage.output_tokens),
+        _safe(
+            "stats",
+            lambda: db.x(
+                "INSERT INTO chat_stats (at, provider, latency_ms, ok, error_kind, safety_category, input_tokens, output_tokens) VALUES (?,?,?,?,?,?,?,?)",
+                (db.now(), prov.name, int((time.monotonic() - t0) * 1000), int(ok), err, category, usage.input_tokens, usage.output_tokens),
+            ),
+            None,
         )
 
     return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
