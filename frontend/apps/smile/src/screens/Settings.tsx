@@ -5,6 +5,7 @@ import { track } from "../lib/analytics";
 import { setPrefs, usePrefs } from "../lib/prefs";
 import { loadProfile, removeName, saveName, useProfile } from "../lib/profile";
 import { Icon } from "../ui/Icon";
+import { ConfirmDialog } from "../ui/Overlays";
 
 function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void; label: string }) {
   return (
@@ -163,6 +164,20 @@ function ChatSettings() {
   const [history, setHistory] = useState(false);
   const [count, setCount] = useState(0);
   const [msg, setMsg] = useState("");
+  const [askOff, setAskOff] = useState(false);
+  const [askClear, setAskClear] = useState(false);
+
+  const toggleHistory = async (on: boolean) => {
+    try {
+      const c = await api.setConsent({ history: on });
+      setHistory(c.history);
+      track("history_toggled", { on });
+      setMsg(on ? "New chats will be saved for you." : "Saving is off, and saved chats were deleted.");
+      await refresh();
+    } catch (err) {
+      setMsg((err as ApiError).message);
+    }
+  };
   const [engine, setEngine] = useState<string | null>(null);
   const refresh = () =>
     api
@@ -190,16 +205,11 @@ function ChatSettings() {
           checked={history}
           onChange={async (e) => {
             const on = e.target.checked;
-            if (!on && count > 0 && !confirm(`Turning this off deletes your ${count} saved conversation${count === 1 ? "" : "s"}. Continue?`)) return;
-            try {
-              const c = await api.setConsent({ history: on });
-              setHistory(c.history);
-              track("history_toggled", { on });
-              setMsg(on ? "New chats will be saved for you." : "Saving is off, and saved chats were deleted.");
-              await refresh();
-            } catch (err) {
-              setMsg((err as ApiError).message);
+            if (!on && count > 0) {
+              setAskOff(true);
+              return;
             }
+            await toggleHistory(on);
           }}
         />
         Save my conversations so I can come back to them
@@ -216,18 +226,39 @@ function ChatSettings() {
           {count > 0 && (
             <button
               className="btn small ghost"
-              onClick={async () => {
-                if (!confirm("Delete all saved conversations? This can't be undone.")) return;
-                await api.deleteAllConversations().catch(() => undefined);
-                await refresh();
-                setMsg("All saved conversations deleted.");
-              }}
+              onClick={() => setAskClear(true)}
             >
               <Icon name="trash" size={15} /> Clear conversation history
             </button>
           )}
         </div>
       )}
+      <ConfirmDialog
+        open={askOff}
+        title="Turn off saved conversations?"
+        message={`Turning this off deletes your ${count} saved conversation${count === 1 ? "" : "s"}. Continue?`}
+        confirmLabel="Turn off & delete"
+        danger
+        onCancel={() => setAskOff(false)}
+        onConfirm={async () => {
+          setAskOff(false);
+          await toggleHistory(false);
+        }}
+      />
+      <ConfirmDialog
+        open={askClear}
+        title="Delete all saved conversations?"
+        message="This removes all saved chats from your browser history. This can't be undone."
+        confirmLabel="Delete all"
+        danger
+        onCancel={() => setAskClear(false)}
+        onConfirm={async () => {
+          setAskClear(false);
+          await api.deleteAllConversations().catch(() => undefined);
+          await refresh();
+          setMsg("All saved conversations deleted.");
+        }}
+      />
       {msg && (
         <p className="ok" role="status">
           {msg}
@@ -343,14 +374,36 @@ function MemorySettings() {
             ))}
           </ul>
           {items.length > 0 && (
-            <button className="btn ghost small" onClick={async () => { if (confirm("Delete all saved memory? This can't be undone.")) { await api.clearMemory(); await refresh(); } }}>
-              <Icon name="trash" size={15} /> Clear all memory
-            </button>
+            <ClearMemoryButton onCleared={refresh} />
           )}
         </>
       )}
       {error && <p className="error" role="alert">{error}</p>}
     </section>
+  );
+}
+
+function ClearMemoryButton({ onCleared }: { onCleared: () => Promise<void> }) {
+  const [ask, setAsk] = useState(false);
+  return (
+    <>
+      <button type="button" className="btn ghost small" onClick={() => setAsk(true)}>
+        <Icon name="trash" size={15} /> Clear all memory
+      </button>
+      <ConfirmDialog
+        open={ask}
+        title="Delete all saved memory?"
+        message="This deletes every memory item Mini Mave kept for you. This can't be undone."
+        confirmLabel="Clear memory"
+        danger
+        onCancel={() => setAsk(false)}
+        onConfirm={async () => {
+          setAsk(false);
+          await api.clearMemory();
+          await onCleared();
+        }}
+      />
+    </>
   );
 }
 

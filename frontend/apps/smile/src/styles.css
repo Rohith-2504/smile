@@ -2599,3 +2599,141 @@ main {
   flex-wrap: wrap !important;
   overflow-x: visible !important;
 }
+
+/* ============================================================================================
+   Unified Overlays (Modal, ConfirmDialog, Portaled Drawer, Detective Mave)
+   ============================================================================================ */
+.drawer-backdrop,
+.modal-backdrop,
+.scrim {
+  z-index: 200 !important;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(56, 48, 46, 0.34);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.modal-card {
+  width: min(460px, 100%);
+  max-height: min(88dvh, 680px);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: var(--shadow-lift);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  outline: none;
+}
+
+.modal-body {
+  padding: 16px 22px 22px;
+  overflow-y: auto;
+}
+
+.drawer {
+  background: var(--card);
+  border-left: 1px solid var(--line);
+}
+@media (max-width: 640px) {
+  .drawer {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 24px 24px 0 0 !important;
+    max-height: 88dvh !important;
+  }
+}
+
+/* Detective Mave Panel */
+.detective-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.detective-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.detective-clues {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.detective-clue-card {
+  background: var(--ivory);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.94rem;
+}
+.clue-badge {
+  background: var(--peach-wash);
+  color: var(--ink);
+  border: 1px solid var(--peach);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.detective-suspects {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+.suspect-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 0.95rem;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+.suspect-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--lavender);
+  background: var(--lavender-wash);
+}
+.suspect-btn.won {
+  background: #e9f5eb;
+  border-color: var(--sage);
+  font-weight: 600;
+}
+.suspect-btn.wrong {
+  opacity: 0.58;
+  background: var(--rose-wash);
+  border-color: var(--rose);
+}
+.detective-result {
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  font-size: 0.95rem;
+}
+.detective-result.ok {
+  background: #e9f5eb;
+  border-color: var(--sage);
+}
+.detective-result.hint {
+  background: var(--lavender-wash);
+  border-color: var(--lavender);
+}

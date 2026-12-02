@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { useMave } from "../character/MaveProvider";
 import { track } from "../lib/analytics";
@@ -236,8 +237,20 @@ export function Reveal({ children, className = "", delay = 0, as: As = "div", id
   );
 }
 
-/** Side drawer (desktop) / bottom sheet (mobile) with focus handling and Escape to close. */
-export function Drawer({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: ReactNode }) {
+/** Side drawer (desktop) / bottom sheet (mobile) portaled to document.body with focus handling and Escape to close. */
+export function Drawer({
+  open,
+  title,
+  onClose,
+  closeOnBackdrop = true,
+  children,
+}: {
+  open: boolean;
+  title: string;
+  onClose: () => void;
+  closeOnBackdrop?: boolean;
+  children: ReactNode;
+}) {
   const prefs = usePrefs();
   const panel = useRef<HTMLDivElement>(null);
   const before = useRef<Element | null>(null);
@@ -256,10 +269,17 @@ export function Drawer({ open, title, onClose, children }: { open: boolean; titl
     };
   }, [open, onClose]);
   const d = reducedMotion(prefs) ? 0 : 0.22;
-  return (
+  const content = (
     <AnimatePresence>
       {open && (
-        <motion.div className="drawer-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: d }} onClick={onClose}>
+        <motion.div
+          className="drawer-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: d }}
+          onClick={() => closeOnBackdrop && onClose()}
+        >
           <motion.div
             ref={panel}
             className="drawer"
@@ -275,7 +295,7 @@ export function Drawer({ open, title, onClose, children }: { open: boolean; titl
           >
             <div className="drawer-head">
               <h2>{title}</h2>
-              <button className="icon-btn" onClick={onClose} aria-label="Close">
+              <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
                 <Icon name="close" />
               </button>
             </div>
@@ -285,6 +305,7 @@ export function Drawer({ open, title, onClose, children }: { open: boolean; titl
       )}
     </AnimatePresence>
   );
+  return typeof document !== "undefined" ? createPortal(content, document.body) : null;
 }
 
 export function useAsync<T>(load: () => Promise<T>, deps: unknown[] = []) {

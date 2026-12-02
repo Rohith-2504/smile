@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { ApiError } from "../lib/api";
 import { track } from "../lib/analytics";
 import { markAsked, saveName, useProfile, wasAsked } from "../lib/profile";
@@ -18,10 +19,13 @@ export function NamePrompt({ onSaved }: { onSaved?: (name: string) => void }) {
     return () => clearTimeout(t);
   }, [profile.loaded, profile.name]);
   useEffect(() => {
-    if (open) input.current?.focus();
+    if (!open) return;
+    input.current?.focus();
+    document.body.classList.add("no-scroll");
+    return () => document.body.classList.remove("no-scroll");
   }, [open]);
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
   const skip = () => {
     markAsked();
@@ -45,7 +49,7 @@ export function NamePrompt({ onSaved }: { onSaved?: (name: string) => void }) {
     }
   };
 
-  return (
+  return createPortal(
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && skip()}>
       <form
         className="name-card card"
@@ -93,6 +97,7 @@ export function NamePrompt({ onSaved }: { onSaved?: (name: string) => void }) {
           people share. Change or remove yours anytime in Settings.
         </p>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }

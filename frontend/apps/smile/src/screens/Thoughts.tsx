@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { api, type Thought } from "../lib/api";
 import { track } from "../lib/analytics";
@@ -20,6 +20,25 @@ export function Thoughts({ query }: { query: URLSearchParams }) {
   const [index, setIndex] = useState(0);
   const [dir, setDir] = useState(1);
   const [shareMsg, setShareMsg] = useState<string | null>(null);
+  const shareRef = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    const closeShare = (e: MouseEvent | KeyboardEvent) => {
+      const el = shareRef.current;
+      if (!el || !el.open) return;
+      if (e instanceof KeyboardEvent) {
+        if (e.key === "Escape") el.open = false;
+      } else if (!el.contains(e.target as Node)) {
+        el.open = false;
+      }
+    };
+    window.addEventListener("mousedown", closeShare);
+    window.addEventListener("keydown", closeShare);
+    return () => {
+      window.removeEventListener("mousedown", closeShare);
+      window.removeEventListener("keydown", closeShare);
+    };
+  }, []);
 
   const list = useMemo<Thought[]>(() => {
     const items = all.data ?? [];
@@ -191,7 +210,7 @@ export function Thoughts({ query }: { query: URLSearchParams }) {
             <button className={fav ? "icon-btn on" : "icon-btn"} onClick={toggleFav} aria-pressed={fav} aria-label={fav ? "Remove from saved" : "Save this thought"}>
               <Icon name="heart" size={18} filled={fav} />
             </button>
-            <details className="share">
+            <details ref={shareRef} className="share">
               <summary className="icon-btn" aria-label="Share">
                 <Icon name="send" size={18} />
               </summary>

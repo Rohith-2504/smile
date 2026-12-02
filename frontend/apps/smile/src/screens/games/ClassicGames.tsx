@@ -172,55 +172,97 @@ export function DetectiveMaveGame() {
   const { controller } = useMave();
   const [caseIdx, setCaseIdx] = useState(0);
   const [revealed, setRevealed] = useState(1);
+  const [tried, setTried] = useState<number[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
   const [solved, setSolved] = useState(false);
   const c = CASES[caseIdx];
 
   const guess = (idx: number) => {
+    if (solved) return;
     if (idx === c.answer) {
       setSolved(true);
       setMsg(c.winText);
       controller?.playAnimation("celebrate", { forMs: 4000 });
       void api.activity(TAB_SESSION, "detective_mave", "complete");
     } else {
+      setTried((t) => (t.includes(idx) ? t : [...t, idx]));
       setMsg(c.wrongJoke);
       controller?.playAnimation("thinking", { forMs: 3000 });
     }
   };
 
   return (
-    <div className="stack">
-      <div className="row" style={{ justifyContent: "space-between" }}>
-        <strong>{c.title}</strong>
-        <span className="pill soft">{c.level}</span>
+    <div className="detective-panel">
+      <div className="detective-head">
+        <div>
+          <span className="eyebrow">Case #{caseIdx + 1}</span>
+          <h3 className="serif" style={{ margin: "2px 0 0", fontSize: "1.2rem" }}>{c.title}</h3>
+        </div>
+        <div className="row tight" style={{ gap: 6 }}>
+          <span className="pill soft">{c.level}</span>
+          <span className="pill soft">Clues {revealed}/{c.clues.length}</span>
+        </div>
       </div>
-      <p>{c.intro}</p>
-      <div className="stack" style={{ gap: 6 }}>
+
+      <p style={{ margin: 0, color: "var(--ink-2)" }}>{c.intro}</p>
+
+      <div className="detective-clues">
         {c.clues.slice(0, revealed).map((cl, i) => (
-          <div key={i} className="callout" style={{ padding: "8px 12px" }}>Clue #{i + 1}: {cl}</div>
+          <div key={i} className="detective-clue-card fade-in">
+            <span className="clue-badge">Clue {i + 1}</span>
+            <span>{cl}</span>
+          </div>
         ))}
         {revealed < c.clues.length && (
           <button type="button" className="btn small ghost" onClick={() => setRevealed((r) => r + 1)}>
-            Inspect next clue
+            🔍 Inspect next clue ({revealed}/{c.clues.length})
           </button>
         )}
       </div>
-      <p className="muted small">Who did it?</p>
-      <div className="chips">
-        {c.suspects.map((s, i) => (
-          <button key={s} type="button" className="chip" disabled={solved} onClick={() => guess(i)}>
-            {s}
-          </button>
-        ))}
+
+      <div>
+        <p className="eyebrow" style={{ marginBottom: 8 }}>Who did it?</p>
+        <div className="detective-suspects">
+          {c.suspects.map((s, i) => {
+            const isWinner = solved && i === c.answer;
+            const isWrong = tried.includes(i);
+            return (
+              <button
+                key={s}
+                type="button"
+                className={`suspect-btn ${isWinner ? "won" : isWrong ? "wrong" : ""}`}
+                disabled={solved || isWrong}
+                onClick={() => guess(i)}
+              >
+                <span>{isWinner ? "🎉" : isWrong ? "❌" : "🕵️"}</span>
+                <span>{s}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
-      {msg && <p className="callout">{msg}</p>}
-      <button
-        type="button"
-        className="btn small ghost"
-        onClick={() => { setCaseIdx((i) => (i + 1) % CASES.length); setRevealed(1); setMsg(null); setSolved(false); }}
-      >
-        Next mystery case
-      </button>
+
+      {msg && (
+        <div className={`detective-result fade-in ${solved ? "ok" : "hint"}`} role="status">
+          {msg}
+        </div>
+      )}
+
+      <div className="row tight" style={{ justifyContent: "space-between", paddingTop: 4 }}>
+        <button
+          type="button"
+          className="btn small primary"
+          onClick={() => {
+            setCaseIdx((i) => (i + 1) % CASES.length);
+            setRevealed(1);
+            setTried([]);
+            setMsg(null);
+            setSolved(false);
+          }}
+        >
+          Next mystery case →
+        </button>
+      </div>
     </div>
   );
 }
