@@ -54,9 +54,9 @@ class Settings:
     ai_provider: str = field(default_factory=lambda: os.environ.get("SMILE_AI_PROVIDER", "offline").strip().lower())
     claude_model: str = field(default_factory=lambda: os.environ.get("SMILE_CLAUDE_MODEL", "claude-opus-5-5"))
     claude_effort: str = field(default_factory=lambda: os.environ.get("SMILE_CLAUDE_EFFORT", "low"))
-    # "gemini-flash-latest" is Google's alias for its newest Flash model (Google emails 2 weeks before it changes);
-    # set an exact model id to pin one
-    gemini_model: str = field(default_factory=lambda: os.environ.get("SMILE_GEMINI_MODEL", "gemini-flash-latest").strip())
+    # "auto" = ask Google which models the key can use and take the newest standard Flash model;
+    # or an exact model id to pin one (if Google ever reports it missing, "auto" is used instead)
+    gemini_model: str = field(default_factory=lambda: os.environ.get("SMILE_GEMINI_MODEL", "auto").strip() or "auto")
     allowed_origins: list[str] = field(
         default_factory=lambda: _list("SMILE_ALLOWED_ORIGINS", "http://localhost:5174,http://127.0.0.1:5174") + _platform_origins()
     )

@@ -10,12 +10,16 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import re
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import AsyncIterator
 
 from ..config import settings
+
+log = logging.getLogger("smile.ai")
+CHARACTER = "Mini Mave"
 
 
 @dataclass
@@ -202,6 +206,7 @@ class GeminiProvider(Provider):
         from google.genai import errors, types
 
         self._errors, self._types = errors, types
+        self._model: str | None = None  # set once picked automatically ("auto") or after a 404 fallback
         self.client = client
         if self.client is None:
             try:
@@ -219,16 +224,47 @@ class GeminiProvider(Provider):
             for m in messages
         ]
 
+    @property
+    def model(self) -> str:
+        """The model in use: the configured id, or the one picked automatically (once known)."""
+        return self._model or settings.gemini_model
+
+    async def _pick_model(self) -> str:
+        """Ask Google which models this key can use and pick the newest standard Flash model
+        (fast and cheap; on the free tier). Preview / Lite / image / audio variants are only fallbacks."""
+        names = []
+        async for m in await self.client.aio.models.list():
+            if "generateContent" in (m.supported_actions or []):
+                names.append((m.name or "").removeprefix("models/"))
+        return choose_gemini_model(names)
+
     async def stream(self, system: str, messages: list[dict], usage: Usage) -> AsyncIterator[str]:
         if self.client is None:
             raise ProviderError("auth", "The AI service isn't configured on the server.")
         e, t = self._errors, self._types
         config = t.GenerateContentConfig(system_instruction=system, max_output_tokens=4096)
         blocked = said = False
+        retried = False
         try:
-            chunks = await self.client.aio.models.generate_content_stream(
-                model=settings.gemini_model, contents=self._contents(messages), config=config
-            )
+            if self._model is None and settings.gemini_model in ("", "auto"):
+                self._model = await self._pick_model()
+            while True:
+                model = self._model or settings.gemini_model
+                try:
+                    chunks = await self.client.aio.models.generate_content_stream(
+                        model=model, contents=self._contents(messages), config=config
+                    )
+                    break
+                except e.ClientError as err:
+                    # model unknown to this key (retired, renamed, not on this tier): pick one that exists, once
+                    if err.code != 404 or retried:
+                        raise
+                    retried = True
+                    picked = await self._pick_model()
+                    if picked == model:
+                        raise
+                    log.warning("Gemini model %r not available (%s); using %r instead", model, err.message, picked)
+                    self._model = picked
             async for chunk in chunks:
                 feedback = chunk.prompt_feedback
                 if feedback is not None and _name(feedback.block_reason) not in ("", "BLOCKED_REASON_UNSPECIFIED"):
@@ -250,11 +286,13 @@ class GeminiProvider(Provider):
             if err.code in (401, 403) or "API_KEY" in details or "API key" in details:
                 raise ProviderError("auth", "The AI service isn't configured on the server.", code, reason) from err
             if err.code == 429:
-                raise ProviderError("rate_limit", "Mini Mave is getting a lot of messages — try again in a moment.", code, reason) from err
+                raise ProviderError("rate_limit", f"{CHARACTER} is getting a lot of messages — try again in a moment.", code, reason) from err
             raise ProviderError("api", "The AI service had a problem. Please try again.", code, reason) from err
         except e.APIError as err:  # 5xx
             code, reason = f"{err.code} {err.status or ''}".strip(), str(err.message or "")[:300]
             raise ProviderError("api", "The AI service had a problem. Please try again.", code, reason) from err
+        except NoGeminiModel as err:
+            raise ProviderError("api", "The AI service had a problem. Please try again.", "no model", str(err)) from err
         except (OSError, asyncio.TimeoutError) as err:
             raise ProviderError("connection", "Couldn't reach the AI service. Please try again.") from err
         except Exception as err:  # noqa: BLE001 — the HTTP library's own network errors (httpx2 / httpx / aiohttp)
@@ -264,6 +302,31 @@ class GeminiProvider(Provider):
         if blocked:
             usage.refused = True
             yield ("\n\n" if said else "") + _REFUSAL_TEXT
+
+
+class NoGeminiModel(Exception):
+    pass
+
+
+_SKIP = ("lite", "image", "tts", "audio", "live", "embedding", "aqa", "vision", "thinking", "exp", "robotics", "computer")
+
+
+def choose_gemini_model(names: list[str]) -> str:
+    """Newest stable "gemini-<version>-flash"; else the newest Flash preview; else any Gemini text model."""
+    def version(n: str) -> float:
+        m = re.match(r"gemini-(\d+(?:\.\d+)?)", n)
+        return float(m.group(1)) if m else 0.0
+
+    stable = [n for n in names if re.fullmatch(r"gemini-\d+(?:\.\d+)?-flash", n)]
+    if stable:
+        return max(stable, key=version)
+    flash = [n for n in names if re.match(r"gemini-\d+(?:\.\d+)?-flash", n) and not any(w in n for w in _SKIP)]
+    if flash:
+        return max(flash, key=lambda n: (version(n), "preview" not in n, -len(n)))
+    other = [n for n in names if n.startswith("gemini-") and not any(w in n for w in _SKIP)]
+    if other:
+        return max(other, key=lambda n: (version(n), "flash" in n, "preview" not in n))
+    raise NoGeminiModel(f"no usable Gemini model among {len(names)} available")
 
 
 _provider: Provider | None = None

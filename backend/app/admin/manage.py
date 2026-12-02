@@ -191,7 +191,8 @@ def health(s: dict = Owner) -> dict:
         else:
             has_key = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
             missing = {"status": "unknown", "detail": "No API key in the environment (a login profile may still work)."}
-        ai_status = {"status": "ok", "detail": f"API key set on the server ({p.name}, {settings.ai_model})."} if has_key else missing
+        model = getattr(p, "model", None) or settings.ai_model
+        ai_status = {"status": "ok", "detail": f"API key set on the server ({p.name}, {model})."} if has_key else missing
     day = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec="seconds")
     chats = db.q("SELECT COUNT(*) AS n, COALESCE(SUM(ok), 0) AS ok FROM chat_stats WHERE at >= ?", (day,))[0]
     fe_errors = db.q("SELECT COUNT(*) FROM events WHERE name IN ('render_error', 'client_error') AND at >= ?", (day,))[0][0]

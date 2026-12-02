@@ -24,7 +24,7 @@ Environment variables only — see `.env.example`. Nothing secret is in the code
 | `ANTHROPIC_API_KEY` | — | Only for `claude`; server-side. An `ant auth login` profile on the server also works. |
 | `SMILE_CLAUDE_MODEL` / `SMILE_CLAUDE_EFFORT` | `claude-opus-5-5` / `low` | Model and effort (low = quick chat replies). Server-side refusal fallbacks are on. |
 | `GEMINI_API_KEY` | — | Only for `gemini`; server-side. Create one at aistudio.google.com (`GOOGLE_API_KEY` also works). |
-| `SMILE_GEMINI_MODEL` | `gemini-flash-latest` | Google's alias for its newest Flash model; set an exact model id to pin one. |
+| `SMILE_GEMINI_MODEL` | `auto` | `auto` asks Google which models the key can use and takes the newest standard Flash model. Or pin an exact model id. |
 | `SMILE_ALLOWED_ORIGINS` | localhost:5174 | Browser origins allowed to call the API with cookies. |
 | `SMILE_TRUSTED_PROXIES` | — | CIDRs of reverse proxies whose `X-Forwarded-For` may be trusted. Empty = header ignored. |
 | `SMILE_COOKIE_SECURE` | `false` | Set `true` behind HTTPS. |

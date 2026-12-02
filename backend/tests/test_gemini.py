@@ -36,12 +36,28 @@ def reply(*texts: str, finish: str | None = "STOP", block: str | None = None, us
     return chunks
 
 
+AVAILABLE = ["gemini-3.5-flash", "gemini-3.8-flash-lite", "gemini-3.8-flash-preview", "gemini-3.6-pro", "embedding-001"]
+
+
 class FakeModels:
-    def __init__(self, chunks=None, error: Exception | None = None):
+    def __init__(self, chunks=None, error: Exception | None = None, available: list[str] | None = None, missing=()):
         self.chunks, self.error, self.calls = chunks or [], error, []
+        self.available, self.missing, self.listed = AVAILABLE if available is None else available, set(missing), 0
+
+    async def list(self):
+        self.listed += 1
+
+        async def gen():
+            for n in self.available:
+                acts = ["embedContent"] if n.startswith("embedding") else ["generateContent", "countTokens"]
+                yield types.Model(name=f"models/{n}", supported_actions=acts)
+
+        return gen()
 
     async def generate_content_stream(self, *, model, contents, config):
         self.calls.append({"model": model, "contents": contents, "config": config})
+        if model in self.missing:
+            raise errors.ClientError(404, {"error": {"code": 404, "message": f"models/{model} is not found", "status": "NOT_FOUND"}})
         if self.error:
             raise self.error
 
@@ -52,8 +68,8 @@ class FakeModels:
         return gen()
 
 
-def gemini(chunks=None, error=None) -> tuple[ai.GeminiProvider, FakeModels]:
-    models = FakeModels(chunks, error)
+def gemini(chunks=None, error=None, **kw) -> tuple[ai.GeminiProvider, FakeModels]:
+    models = FakeModels(chunks, error, **kw)
     return ai.GeminiProvider(client=SimpleNamespace(aio=SimpleNamespace(models=models))), models
 
 
@@ -71,7 +87,7 @@ async def test_streams_text_with_persona_roles_and_usage():
     msgs = [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello!"}, {"role": "user", "content": "how are you"}]
     assert await collect(p, msgs, usage) == "Hiii! Em chestunnav? 😊"
     call = models.calls[0]
-    assert call["model"] == cfg.settings.gemini_model
+    assert call["model"] == "gemini-3.5-flash" and p.model == "gemini-3.5-flash"  # picked automatically, once
     assert call["config"].system_instruction == "You are Mini Mave."
     assert [c.role for c in call["contents"]] == ["user", "model", "user"]
     assert call["contents"][1].parts[0].text == "hello!"
@@ -156,7 +172,7 @@ def test_settings_for_gemini(monkeypatch):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("SMILE_AI_PROVIDER", "gemini")
     s = cfg.Settings()
-    assert s.ai_provider == "gemini" and s.gemini_model == "gemini-flash-latest" and s.ai_model == "gemini-flash-latest"
+    assert s.ai_provider == "gemini" and s.gemini_model == "auto" and s.ai_model == "auto"
     assert (s.price_in_per_mtok, s.price_out_per_mtok) == (0.0, 0.0)  # free tier
     monkeypatch.setenv("SMILE_PRICE_IN_PER_MTOK", "0.5")
     assert cfg.Settings().price_in_per_mtok == 0.5
@@ -167,7 +183,7 @@ def test_settings_for_gemini(monkeypatch):
 
 def test_provider_selection(monkeypatch):
     monkeypatch.setattr(ai, "_provider", None)
-    monkeypatch.setattr(ai, "settings", SimpleNamespace(ai_provider="gemini", gemini_model="gemini-flash-latest"))
+    monkeypatch.setattr(ai, "settings", SimpleNamespace(ai_provider="gemini", gemini_model="auto"))
     monkeypatch.setenv("GEMINI_API_KEY", "test-not-a-real-key")
     assert isinstance(ai.provider(), ai.GeminiProvider)
     ai.set_provider(ai.OfflineProvider())
@@ -176,3 +192,37 @@ def test_provider_selection(monkeypatch):
 @pytest.fixture()
 def anyio_backend():
     return "asyncio"
+
+
+def test_choose_gemini_model():
+    pick = ai.choose_gemini_model
+    assert pick(["gemini-3.5-flash", "gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-4-pro"]) == "gemini-3.8-flash"
+    assert pick(["gemini-3.8-flash-preview", "gemini-3.8-flash-lite", "gemini-3-pro"]) == "gemini-3.8-flash-preview"
+    assert pick(["gemini-3-pro", "gemini-3.8-flash-image", "gemini-3.6-pro"]) == "gemini-3.6-pro"
+    with pytest.raises(ai.NoGeminiModel):
+        pick(["embedding-001", "imagen-4"])
+
+
+@pytest.mark.anyio
+async def test_list_is_asked_once_and_the_choice_is_kept():
+    p, models = gemini(reply("Hi"))
+    await collect(p)
+    await collect(p)
+    assert models.listed == 1 and [c["model"] for c in models.calls] == ["gemini-3.5-flash"] * 2
+
+
+@pytest.mark.anyio
+async def test_a_pinned_model_that_google_no_longer_has_falls_back(monkeypatch):
+    monkeypatch.setattr(ai, "settings", SimpleNamespace(gemini_model="gemini-flash-latest"))
+    p, models = gemini(reply("Hello!"), missing={"gemini-flash-latest"})
+    assert await collect(p) == "Hello!"
+    assert [c["model"] for c in models.calls] == ["gemini-flash-latest", "gemini-3.5-flash"] and p.model == "gemini-3.5-flash"
+    assert await collect(p) == "Hello!" and models.calls[-1]["model"] == "gemini-3.5-flash" and models.listed == 1
+
+
+@pytest.mark.anyio
+async def test_no_usable_model_is_a_friendly_error():
+    p, _ = gemini(reply("x"), available=["embedding-001"])
+    with pytest.raises(ai.ProviderError) as e:
+        await collect(p)
+    assert e.value.kind == "api" and e.value.code == "no model"
