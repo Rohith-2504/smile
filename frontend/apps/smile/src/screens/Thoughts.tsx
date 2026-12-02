@@ -137,9 +137,24 @@ export function Thoughts({ query }: { query: URLSearchParams }) {
       <section className="book" aria-live="polite">
         <div className="book-page">
           {all.error ? (
-            <p className="muted">Thoughts are resting right now. Try again in a little while.</p>
+            <div className="stack" style={{ textAlign: "center", padding: "16px 0" }}>
+              <p className="serif" style={{ fontSize: "1.15em", margin: 0 }}>Thoughts are taking a quiet breath right now.</p>
+              <p className="muted small">Check back in a moment, or explore Play &amp; Music Corner in the meantime.</p>
+              <div className="row tight" style={{ justifyContent: "center", gap: 8 }}>
+                <a href="/play" className="btn small" onClick={(e) => onLink(e, "/play")}>Play Arcade</a>
+                <a href="/music" className="btn small ghost" onClick={(e) => onLink(e, "/music")}>Music Corner</a>
+              </div>
+            </div>
           ) : !current ? (
-            <p className="muted serif">{cat === FAV ? "Nothing saved yet — tap the heart on any thought you'd like to keep." : "…"}</p>
+            <div className="stack" style={{ textAlign: "center", padding: "16px 0" }}>
+              <p className="muted serif" style={{ margin: 0 }}>
+                {cat === FAV
+                  ? "Nothing saved yet — tap the heart on any thought you'd like to keep."
+                  : search.trim()
+                    ? `No thoughts matched "${search.trim()}". Try another word or clear the search.`
+                    : "No thoughts published in this category yet."}
+              </p>
+            </div>
           ) : (
             <AnimatePresence mode="wait" custom={dir}>
               <motion.div

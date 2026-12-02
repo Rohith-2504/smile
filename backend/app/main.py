@@ -97,6 +97,8 @@ def health() -> dict:
     if db_err:
         out["dbError"] = db_err
         out["dbDetail"] = db_detail
+        if settings.database_url.startswith(("http://", "https://")):
+            out["dbHint"] = "DATABASE_URL is an https:// URL. Replace it in Vercel with the postgresql:// Transaction pooler URI from Supabase -> Connect."
     return out
 
 

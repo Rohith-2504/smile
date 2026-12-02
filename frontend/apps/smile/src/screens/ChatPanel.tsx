@@ -349,9 +349,9 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
       )}
 
       {!busy && (
-        <div className="chips" style={{ padding: "4px 0 8px", overflowX: "auto", flexWrap: "nowrap" }}>
+        <div className="chips" style={{ padding: "6px 0 8px", flexWrap: "wrap", gap: 6 }}>
           {QUICK_ACTIONS.map((qa) => (
-            <button key={qa.label} type="button" className="chip" style={{ whiteSpace: "nowrap" }} onClick={() => void send(qa.prompt)}>
+            <button key={qa.label} type="button" className="chip" onClick={() => void send(qa.prompt)}>
               {qa.label}
             </button>
           ))}

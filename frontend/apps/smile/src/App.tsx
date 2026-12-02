@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { MaveProvider, useMave } from "./character/MaveProvider";
+import { MusicProvider } from "./lib/musicContext";
 import { SiteProvider, useSite, type Feature } from "./lib/site";
 import { track } from "./lib/analytics";
 import { reducedMotion, usePrefs } from "./lib/prefs";
 import { useLocation } from "./lib/router";
 import { Footer, IntroLoader, Resting, TopNav } from "./ui/Chrome";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
+import { MiniPlayer } from "./ui/MiniPlayer";
 import { NamePrompt } from "./ui/NamePrompt";
 import { loadProfile } from "./lib/profile";
 import { Home } from "./screens/Home";
@@ -124,6 +126,7 @@ function Shell() {
         </motion.main>
       </AnimatePresence>
       {loc.page !== "mave" && <Footer />}
+      <MiniPlayer />
       <NamePrompt
         onSaved={(n) => {
           setToast(`Nice to meet you, ${n}! ✿`);
@@ -146,7 +149,9 @@ export function App() {
   return (
     <SiteProvider>
       <MaveProvider>
-        <Shell />
+        <MusicProvider>
+          <Shell />
+        </MusicProvider>
       </MaveProvider>
     </SiteProvider>
   );

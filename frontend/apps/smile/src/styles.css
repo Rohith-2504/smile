@@ -2525,3 +2525,77 @@ main {
     grid-template-columns: 1fr;
   }
 }
+
+/* Persistent Mini-Player across all routes */
+.mini-player {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(760px, calc(100vw - 24px));
+  background: rgba(255, 252, 248, 0.96);
+  border: 1px solid var(--line-2);
+  border-radius: 18px;
+  padding: 10px 14px;
+  box-shadow: var(--shadow-lift);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  z-index: 50;
+}
+.mini-player-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+.mini-art {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+}
+.mini-title {
+  font-weight: 600;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mini-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+@media (max-width: 640px) {
+  .mini-player {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .mini-controls {
+    justify-content: space-between;
+  }
+}
+
+/* Fix studio grid overflow/clipping on laptop & mobile */
+.studio-panel,
+.studio-center,
+.studio-chat-col {
+  min-width: 0;
+}
+.studio-chat-col .chat-bar,
+.studio-chat-col .chat-status {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.studio-chat-col .chips {
+  flex-wrap: wrap !important;
+  overflow-x: visible !important;
+}
