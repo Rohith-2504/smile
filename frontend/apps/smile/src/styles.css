@@ -2762,3 +2762,31 @@ main {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/* ============================================================================================
+   Soft Bento & Tactile Surface Polish (inspired by user reference)
+   ============================================================================================ */
+.mosaic .tile {
+  border-radius: 22px;
+  border: 1px solid rgba(56, 48, 46, 0.08);
+  box-shadow: 0 2px 6px rgba(56, 48, 46, 0.04), 0 12px 28px rgba(56, 48, 46, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  transition: transform 0.22s var(--ease), box-shadow 0.22s var(--ease);
+}
+.mosaic .tile:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 6px 14px rgba(56, 48, 46, 0.06), 0 18px 36px rgba(56, 48, 46, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+.tile-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(255, 252, 248, 0.85);
+  border: 1px solid rgba(56, 48, 46, 0.07);
+  box-shadow: 0 2px 6px rgba(56, 48, 46, 0.05);
+  display: inline-grid;
+  place-items: center;
+}
+.studio-panel {
+  background: rgba(255, 252, 248, 0.94);
+  box-shadow: 0 4px 12px rgba(56, 48, 46, 0.04), 0 16px 36px rgba(56, 48, 46, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
