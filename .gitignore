@@ -22,13 +22,14 @@ __pycache__/
 *.tsbuildinfo
 
 # ---- the 3D character: not in this repository yet (pushed separately once finished) ----
+# (leading "/" = only the top-level folder; the website's own code folders named "character" stay in git)
 # Model pipeline, reference photos, renders, exports and source dumps
-character/
+/character/
 # Built character + prop models the website loads when present (the site works without them)
 frontend/apps/character-lab/public/assets/character/
 # Blender tooling used to build the character
-tools/
-.mcp.json
+/tools/
+/.mcp.json
 
 # ---- editor / OS / Blender backups ----
 *.blend1
