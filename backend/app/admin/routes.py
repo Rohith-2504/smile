@@ -57,6 +57,21 @@ def status(request: Request) -> dict:
     }
 
 
+@router.get("/boot")
+def boot(request: Request) -> dict:
+    """Non-401 session + status check for /me boot so opening /me never logs a 401 in the browser console."""
+    rate_limit(request, "admin", 120)
+    s = auth.session_for(request.cookies.get(auth.SESSION_COOKIE))
+    lu = auth.locked_until()
+    o = auth.owner()
+    return {
+        "authenticated": s is not None,
+        "initialised": o is not None,
+        "lockedUntil": lu.isoformat(timespec="seconds") if lu else None,
+        "mfa": auth.has_mfa(o),
+    }
+
+
 class LoginBody(BaseModel):
     password: str = Field(min_length=1, max_length=256)
     code: str | None = Field(default=None, max_length=8)

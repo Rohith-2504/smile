@@ -86,6 +86,7 @@ export interface SessionInfo {
 }
 
 export const api = {
+  boot: () => call<OwnerStatus & { authenticated: boolean }>("/boot", {}, true),
   status: () => call<OwnerStatus>("/status", {}, true),
   login: (b: { password: string; code?: string; recoveryCode?: string }) =>
     post<{ ok: true; method: "password" | "totp" | "recovery_code"; recoveryCodesLeft: number }>("/login", b, true),

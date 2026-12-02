@@ -105,10 +105,15 @@ export function App() {
       setNotice("You were signed out (30 minutes without activity, or the session was ended). Please sign in again.");
     });
     api
-      .session()
-      .then((s) => {
-        setSession(s);
-        setAuth("in");
+      .boot()
+      .then(async (b) => {
+        if (b.authenticated) {
+          const s = await api.session();
+          setSession(s);
+          setAuth("in");
+        } else {
+          setAuth("out");
+        }
       })
       .catch(() => setAuth("out"));
   }, []);

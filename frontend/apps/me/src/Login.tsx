@@ -63,11 +63,7 @@ export function Login({ onSignedIn, notice }: { onSignedIn: (r: { method: string
             {notice}
           </p>
         )}
-        {statusLoading ? (
-          <p className="muted" role="status">
-            Checking owner status…
-          </p>
-        ) : statusError ? (
+        {statusError ? (
           <div className="stack">
             <p className="notice bad" role="alert">
               {statusError}
@@ -140,7 +136,6 @@ export function Login({ onSignedIn, notice }: { onSignedIn: (r: { method: string
             )}
           </form>
         )}
-        <p className="fine">Private area. Every sign-in and change is recorded in the audit log.</p>
       </div>
     </main>
   );
