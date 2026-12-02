@@ -2073,7 +2073,7 @@ main {
   .mave-stage {
     height: 46svh;
     min-height: 300px;
-    transition: height 0.3s var(--ease);
+    transition: transform 0.3s var(--ease), opacity 0.3s var(--ease);
   }
   .tab-chat .mave-stage {
     height: 30svh;
@@ -2736,4 +2736,29 @@ main {
 .detective-result.hint {
   background: var(--lavender-wash);
   border-color: var(--lavender);
+}
+
+/* Browser surfaces & focus polish (Impeccable craft floor) */
+::selection {
+  background: var(--rose-wash);
+  color: var(--ink);
+}
+:focus-visible {
+  outline: 2px solid var(--lavender-deep);
+  outline-offset: 2px;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+}
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line-2);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
 }
