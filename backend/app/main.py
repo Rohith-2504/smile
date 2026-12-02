@@ -22,8 +22,13 @@ from .services import ai
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    db.connect()  # migrates and seeds first-run content
-    maintenance.run_retention()
+    try:
+        db.connect()  # migrates and seeds first-run content
+        maintenance.run_retention()
+    except Exception:  # noqa: BLE001 — keep ASGI app alive so /api/health reports DB status instead of 500
+        import logging
+
+        logging.getLogger("smile.startup").exception("startup db/maintenance failed")
     yield
 
 
@@ -79,12 +84,17 @@ async def unhandled(request: Request, exc: Exception):  # never leak stack trace
 @app.get("/api/health")
 def health() -> dict:
     p = ai.provider()
+    db_err = None
     try:
         db.q("SELECT 1")
         db_ok = True
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
         db_ok = False
-    return {"ok": db_ok, "version": settings.version, "provider": p.name, "offline": p.offline, "db": "ok" if db_ok else "error"}
+        db_err = type(exc).__name__
+    out = {"ok": db_ok, "version": settings.version, "provider": p.name, "offline": p.offline, "db": "ok" if db_ok else "error"}
+    if db_err:
+        out["dbError"] = db_err
+    return out
 
 
 app.include_router(history.router)  # before chat: /api/chat/conversations

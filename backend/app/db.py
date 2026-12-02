@@ -128,7 +128,7 @@ def _connect_postgres(url: str):
         url,
         autocommit=True,
         prepare_threshold=None,  # poolers in transaction mode (Supabase, port 6543) don't keep prepared statements
-        connect_timeout=15,
+        connect_timeout=8,
         row_factory=row_factory,
     )
     conn.adapters.register_loader("numeric", FloatLoader)  # sums/averages as floats, like SQLite (not Decimal)
