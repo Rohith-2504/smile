@@ -20,7 +20,7 @@ from typing import Any
 from .config import settings
 
 _HERE = Path(__file__).resolve().parent
-_MIGRATIONS = {"sqlite": _HERE / "migrations", "postgres": _HERE / "migrations_pg"}
+_MIGRATIONS = {"sqlite": _HERE / "migrations", "postgres": _HERE / "migrations_pg", "mysql": _HERE / "migrations_mysql"}
 _lock = threading.RLock()
 _conn: Any = None
 dialect = "sqlite"
@@ -66,21 +66,29 @@ class Row:
 
 # ---------------------------------------------------------------- portable SQL helpers
 def jtext(col: str, key: str) -> str:
-    """A JSON field as a value for grouping / display (SQLite: its native type; PostgreSQL: text)."""
+    """A JSON field as a value for grouping / display (SQLite: its native type; PostgreSQL/MySQL: text)."""
     assert re.fullmatch(r"[a-z_]+", col) and re.fullmatch(r"[A-Za-z0-9_]+", key)
     if dialect == "postgres":
         return f"(({col})::jsonb ->> '{key}')"
+    if dialect == "mysql":
+        return f"JSON_UNQUOTE(JSON_EXTRACT({col}, '$.{key}'))"
     return f"json_extract({col}, '$.{key}')"
 
 
 def jnum(col: str, key: str) -> str:
-    """A JSON number or boolean as a number (true → 1, false → 0), comparable with = 0 / = 1 on both databases."""
+    """A JSON number or boolean as a number (true → 1, false → 0), comparable with = 0 / = 1 on all databases."""
     assert re.fullmatch(r"[a-z_]+", col) and re.fullmatch(r"[A-Za-z0-9_]+", key)
     if dialect == "postgres":
         j = f"(({col})::jsonb -> '{key}')"
         return (
             f"(CASE jsonb_typeof({j}) WHEN 'boolean' THEN (CASE WHEN ({j})::text = 'true' THEN 1.0 ELSE 0.0 END)"
             f" WHEN 'number' THEN (({j})::text)::float8 END)"
+        )
+    if dialect == "mysql":
+        j = f"JSON_EXTRACT({col}, '$.{key}')"
+        return (
+            f"(CASE JSON_TYPE({j}) WHEN 'BOOLEAN' THEN IF({j} = CAST('true' AS JSON), 1.0, 0.0)"
+            f" ELSE CAST(JSON_UNQUOTE({j}) AS DOUBLE) END)"
         )
     return f"json_extract({col}, '$.{key}')"
 
@@ -132,6 +140,45 @@ def _normalize_pg_url(url: str) -> str:
     return url
 
 
+_ON_CONFLICT_RE = re.compile(r"\s+ON\s+CONFLICT\s*\([^)]+\)\s+DO\s+UPDATE\s+SET\s+(.+)$", re.I | re.S)
+
+
+@functools.lru_cache(maxsize=512)
+def _mysql_sql(sql: str, has_params: bool) -> str:
+    """Translate SQLite-style SQL (`?`, `ON CONFLICT ... DO UPDATE`, `settings.key`) to MySQL."""
+    s = _pg_sql(sql, has_params)
+    m = _ON_CONFLICT_RE.search(s)
+    if m:
+        assigns = re.sub(r"\bexcluded\.([A-Za-z_][A-Za-z0-9_]*)", r"VALUES(\1)", m.group(1))
+        s = s[: m.start()] + " ON DUPLICATE KEY UPDATE " + assigns
+    if re.search(r"\bsettings\b", s, re.I):
+        # Backtick reserved column name `key` outside single quotes when querying `settings`
+        parts = s.split("'")
+        for i in range(0, len(parts), 2):
+            parts[i] = re.sub(r"\bkey\b", "`key`", parts[i])
+        s = "'".join(parts)
+    return s
+
+
+def _connect_mysql(url: str):
+    from urllib.parse import unquote, urlparse
+
+    import pymysql
+
+    norm = url.replace("mysql+pymysql://", "mysql://", 1)
+    u = urlparse(norm)
+    return pymysql.connect(
+        host=u.hostname or "127.0.0.1",
+        port=u.port or 3306,
+        user=unquote(u.username or "root"),
+        password=unquote(u.password or ""),
+        database=(u.path or "/smile").lstrip("/") or "smile",
+        charset="utf8mb4",
+        autocommit=True,
+        connect_timeout=8,
+    )
+
+
 def _connect_postgres(url: str):
     import psycopg  # imported only when a PostgreSQL URL is configured
     from psycopg.types.numeric import FloatLoader
@@ -175,20 +222,29 @@ def connect(path: Path | None = None):
         if _conn is None:
             url = database_url() if path is None else ""
             if url:
-                dialect = "postgres"
+                is_mysql = url.startswith(("mysql://", "mysql+pymysql://"))
+                dialect = "mysql" if is_mysql else "postgres"
                 if not available():
                     raise DatabaseUnavailable("database unreachable (backing off)")
                 try:
-                    conn = _connect_postgres(url)
-                    _conn = conn
-                    with conn.transaction():
-                        # one instance migrates at a time (several serverless instances may start together)
-                        conn.execute("SELECT pg_advisory_xact_lock(724153)")
+                    if is_mysql:
+                        conn = _connect_mysql(url)
+                        _conn = conn
                         migrate(conn)
-                        _load_serial_tables()
                         from .services.thoughts import seed_if_empty
 
                         seed_if_empty()
+                    else:
+                        conn = _connect_postgres(url)
+                        _conn = conn
+                        with conn.transaction():
+                            # one instance migrates at a time (several serverless instances may start together)
+                            conn.execute("SELECT pg_advisory_xact_lock(724153)")
+                            migrate(conn)
+                            _load_serial_tables()
+                            from .services.thoughts import seed_if_empty
+
+                            seed_if_empty()
                 except Exception:
                     _failed_at = time.monotonic()
                     if _conn is not None:
@@ -251,6 +307,22 @@ def reset_for_tests(path: Path):
 
 
 def migrate(conn) -> list[str]:
+    if dialect == "mysql":
+        with conn.cursor() as cur:
+            cur.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version VARCHAR(191) PRIMARY KEY, applied_at VARCHAR(64) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")
+            cur.execute("SELECT version FROM schema_migrations")
+            done = {r[0] for r in cur.fetchall()}
+        applied = []
+        for f in sorted(_MIGRATIONS[dialect].glob("*.sql")):
+            if f.stem in done:
+                continue
+            sql = f.read_text(encoding="utf-8")
+            with conn.cursor() as cur:
+                for stmt in (s.strip() for s in sql.split(";") if s.strip()):
+                    cur.execute(stmt)
+                cur.execute("INSERT INTO schema_migrations (version, applied_at) VALUES (%s, %s)", (f.stem, now()))
+            applied.append(f.stem)
+        return applied
     conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)")
     done = {r[0] for r in conn.execute("SELECT version FROM schema_migrations")}
     applied = []
@@ -270,11 +342,26 @@ def migrate(conn) -> list[str]:
 
 # ---------------------------------------------------------------- queries
 def _run(sql: str, params: tuple | list):
-    """Execute on the current connection; on PostgreSQL reconnect once if the connection was dropped."""
+    """Execute on the current connection; on PostgreSQL/MySQL reconnect once if the connection was dropped."""
     global _conn
     conn = connect()
-    if dialect != "postgres":
+    if dialect == "sqlite":
         return conn.execute(sql, params)
+    if dialect == "mysql":
+        import pymysql
+
+        msql = _mysql_sql(sql, bool(params))
+        mparams = _pg_params(params)
+        for attempt in (1, 2):
+            try:
+                cur = conn.cursor()
+                cur.execute(msql, mparams)
+                return cur
+            except pymysql.OperationalError:
+                if attempt == 2:
+                    raise
+                _conn = None
+                conn = connect()
     import psycopg
 
     for attempt in (1, 2):
@@ -292,6 +379,14 @@ def q(sql: str, params: tuple | list = ()) -> list:
         cur = _run(sql, params)
         if dialect == "postgres":
             return cur.fetchall() if cur.description else []
+        if dialect == "mysql":
+            if not cur.description:
+                cur.close()
+                return []
+            cols = [c[0] for c in cur.description]
+            rows = [Row(cols, r) for r in cur.fetchall()]
+            cur.close()
+            return rows
         return list(cur)
 
 
@@ -308,13 +403,19 @@ def x(sql: str, params: tuple | list = ()) -> int:
                 return row[0] if row else 0
             return _run(sql, params).rowcount
         cur = _run(sql, params)
-        return cur.lastrowid if is_insert else cur.rowcount
+        out = cur.lastrowid if is_insert else cur.rowcount
+        if dialect == "mysql":
+            cur.close()
+        return out
 
 
 def size_bytes() -> int | None:
     """Size of the database (for the owner dashboard)."""
     if dialect == "postgres":
         return int(q("SELECT pg_database_size(current_database())")[0][0])
+    if dialect == "mysql":
+        r = q("SELECT COALESCE(SUM(data_length + index_length), 0) AS b FROM information_schema.tables WHERE table_schema = DATABASE()")
+        return int(r[0][0]) if r else 0
     try:
         return os.path.getsize(settings.db_path)
     except OSError:

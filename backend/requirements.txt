@@ -3,5 +3,6 @@ uvicorn==0.32.1
 anthropic>=2.16
 google-genai>=3.6
 psycopg[binary]>=3.2
+pymysql>=1.1
 cryptography>=44
 qrcode>=8

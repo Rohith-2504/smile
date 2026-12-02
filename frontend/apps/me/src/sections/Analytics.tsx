@@ -276,38 +276,6 @@ export function ConversationsPage({ days }: { days: number }) {
               <Stat label="Estimated cost" value={fmtUsd(d.cost.usd)} hint={`at $${d.cost.inPerMTok}/$${d.cost.outPerMTok} per M tokens`} />
             </div>
             <div className="grid">
-              <Card wide>
-                <Columns
-                  title="Replies per day"
-                  series={[
-                    { label: "Answered", cls: "s1" },
-                    { label: "Failed", cls: "critical" },
-                  ]}
-                  rows={d.dailyOk.map((r, i) => ({ key: r.day, values: [r.n, d.dailyFailed[i]?.n ?? 0] }))}
-                  xLabel={fmtDay}
-                />
-              </Card>
-              <Card>
-                <BarList
-                  title="Chat actions"
-                  rows={[
-                    { label: "Chat opened", n: d.actions.opened },
-                    { label: "Message sent", n: d.actions.sent },
-                    { label: "Reply stopped", n: d.actions.stopped },
-                    { label: "Retried", n: d.actions.retried },
-                    { label: "Cleared", n: d.actions.cleared },
-                  ].filter((r) => r.n > 0)}
-                />
-              </Card>
-              <Card>
-                <BarList title="Failures by kind" rows={d.errors} empty="No failed replies." />
-              </Card>
-              <Card note="Support messages with helplines are shown before any AI reply when one of these is detected.">
-                <BarList title="Safety support shown" rows={d.safety} empty="None in this period." />
-              </Card>
-              <Card>
-                <BarList title="Chat engine" rows={d.providers} label={(p) => (p === "offline" ? "Offline replies" : pretty(p))} />
-              </Card>
               <Card wide title="Saved conversations" note="All conversations saved for owner review in /me.">
                 <Loadable state={logs}>
                   {(items) =>
@@ -358,6 +326,38 @@ export function ConversationsPage({ days }: { days: number }) {
                   </div>
                 </Card>
               )}
+              <Card wide>
+                <Columns
+                  title="Replies per day"
+                  series={[
+                    { label: "Answered", cls: "s1" },
+                    { label: "Failed", cls: "critical" },
+                  ]}
+                  rows={d.dailyOk.map((r, i) => ({ key: r.day, values: [r.n, d.dailyFailed[i]?.n ?? 0] }))}
+                  xLabel={fmtDay}
+                />
+              </Card>
+              <Card>
+                <BarList
+                  title="Chat actions"
+                  rows={[
+                    { label: "Chat opened", n: d.actions.opened },
+                    { label: "Message sent", n: d.actions.sent },
+                    { label: "Reply stopped", n: d.actions.stopped },
+                    { label: "Retried", n: d.actions.retried },
+                    { label: "Cleared", n: d.actions.cleared },
+                  ].filter((r) => r.n > 0)}
+                />
+              </Card>
+              <Card>
+                <BarList title="Failures by kind" rows={d.errors} empty="No failed replies." />
+              </Card>
+              <Card note="Support messages with helplines are shown before any AI reply when one of these is detected.">
+                <BarList title="Safety support shown" rows={d.safety} empty="None in this period." />
+              </Card>
+              <Card>
+                <BarList title="Chat engine" rows={d.providers} label={(p) => (p === "offline" ? "Offline replies" : pretty(p))} />
+              </Card>
             </div>
           </>
         )}

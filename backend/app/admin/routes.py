@@ -337,7 +337,7 @@ def conversation_logs(s: dict = Owner) -> list[dict]:
     rows = db.q(
         "SELECT l.id, l.session_id, l.visitor_name, l.title, l.provider, l.created_at, l.updated_at, COUNT(m.id) AS n "
         "FROM conversation_logs l LEFT JOIN conversation_log_messages m ON m.log_id = l.id "
-        "GROUP BY l.id ORDER BY l.updated_at DESC LIMIT 100"
+        "GROUP BY l.id, l.session_id, l.visitor_name, l.title, l.provider, l.created_at, l.updated_at ORDER BY l.updated_at DESC LIMIT 100"
     )
     return [
         {

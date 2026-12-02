@@ -16,13 +16,13 @@ const GROUPS: { label: string; items: Section[] }[] = [
     label: "Analytics",
     items: [
       { id: "overview", label: "Overview", ranged: true, render: (d) => <OverviewPage days={d} /> },
+      { id: "conversations", label: "Chats & AI", ranged: true, render: (d) => <ConversationsPage days={d} /> },
       { id: "visitors", label: "Visitors & sessions", ranged: true, render: (d) => <VisitorsPage days={d} /> },
       { id: "names", label: "Visitor names", render: () => <NamesPage /> },
       { id: "features", label: "Features", ranged: true, render: (d) => <FeaturesPage days={d} /> },
       { id: "character", label: "Character & animation", ranged: true, render: (d) => <CharacterPage days={d} /> },
       { id: "wardrobe", label: "Wardrobe", ranged: true, render: (d) => <WardrobePage days={d} /> },
       { id: "audio", label: "Audio & music", ranged: true, render: (d) => <AudioPage days={d} /> },
-      { id: "conversations", label: "Conversations & AI", ranged: true, render: (d) => <ConversationsPage days={d} /> },
     ],
   },
   {
