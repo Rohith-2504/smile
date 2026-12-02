@@ -31,9 +31,11 @@ hints: ContextVar[dict] = ContextVar("smile_ai_hints", default={})
 
 
 class ProviderError(Exception):
-    def __init__(self, kind: str, message: str):
+    def __init__(self, kind: str, message: str, code: str | None = None, reason: str | None = None):
         super().__init__(message)
         self.kind = kind
+        self.code = code  # short and safe to show, e.g. "404 NOT_FOUND"
+        self.reason = reason  # the provider's own explanation — server log only
 
 
 class Provider:
@@ -244,13 +246,15 @@ class GeminiProvider(Provider):
                     usage.output_tokens = (u.candidates_token_count or 0) + (u.thoughts_token_count or 0)
         except e.ClientError as err:
             details = str(err.details or "")
+            code, reason = f"{err.code} {err.status or ''}".strip(), str(err.message or "")[:300]
             if err.code in (401, 403) or "API_KEY" in details or "API key" in details:
-                raise ProviderError("auth", "The AI service isn't configured on the server.") from err
+                raise ProviderError("auth", "The AI service isn't configured on the server.", code, reason) from err
             if err.code == 429:
-                raise ProviderError("rate_limit", "Mini Mave is getting a lot of messages — try again in a moment.") from err
-            raise ProviderError("api", "The AI service had a problem. Please try again.") from err
+                raise ProviderError("rate_limit", "Mini Mave is getting a lot of messages — try again in a moment.", code, reason) from err
+            raise ProviderError("api", "The AI service had a problem. Please try again.", code, reason) from err
         except e.APIError as err:  # 5xx
-            raise ProviderError("api", "The AI service had a problem. Please try again.") from err
+            code, reason = f"{err.code} {err.status or ''}".strip(), str(err.message or "")[:300]
+            raise ProviderError("api", "The AI service had a problem. Please try again.", code, reason) from err
         except (OSError, asyncio.TimeoutError) as err:
             raise ProviderError("connection", "Couldn't reach the AI service. Please try again.") from err
         except Exception as err:  # noqa: BLE001 — the HTTP library's own network errors (httpx2 / httpx / aiohttp)

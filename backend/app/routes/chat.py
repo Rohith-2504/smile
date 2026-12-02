@@ -9,6 +9,7 @@ The conversation is stored only if the visitor switched on conversation history 
 from __future__ import annotations
 
 import json
+import logging
 import time
 from typing import Literal
 
@@ -24,6 +25,8 @@ from ..services import thoughts as th
 from ..services.persona import build_system
 from ..services.reaction import reaction_for
 from .history import add_message, ensure_conversation, history_visitor
+
+log = logging.getLogger("smile.chat")
 
 router = APIRouter()
 
@@ -125,8 +128,11 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
                 add_message(cid, "assistant", reply, mode, reaction)
         except ai.ProviderError as e:
             ok, err = False, e.kind
-            yield _sse("error", {"message": str(e), "retryable": e.kind != "auth"})
+            # the full reason goes to the server log (e.g. Vercel → Logs); visitors get a friendly message + a short code
+            log.warning("chat provider %s failed: %s %s — %s", prov.name, e.kind, e.code or "", e.reason or e.__cause__ or "")
+            yield _sse("error", {"message": str(e), "retryable": e.kind != "auth", **({"code": e.code} if e.code else {})})
         except Exception:  # noqa: BLE001 — never leak internals to the browser
+            log.exception("chat failed")
             ok, err = False, "internal"
             yield _sse("error", {"message": "Something went wrong on our side. Please try again.", "retryable": True})
         finally:

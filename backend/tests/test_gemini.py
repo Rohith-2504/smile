@@ -102,6 +102,15 @@ async def test_client_errors_map_to_friendly_kinds(code, body, kind):
     with pytest.raises(ai.ProviderError) as e:
         await collect(p)
     assert e.value.kind == kind
+    assert e.value.code == f"{code} {body['error']['status']}" and e.value.reason == body["error"]["message"]
+
+
+def test_chat_error_carries_a_short_code(client):  # noqa: F811
+    body = {"error": {"code": 404, "message": "models/x is not found", "status": "NOT_FOUND"}}
+    p, _ = gemini(error=errors.ClientError(404, body))
+    ai.set_provider(p)
+    events = sse(chat(client, "hello").text)
+    assert events[-1] == ("error", {"message": "The AI service had a problem. Please try again.", "retryable": True, "code": "404 NOT_FOUND"})
 
 
 @pytest.mark.anyio
