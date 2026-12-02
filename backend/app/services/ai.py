@@ -3,6 +3,8 @@
 - OfflineProvider: free, local, rule-based Tenglish replies. Always available; the website labels it clearly.
 - ClaudeProvider: the Anthropic API, server-side only. Credentials come from the environment
   (ANTHROPIC_API_KEY, or an `ant auth login` profile) — never from the browser.
+- GeminiProvider: Google's Gemini API (has a free tier), server-side only. The key comes from the environment
+  (GEMINI_API_KEY, or GOOGLE_API_KEY) — never from the browser.
 """
 from __future__ import annotations
 
@@ -168,7 +170,7 @@ class ClaudeProvider(Provider):
             usage.output_tokens = final.usage.output_tokens
             if final.stop_reason == "refusal":
                 usage.refused = True
-                yield "\n\nHmm, I can't help with that one — but I'm happy to chat about something else 😊"
+                yield "\n\n" + _REFUSAL_TEXT
         except a.AuthenticationError as e:
             raise ProviderError("auth", "The AI service isn't configured on the server.") from e
         except a.RateLimitError as e:
@@ -179,13 +181,99 @@ class ClaudeProvider(Provider):
             raise ProviderError("api", "The AI service had a problem. Please try again.") from e
 
 
+# ---------------------------------------------------------------- Gemini (Google Gemini API)
+# finish reasons that mean the reply was stopped by Google's safety / policy filters
+_GEMINI_BLOCKED = {"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION", "MODEL_ARMOR"}
+_REFUSAL_TEXT = "Hmm, I can't help with that one — but I'm happy to chat about something else 😊"
+
+
+def _name(value: object) -> str:
+    """Enum or plain string → its name ("SAFETY")."""
+    return str(getattr(value, "name", value) or "")
+
+
+class GeminiProvider(Provider):
+    name = "gemini"
+
+    def __init__(self, client: object | None = None) -> None:
+        from google import genai  # imported lazily so other deployments don't need it
+        from google.genai import errors, types
+
+        self._errors, self._types = errors, types
+        self.client = client
+        if self.client is None:
+            try:
+                # reads GEMINI_API_KEY (or GOOGLE_API_KEY) from the server environment
+                self.client = genai.Client(
+                    http_options=types.HttpOptions(timeout=60_000, retry_options=types.HttpRetryOptions(attempts=3))
+                )
+            except ValueError:  # no key: the site still starts; each chat reports "not configured"
+                self.client = None
+
+    def _contents(self, messages: list[dict]) -> list:
+        t = self._types
+        return [
+            t.Content(role="model" if m["role"] == "assistant" else "user", parts=[t.Part(text=m["content"])])
+            for m in messages
+        ]
+
+    async def stream(self, system: str, messages: list[dict], usage: Usage) -> AsyncIterator[str]:
+        if self.client is None:
+            raise ProviderError("auth", "The AI service isn't configured on the server.")
+        e, t = self._errors, self._types
+        config = t.GenerateContentConfig(system_instruction=system, max_output_tokens=4096)
+        blocked = said = False
+        try:
+            chunks = await self.client.aio.models.generate_content_stream(
+                model=settings.gemini_model, contents=self._contents(messages), config=config
+            )
+            async for chunk in chunks:
+                feedback = chunk.prompt_feedback
+                if feedback is not None and _name(feedback.block_reason) not in ("", "BLOCKED_REASON_UNSPECIFIED"):
+                    blocked = True  # the visitor's message itself was blocked
+                for c in chunk.candidates or []:
+                    if _name(c.finish_reason) in _GEMINI_BLOCKED:
+                        blocked = True
+                if chunk.text:
+                    said = True
+                    yield chunk.text
+                if chunk.usage_metadata is not None:
+                    u = chunk.usage_metadata
+                    usage.input_tokens = u.prompt_token_count
+                    # thinking is billed as output
+                    usage.output_tokens = (u.candidates_token_count or 0) + (u.thoughts_token_count or 0)
+        except e.ClientError as err:
+            details = str(err.details or "")
+            if err.code in (401, 403) or "API_KEY" in details or "API key" in details:
+                raise ProviderError("auth", "The AI service isn't configured on the server.") from err
+            if err.code == 429:
+                raise ProviderError("rate_limit", "Mini Mave is getting a lot of messages — try again in a moment.") from err
+            raise ProviderError("api", "The AI service had a problem. Please try again.") from err
+        except e.APIError as err:  # 5xx
+            raise ProviderError("api", "The AI service had a problem. Please try again.") from err
+        except (OSError, asyncio.TimeoutError) as err:
+            raise ProviderError("connection", "Couldn't reach the AI service. Please try again.") from err
+        except Exception as err:  # noqa: BLE001 — the HTTP library's own network errors (httpx2 / httpx / aiohttp)
+            if type(err).__module__.split(".")[0] in ("httpx2", "httpcore2", "httpx", "httpcore", "aiohttp"):
+                raise ProviderError("connection", "Couldn't reach the AI service. Please try again.") from err
+            raise
+        if blocked:
+            usage.refused = True
+            yield ("\n\n" if said else "") + _REFUSAL_TEXT
+
+
 _provider: Provider | None = None
 
 
 def provider() -> Provider:
     global _provider
     if _provider is None:
-        _provider = ClaudeProvider() if settings.ai_provider == "claude" else OfflineProvider()
+        if settings.ai_provider == "claude":
+            _provider = ClaudeProvider()
+        elif settings.ai_provider == "gemini":
+            _provider = GeminiProvider()
+        else:
+            _provider = OfflineProvider()
     return _provider
 
 

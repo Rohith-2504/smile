@@ -87,11 +87,22 @@ export function Settings() {
   );
 }
 
+/** Where chat messages go, by the server's chat engine (from /api/health). */
+const ENGINE_NOTE: Record<string, string> = {
+  offline: "Replies are made on Smile's own server — nothing you type is sent to an outside AI service.",
+  gemini:
+    "Replies are written by Google's Gemini AI: what you type in chat is sent to Google to create the reply, under Google's terms " +
+    "(on Google's free tier, Google may keep messages and have people review them to improve its products). Please don't share private details.",
+  claude: "Replies are written by Anthropic's Claude AI: what you type in chat is sent to Anthropic to create the reply. Please don't share private details.",
+  other: "Replies are written by an outside AI service: what you type in chat is sent to it to create the reply. Please don't share private details.",
+};
+
 function ChatSettings() {
   const prefs = usePrefs();
   const [history, setHistory] = useState(false);
   const [count, setCount] = useState(0);
   const [msg, setMsg] = useState("");
+  const [engine, setEngine] = useState<string | null>(null);
   const refresh = () =>
     api
       .conversations()
@@ -99,10 +110,12 @@ function ChatSettings() {
       .catch(() => undefined);
   useEffect(() => {
     void refresh();
+    api.health().then((h) => setEngine(h.offline ? "offline" : h.provider)).catch(() => undefined);
   }, []);
   return (
     <section id="chat" className="card">
       <h2>Chat</h2>
+      {engine && <p className="small">{ENGINE_NOTE[engine] ?? ENGINE_NOTE.other}</p>}
       <p className="muted small">Which side of Mini Mave leads by default. “Auto” lets him follow the conversation.</p>
       <Seg
         label="Default mode"

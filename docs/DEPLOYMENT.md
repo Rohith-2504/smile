@@ -34,7 +34,7 @@ SMILE_COOKIE_SECURE=true                       # HTTPS: Secure cookies + HSTS
 SMILE_TRUSTED_PROXIES=127.0.0.1/32             # the proxy in front (so the IP gate sees real client addresses)
 SMILE_ALLOWED_ORIGINS=https://your-domain
 SMILE_ADMIN_ORIGINS=https://your-domain
-SMILE_AI_PROVIDER=offline                      # or claude + ANTHROPIC_API_KEY
+SMILE_AI_PROVIDER=offline                      # or gemini + GEMINI_API_KEY, or claude + ANTHROPIC_API_KEY
 ```
 
 `SMILE_WEB_STATIC` / `SMILE_ADMIN_STATIC` default to the two `dist` folders; set them if you copy the builds elsewhere.
@@ -85,6 +85,9 @@ backend automatically: trusts Vercel's `x-vercel-forwarded-for` for the client I
 be faked) — this is what the `/me` IP gate uses; sets Secure cookies; adds the deployment's own `https://` URLs to the
 allowed origins; and puts the database in the temp folder. The static services set the same security headers
 `web.py` sends (CSP, `X-Frame-Options`, HSTS …).
+
+To turn on AI chat, add `SMILE_AI_PROVIDER=gemini` and `GEMINI_API_KEY` under the project's
+**Settings → Environment Variables** (never in a `VITE_` variable — those reach every browser), then redeploy.
 
 Limits on Vercel — read before choosing it:
 

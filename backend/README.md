@@ -20,9 +20,11 @@ Environment variables only — see `.env.example`. Nothing secret is in the code
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SMILE_AI_PROVIDER` | `offline` | `offline` = free, local, simple rule-based replies (clearly labelled on the site). `claude` = Anthropic API. |
+| `SMILE_AI_PROVIDER` | `offline` | `offline` = free, local, simple rule-based replies (clearly labelled on the site). `claude` = Anthropic API. `gemini` = Google Gemini API (has a free tier). |
 | `ANTHROPIC_API_KEY` | — | Only for `claude`; server-side. An `ant auth login` profile on the server also works. |
 | `SMILE_CLAUDE_MODEL` / `SMILE_CLAUDE_EFFORT` | `claude-opus-5-5` / `low` | Model and effort (low = quick chat replies). Server-side refusal fallbacks are on. |
+| `GEMINI_API_KEY` | — | Only for `gemini`; server-side. Create one at aistudio.google.com (`GOOGLE_API_KEY` also works). |
+| `SMILE_GEMINI_MODEL` | `gemini-flash-latest` | Google's alias for its newest Flash model; set an exact model id to pin one. |
 | `SMILE_ALLOWED_ORIGINS` | localhost:5174 | Browser origins allowed to call the API with cookies. |
 | `SMILE_TRUSTED_PROXIES` | — | CIDRs of reverse proxies whose `X-Forwarded-For` may be trusted. Empty = header ignored. |
 | `SMILE_COOKIE_SECURE` | `false` | Set `true` behind HTTPS. |
@@ -30,7 +32,7 @@ Environment variables only — see `.env.example`. Nothing secret is in the code
 | `SMILE_EVENT_RETENTION_DAYS` | 90 | Default retention for analytics events (the owner can change it in `/me`). |
 | `SMILE_ADMIN_ORIGINS` | localhost:5175, :8000 | Browser origins allowed to make changes in `/me`. |
 | `SMILE_ADMIN_STATIC` | `frontend/apps/me/dist` | Built owner dashboard, served at `/me` behind the IP gate. |
-| `SMILE_PRICE_IN_PER_MTOK` / `SMILE_PRICE_OUT_PER_MTOK` | 4.00 / 20.00 | Only for the cost estimate in `/me`. |
+| `SMILE_PRICE_IN_PER_MTOK` / `SMILE_PRICE_OUT_PER_MTOK` | 4.00 / 20.00 (0 / 0 for `gemini`) | Only for the cost estimate in `/me`. Gemini assumes its free tier. |
 
 ## API
 

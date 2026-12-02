@@ -13,6 +13,7 @@ const ENV_LABELS: Record<string, string> = {
   aiProvider: "Chat engine",
   claudeModel: "Claude model",
   claudeEffort: "Claude effort",
+  geminiModel: "Gemini model",
   allowedOrigins: "Website origins",
   adminOrigins: "Dashboard origins",
   trustedProxies: "Trusted proxies",

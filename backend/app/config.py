@@ -30,6 +30,12 @@ def _platform_origins() -> list[str]:
     return [f"https://{h}" for h in hosts if h]
 
 
+def _price(name: str, claude_default: str) -> float:
+    if os.environ.get(name):
+        return float(os.environ[name])
+    return 0.0 if os.environ.get("SMILE_AI_PROVIDER", "").strip().lower() == "gemini" else float(claude_default)
+
+
 def _default_db() -> Path:
     if os.environ.get("SMILE_DB_PATH"):
         return Path(os.environ["SMILE_DB_PATH"])
@@ -43,10 +49,14 @@ def _default_db() -> Path:
 class Settings:
     version: str = "0.1.0"
     db_path: Path = field(default_factory=_default_db)
-    # "offline" (default: free, local, rule-based and clearly labelled) or "claude" (server-side Anthropic API)
+    # "offline" (default: free, local, rule-based and clearly labelled), "claude" (server-side Anthropic API)
+    # or "gemini" (server-side Google Gemini API — has a free tier)
     ai_provider: str = field(default_factory=lambda: os.environ.get("SMILE_AI_PROVIDER", "offline").strip().lower())
     claude_model: str = field(default_factory=lambda: os.environ.get("SMILE_CLAUDE_MODEL", "claude-opus-5-5"))
     claude_effort: str = field(default_factory=lambda: os.environ.get("SMILE_CLAUDE_EFFORT", "low"))
+    # "gemini-flash-latest" is Google's alias for its newest Flash model (Google emails 2 weeks before it changes);
+    # set an exact model id to pin one
+    gemini_model: str = field(default_factory=lambda: os.environ.get("SMILE_GEMINI_MODEL", "gemini-flash-latest").strip())
     allowed_origins: list[str] = field(
         default_factory=lambda: _list("SMILE_ALLOWED_ORIGINS", "http://localhost:5174,http://127.0.0.1:5174") + _platform_origins()
     )
@@ -79,9 +89,15 @@ class Settings:
     web_static_dir: Path = field(
         default_factory=lambda: Path(os.environ.get("SMILE_WEB_STATIC", Path(__file__).resolve().parents[2] / "frontend" / "apps" / "smile" / "dist"))
     )
-    # cost estimate only (USD per million tokens) — set to your provider's current prices
-    price_in_per_mtok: float = field(default_factory=lambda: float(os.environ.get("SMILE_PRICE_IN_PER_MTOK", "4.00")))
-    price_out_per_mtok: float = field(default_factory=lambda: float(os.environ.get("SMILE_PRICE_OUT_PER_MTOK", "20.00")))
+    # cost estimate only (USD per million tokens) — set to your provider's current prices.
+    # Gemini defaults to 0 (its free tier); set real prices if you turn on billing.
+    price_in_per_mtok: float = field(default_factory=lambda: _price("SMILE_PRICE_IN_PER_MTOK", "4.00"))
+    price_out_per_mtok: float = field(default_factory=lambda: _price("SMILE_PRICE_OUT_PER_MTOK", "20.00"))
+
+    @property
+    def ai_model(self) -> str | None:
+        """The model the chat uses, for the owner dashboard (None when offline)."""
+        return {"claude": self.claude_model, "gemini": self.gemini_model}.get(self.ai_provider)
 
     def proxy_networks(self) -> list[ipaddress._BaseNetwork]:
         nets = []

@@ -7,6 +7,7 @@ dependencies = [
   "fastapi==0.115.*",
   "uvicorn==0.32.*",
   "anthropic>=2.16",
+  "google-genai>=3.6",  # only used when SMILE_AI_PROVIDER=gemini
   "cryptography>=44",   # /me: AES-GCM for the authenticator secret
   "qrcode>=8",          # /me setup: QR code in the terminal (optional at runtime)
 ]

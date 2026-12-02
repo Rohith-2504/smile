@@ -185,8 +185,13 @@ def health(s: dict = Owner) -> dict:
     if p.offline:
         ai_status = {"status": "ok", "detail": "Offline replies (free, local) — always available."}
     else:
-        has_key = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
-        ai_status = {"status": "ok" if has_key else "unknown", "detail": "API key set on the server." if has_key else "No API key in the environment (a login profile may still work)."}
+        if p.name == "gemini":
+            has_key = bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
+            missing = {"status": "error", "detail": "No GEMINI_API_KEY in the server's environment — chat can't reply."}
+        else:
+            has_key = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+            missing = {"status": "unknown", "detail": "No API key in the environment (a login profile may still work)."}
+        ai_status = {"status": "ok", "detail": f"API key set on the server ({p.name}, {settings.ai_model})."} if has_key else missing
     day = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec="seconds")
     chats = db.q("SELECT COUNT(*) AS n, COALESCE(SUM(ok), 0) AS ok FROM chat_stats WHERE at >= ?", (day,))[0]
     fe_errors = db.q("SELECT COUNT(*) FROM events WHERE name IN ('render_error', 'client_error') AND at >= ?", (day,))[0][0]

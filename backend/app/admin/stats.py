@@ -302,7 +302,7 @@ def system() -> dict:
         "python": sys.version.split()[0],
         "platform": platform.system(),
         "uptimeSeconds": int(time.time() - STARTED),
-        "model": settings.claude_model if settings.ai_provider == "claude" else None,
+        "model": settings.ai_model,
         "db": {"bytes": db_size, "rows": {t: _one(f"SELECT COUNT(*) FROM {t}") for t in tables}},
         "requests24h": {
             "total": len(reqs),
@@ -371,6 +371,7 @@ def config() -> dict:
             "aiProvider": settings.ai_provider,
             "claudeModel": settings.claude_model,
             "claudeEffort": settings.claude_effort,
+            "geminiModel": settings.gemini_model,
             "allowedOrigins": settings.allowed_origins,
             "adminOrigins": settings.admin_origins,
             "trustedProxies": settings.trusted_proxies,
