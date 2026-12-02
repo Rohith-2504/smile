@@ -40,10 +40,10 @@ AVAILABLE = ["gemini-3.5-flash", "gemini-3.8-flash-lite", "gemini-3.8-flash-prev
 
 
 class FakeModels:
-    def __init__(self, chunks=None, error: Exception | None = None, available: list[str] | None = None, missing=(), unavailable=(), fail_on_first_chunk=False):
+    def __init__(self, chunks=None, error: Exception | None = None, available: list[str] | None = None, missing=(), unavailable=(), fail_on_first_chunk=False, exhausted=()):
         self.chunks, self.error, self.calls = chunks or [], error, []
         self.available, self.missing, self.listed = AVAILABLE if available is None else available, set(missing), 0
-        self.unavailable, self.fail_on_first_chunk = set(unavailable), fail_on_first_chunk
+        self.unavailable, self.fail_on_first_chunk, self.exhausted = set(unavailable), fail_on_first_chunk, set(exhausted)
 
     async def list(self):
         self.listed += 1
@@ -59,6 +59,8 @@ class FakeModels:
         self.calls.append({"model": model, "contents": contents, "config": config})
         if model in self.missing:
             raise errors.ClientError(404, {"error": {"code": 404, "message": f"models/{model} is not found", "status": "NOT_FOUND"}})
+        if model in self.exhausted:
+            raise errors.ClientError(429, {"error": {"code": 429, "message": "Quota exceeded for this model.", "status": "RESOURCE_EXHAUSTED"}})
         overloaded = errors.ServerError(503, {"error": {"code": 503, "message": "The model is overloaded.", "status": "UNAVAILABLE"}})
         if model in self.unavailable and not self.fail_on_first_chunk:
             raise overloaded
@@ -261,3 +263,18 @@ async def test_gives_up_after_three_models():
     with pytest.raises(ai.ProviderError) as e:
         await collect(p)
     assert e.value.code == "503 UNAVAILABLE" and len(models.calls) == 3
+
+
+@pytest.mark.anyio
+async def test_a_model_out_of_quota_falls_back():
+    p, models = gemini(reply("Hey!"), exhausted={"gemini-3.5-flash", "gemini-3.8-flash-preview"})
+    assert await collect(p) == "Hey!"
+    assert [c["model"] for c in models.calls] == ["gemini-3.5-flash", "gemini-3.8-flash-preview", "gemini-3.8-flash-lite"]
+
+
+@pytest.mark.anyio
+async def test_all_models_out_of_quota_is_a_friendly_rate_limit():
+    p, _ = gemini(reply("x"), exhausted={"gemini-3.5-flash", "gemini-3.8-flash-preview", "gemini-3.8-flash-lite"})
+    with pytest.raises(ai.ProviderError) as e:
+        await collect(p)
+    assert e.value.kind == "rate_limit" and e.value.code == "429 RESOURCE_EXHAUSTED"

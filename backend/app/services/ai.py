@@ -291,11 +291,13 @@ class GeminiProvider(Provider):
                     first, rest = await self._open(model, contents, config)
                     break
                 except (e.ClientError, e.ServerError) as err:
-                    # this model is unknown to the key (404) or overloaded / down right now (5xx):
-                    # try the next-best model the key can use (up to 3 models per message), and keep the one that works
+                    # this model is unknown to the key (404), out of quota (429 — free-tier quotas are per model),
+                    # or overloaded / down right now (5xx): try the next-best model the key can use
+                    # (up to 3 models per message), and keep the one that works
                     missing = isinstance(err, e.ClientError) and err.code == 404
+                    limited = isinstance(err, e.ClientError) and err.code == 429
                     down = isinstance(err, e.ServerError) and err.code in (500, 502, 503, 504)
-                    if not (missing or down) or len(tried) >= 3:
+                    if not (missing or limited or down) or len(tried) >= 3:
                         raise
                     nxt = next((m for m in await self._ranked_models() if m not in tried), None)
                     if nxt is None:
