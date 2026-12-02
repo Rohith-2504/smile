@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ipaddress
 import os
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -16,18 +17,48 @@ def _list(name: str, default: str = "") -> list[str]:
     return [x.strip() for x in os.environ.get(name, default).split(",") if x.strip()]
 
 
+def on_vercel() -> bool:
+    """Vercel sets VERCEL=1 in builds and functions."""
+    return os.environ.get("VERCEL") == "1"
+
+
+def _platform_origins() -> list[str]:
+    """This deployment's own https origins on Vercel (production domain, branch URL, deployment URL)."""
+    if not on_vercel():
+        return []
+    hosts = [os.environ.get(k, "") for k in ("VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_BRANCH_URL", "VERCEL_URL")]
+    return [f"https://{h}" for h in hosts if h]
+
+
+def _default_db() -> Path:
+    if os.environ.get("SMILE_DB_PATH"):
+        return Path(os.environ["SMILE_DB_PATH"])
+    if on_vercel():
+        # the deployed bundle is read-only; only the temp folder is writable (and it is NOT persistent)
+        return Path(tempfile.gettempdir()) / "smile.db"
+    return Path(__file__).resolve().parent.parent / "data" / "smile.db"
+
+
 @dataclass(frozen=True)
 class Settings:
     version: str = "0.1.0"
-    db_path: Path = field(default_factory=lambda: Path(os.environ.get("SMILE_DB_PATH", Path(__file__).resolve().parent.parent / "data" / "smile.db")))
+    db_path: Path = field(default_factory=_default_db)
     # "offline" (default: free, local, rule-based and clearly labelled) or "claude" (server-side Anthropic API)
     ai_provider: str = field(default_factory=lambda: os.environ.get("SMILE_AI_PROVIDER", "offline").strip().lower())
     claude_model: str = field(default_factory=lambda: os.environ.get("SMILE_CLAUDE_MODEL", "claude-opus-5-5"))
     claude_effort: str = field(default_factory=lambda: os.environ.get("SMILE_CLAUDE_EFFORT", "low"))
-    allowed_origins: list[str] = field(default_factory=lambda: _list("SMILE_ALLOWED_ORIGINS", "http://localhost:5174,http://127.0.0.1:5174"))
+    allowed_origins: list[str] = field(
+        default_factory=lambda: _list("SMILE_ALLOWED_ORIGINS", "http://localhost:5174,http://127.0.0.1:5174") + _platform_origins()
+    )
     # Only these direct peers may set X-Forwarded-For (e.g. your reverse proxy). Empty = trust no header.
     trusted_proxies: list[str] = field(default_factory=lambda: _list("SMILE_TRUSTED_PROXIES", ""))
-    cookie_secure: bool = field(default_factory=lambda: _bool("SMILE_COOKIE_SECURE", False))
+    cookie_secure: bool = field(default_factory=lambda: _bool("SMILE_COOKIE_SECURE", on_vercel()))
+    # A request header that carries the real client IP and that the hosting platform always overwrites (so a visitor
+    # can't fake it). Vercel overwrites x-vercel-forwarded-for / x-forwarded-for, so it is used automatically there.
+    # Leave empty elsewhere: then X-Forwarded-For is trusted only from SMILE_TRUSTED_PROXIES.
+    client_ip_header: str = field(
+        default_factory=lambda: os.environ.get("SMILE_CLIENT_IP_HEADER", "x-vercel-forwarded-for" if on_vercel() else "").strip().lower()
+    )
     # requests per minute, per client
     chat_rate_per_min: int = field(default_factory=lambda: int(os.environ.get("SMILE_CHAT_RATE_PER_MIN", "20")))
     api_rate_per_min: int = field(default_factory=lambda: int(os.environ.get("SMILE_API_RATE_PER_MIN", "120")))
@@ -38,6 +69,7 @@ class Settings:
         default_factory=lambda: _list(
             "SMILE_ADMIN_ORIGINS", "http://localhost:5175,http://127.0.0.1:5175,http://localhost:8000,http://127.0.0.1:8000"
         )
+        + _platform_origins()
     )
     # built dashboard served at /me behind the IP gate (frontend/apps/me/dist)
     admin_static_dir: Path = field(

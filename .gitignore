@@ -38,3 +38,10 @@ Thumbs.db
 desktop.ini
 .idea/
 *.log
+
+# Vercel build output for the /me service (see vercel.json)
+dist-vercel/
+.vercel/
+
+# browser-automation screenshots and logs (include character renders)
+.playwright-mcp/

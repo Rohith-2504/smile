@@ -17,6 +17,13 @@ VISITOR_COOKIE = "smile_vid"
 def client_ip(request: Request) -> str:
     """The real client address. X-Forwarded-For is honoured ONLY when the direct peer is a configured trusted
     proxy — otherwise any visitor could spoof it."""
+    if settings.client_ip_header:
+        # a platform-managed header (e.g. Vercel's), overwritten by the platform on every request
+        first = request.headers.get(settings.client_ip_header, "").split(",")[0].strip()
+        try:
+            return str(ipaddress.ip_address(first))
+        except ValueError:
+            pass  # missing or malformed: fall back to the direct peer below
     peer = request.client.host if request.client else "unknown"
     nets = settings.proxy_networks()
     if not nets:

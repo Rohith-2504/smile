@@ -70,6 +70,32 @@ see [OWNER_ACCESS.md](OWNER_ACCESS.md).
 - Compression (gzip) for pages, scripts and JSON — chat's event stream is left uncompressed so it keeps streaming.
 - Database created and migrated on start; retention runs at start and daily.
 
+## Alternative: Vercel (one project, three services)
+
+[`vercel.json`](../vercel.json) at the repository root defines three Vercel services in one project, same origin:
+
+| Path | Service | What it is |
+|---|---|---|
+| `/api/*` | `api` | `backend/` — FastAPI as a Python function (`backend/main.py` → `main:app`) |
+| `/me`, `/me/*` | `me` | `frontend/apps/me` — static dashboard, built into `dist-vercel/me` (base `/me/`) |
+| everything else | `smile` | `frontend/apps/smile` — static website, SPA fallback to `index.html` |
+
+The browser calls `/api` on the same origin, so no service calls another — there are no bindings. When `VERCEL=1` the
+backend automatically: trusts Vercel's `x-vercel-forwarded-for` for the client IP (Vercel overwrites it, so it can't
+be faked) — this is what the `/me` IP gate uses; sets Secure cookies; adds the deployment's own `https://` URLs to the
+allowed origins; and puts the database in the temp folder. The static services set the same security headers
+`web.py` sends (CSP, `X-Frame-Options`, HSTS …).
+
+Limits on Vercel — read before choosing it:
+
+- **The SQLite database is not persistent.** The temp folder is per-instance and is wiped; consent records, opt-in
+  memories, saved chats, analytics and the owner account do not survive. Point `SMILE_DB_PATH` at persistent storage
+  you mount, or host the backend elsewhere (the single-server setup above) for real use.
+- Rate limits and break-glass counters are in memory, so they are per instance.
+- The `/me` *page files* are public on Vercel (no IP gate on static files); every `/me` **API** call is still IP-gated,
+  password + authenticator protected. Restrict `/me` with a Vercel Firewall rule if you want the page hidden too.
+- `admin_cli init` needs a shell with the database — not available on Vercel functions.
+
 ## The 3D character is optional
 
 The repository doesn't include the character model (`frontend/apps/character-lab/public/assets/character/matt/`). Without
