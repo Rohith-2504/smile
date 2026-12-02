@@ -7,6 +7,8 @@ import { reducedMotion, usePrefs } from "./lib/prefs";
 import { useLocation } from "./lib/router";
 import { Footer, IntroLoader, Resting, TopNav } from "./ui/Chrome";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
+import { NamePrompt } from "./ui/NamePrompt";
+import { loadProfile } from "./lib/profile";
 import { Home } from "./screens/Home";
 import { MiniMave } from "./screens/MiniMave";
 import { Moments } from "./screens/Moments";
@@ -17,12 +19,12 @@ import { About } from "./screens/About";
 
 const TITLES: Record<string, string> = {
   home: "Smile ✿ — a little unexpected happiness",
-  mave: "Mini Mave · Smile ✿",
+  mave: "Maverick · Smile ✿",
   moments: "Little Moments · Smile ✿",
   thoughts: "Thoughts · Smile ✿",
   surprises: "Surprises · Smile ✿",
   settings: "Settings & privacy · Smile ✿",
-  about: "About Mini Mave · Smile ✿",
+  about: "About Maverick · Smile ✿",
 };
 
 function Shell() {
@@ -32,6 +34,9 @@ function Shell() {
   const site = useSite();
   const [toast, setToast] = useState<string | null>(null);
 
+  useEffect(() => {
+    void loadProfile();
+  }, []);
   useEffect(() => {
     track("page_view", { section: loc.page });
     document.title = TITLES[loc.page] ?? "Smile ✿";
@@ -107,6 +112,12 @@ function Shell() {
         </motion.main>
       </AnimatePresence>
       {loc.page !== "mave" && <Footer />}
+      <NamePrompt
+        onSaved={(n) => {
+          setToast(`Nice to meet you, ${n}! ✿`);
+          controller?.playAnimation("wave");
+        }}
+      />
       {toast && (
         <div className="toast" role="status">
           {toast}

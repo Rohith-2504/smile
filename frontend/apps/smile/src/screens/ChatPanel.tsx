@@ -28,7 +28,7 @@ const MODES: { id: "auto" | Mode; label: string; hint: string }[] = [
   { id: "caring", label: "Caring", hint: "Calm, listening, gentle" },
   { id: "mischievous", label: "Mischievous", hint: "Teasing, comebacks, banter" },
 ];
-const STARTERS = ["Hi Mave!", "Tell me something silly", "Give me a little thought for today", "Can you dance?", "Who are you, really?"];
+const STARTERS = ["Hi Maverick!", "Tell me something silly", "Give me a little thought for today", "Can you dance?", "Who are you, really?"];
 const ACTION_CLIPS: Record<Action, string[]> = {
   dance: ["dance_groove", "dance_happy", "dance_goofy", "dance_sway", "dance_shoulder", "dance_cute"],
   sing: ["sing_gesture", "sing_idle"],
@@ -224,7 +224,7 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
   return (
     <div className="chat">
       <div className="chat-bar">
-        <div className="mode-pick" role="radiogroup" aria-label="Which Mini Mave">
+        <div className="mode-pick" role="radiogroup" aria-label="Which Maverick">
           {MODES.map((m) => (
             <button
               key={m.id}
@@ -267,7 +267,7 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
       <div className="messages" ref={listRef} aria-live="polite" aria-relevant="additions">
         {bubbles.length === 0 && (
           <div className="chat-empty">
-            <p className="serif">Say hi to Mini Mave 👋</p>
+            <p className="serif">Say hi to Maverick 👋</p>
             <p className="muted small">
               {historyOn ? "This chat is saved so you can come back to it." : "This chat isn't saved anywhere — it disappears when you close the tab."}{" "}
               {!historyOn && (
@@ -296,7 +296,7 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
                     <ThoughtCard t={b.thought} size="sm" />
                   </>
                 ) : (
-                  b.content || (b.streaming ? <span className="dots" role="status" aria-label="Mini Mave is typing"><i /><i /><i /></span> : null)
+                  b.content || (b.streaming ? <span className="dots" role="status" aria-label="Maverick is typing"><i /><i /><i /></span> : null)
                 )}
               </div>
               <div className="msg-meta">
@@ -326,7 +326,7 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
         }}
       >
         <label className="sr-only" htmlFor="chat-input">
-          Message Mini Mave
+          Message Maverick
         </label>
         <textarea
           id="chat-input"

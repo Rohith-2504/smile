@@ -40,9 +40,10 @@ AVAILABLE = ["gemini-3.5-flash", "gemini-3.8-flash-lite", "gemini-3.8-flash-prev
 
 
 class FakeModels:
-    def __init__(self, chunks=None, error: Exception | None = None, available: list[str] | None = None, missing=()):
+    def __init__(self, chunks=None, error: Exception | None = None, available: list[str] | None = None, missing=(), unavailable=(), fail_on_first_chunk=False):
         self.chunks, self.error, self.calls = chunks or [], error, []
         self.available, self.missing, self.listed = AVAILABLE if available is None else available, set(missing), 0
+        self.unavailable, self.fail_on_first_chunk = set(unavailable), fail_on_first_chunk
 
     async def list(self):
         self.listed += 1
@@ -58,10 +59,15 @@ class FakeModels:
         self.calls.append({"model": model, "contents": contents, "config": config})
         if model in self.missing:
             raise errors.ClientError(404, {"error": {"code": 404, "message": f"models/{model} is not found", "status": "NOT_FOUND"}})
+        overloaded = errors.ServerError(503, {"error": {"code": 503, "message": "The model is overloaded.", "status": "UNAVAILABLE"}})
+        if model in self.unavailable and not self.fail_on_first_chunk:
+            raise overloaded
         if self.error:
             raise self.error
 
         async def gen():
+            if model in self.unavailable:
+                raise overloaded  # some failures only show up when the stream starts
             for c in self.chunks:
                 yield c
 
@@ -75,7 +81,7 @@ def gemini(chunks=None, error=None, **kw) -> tuple[ai.GeminiProvider, FakeModels
 
 async def collect(p: ai.Provider, messages=None, usage: ai.Usage | None = None) -> str:
     out = ""
-    async for t in p.stream("You are Mini Mave.", messages or [{"role": "user", "content": "hi"}], usage or ai.Usage()):
+    async for t in p.stream("You are Maverick.", messages or [{"role": "user", "content": "hi"}], usage or ai.Usage()):
         out += t
     return out
 
@@ -88,7 +94,7 @@ async def test_streams_text_with_persona_roles_and_usage():
     assert await collect(p, msgs, usage) == "Hiii! Em chestunnav? 😊"
     call = models.calls[0]
     assert call["model"] == "gemini-3.5-flash" and p.model == "gemini-3.5-flash"  # picked automatically, once
-    assert call["config"].system_instruction == "You are Mini Mave."
+    assert call["config"].system_instruction == "You are Maverick."
     assert [c.role for c in call["contents"]] == ["user", "model", "user"]
     assert call["contents"][1].parts[0].text == "hello!"
     assert (usage.input_tokens, usage.output_tokens, usage.refused) == (12, 8, False)  # thinking counts as output
@@ -226,3 +232,32 @@ async def test_no_usable_model_is_a_friendly_error():
     with pytest.raises(ai.ProviderError) as e:
         await collect(p)
     assert e.value.kind == "api" and e.value.code == "no model"
+
+
+def test_rank_gemini_models_puts_lite_after_flash():
+    names = ["gemini-3.8-flash-lite", "gemini-3.5-flash", "gemini-3.8-flash", "gemini-3.9-flash-preview", "gemini-4-pro", "gemini-3.8-flash-image"]
+    assert ai.rank_gemini_models(names) == ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.9-flash-preview", "gemini-3.8-flash-lite", "gemini-4-pro"]
+
+
+@pytest.mark.anyio
+async def test_an_overloaded_model_falls_back_to_the_next_one_and_sticks():
+    p, models = gemini(reply("Hi there!"), unavailable={"gemini-3.5-flash"})
+    assert await collect(p) == "Hi there!"
+    # 3.5-flash is the best stable Flash; it's overloaded, so the next-best (the Flash preview) answers
+    assert [c["model"] for c in models.calls] == ["gemini-3.5-flash", "gemini-3.8-flash-preview"]
+    assert await collect(p) == "Hi there!" and models.calls[-1]["model"] == "gemini-3.8-flash-preview"
+
+
+@pytest.mark.anyio
+async def test_errors_on_the_first_chunk_also_fall_back():
+    p, models = gemini(reply("Hello!"), unavailable={"gemini-3.5-flash"}, fail_on_first_chunk=True)
+    assert await collect(p) == "Hello!"
+    assert [c["model"] for c in models.calls] == ["gemini-3.5-flash", "gemini-3.8-flash-preview"]
+
+
+@pytest.mark.anyio
+async def test_gives_up_after_three_models():
+    p, models = gemini(reply("x"), unavailable={"gemini-3.5-flash", "gemini-3.8-flash-preview", "gemini-3.8-flash-lite"})
+    with pytest.raises(ai.ProviderError) as e:
+        await collect(p)
+    assert e.value.code == "503 UNAVAILABLE" and len(models.calls) == 3

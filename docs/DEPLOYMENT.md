@@ -83,26 +83,47 @@ see [OWNER_ACCESS.md](OWNER_ACCESS.md).
 The browser calls `/api` on the same origin, so no service calls another — there are no bindings. When `VERCEL=1` the
 backend automatically: trusts Vercel's `x-vercel-forwarded-for` for the client IP (Vercel overwrites it, so it can't
 be faked) — this is what the `/me` IP gate uses; sets Secure cookies; adds the deployment's own `https://` URLs to the
-allowed origins; and puts the database in the temp folder. The static services set the same security headers
+allowed origins; and — only when no `DATABASE_URL` is set — puts a temporary SQLite database in the temp folder. The static services set the same security headers
 `web.py` sends (CSP, `X-Frame-Options`, HSTS …).
 
-To turn on AI chat, add `SMILE_AI_PROVIDER=gemini` and `GEMINI_API_KEY` under the project's
-**Settings → Environment Variables** (never in a `VITE_` variable — those reach every browser), then redeploy.
+### Environment variables (Vercel → Project → Settings → Environment Variables)
 
-Limits on Vercel — read before choosing it:
+| Variable | Value |
+|---|---|
+| `DATABASE_URL` | Supabase → your project → **Connect** → **Transaction pooler** URI (port 6543), with `[YOUR-PASSWORD]` replaced by your database password. Write special characters in the password percent-encoded: `@` → `%40`, `#` → `%23`, `/` → `%2F`. |
+| `SMILE_AI_PROVIDER` | `gemini` |
+| `GEMINI_API_KEY` | your key from aistudio.google.com |
 
-- **The SQLite database is not persistent.** The temp folder is per-instance and is wiped; consent records, opt-in
-  memories, saved chats, analytics and the owner account do not survive. Point `SMILE_DB_PATH` at persistent storage
-  you mount, or host the backend elsewhere (the single-server setup above) for real use.
+Never put these in a `VITE_` variable (those reach every browser) or in git. Redeploy after changing them.
+With `DATABASE_URL` set, the backend creates its tables in Supabase on the first request and keeps everything —
+visitor names, consent, memories, saved chats, analytics and the owner account. Without it, it falls back to a
+temporary SQLite file that Vercel wipes.
+
+### Owner account for `/me` (once, from your computer)
+
+The owner account lives in the database, so create it from your own computer against the same Supabase database:
+
+```powershell
+cd backend
+$env:DATABASE_URL = "<the same Transaction pooler URI as in Vercel>"
+.venv\Scripts\python -m app.admin_cli init --allow <your public IP>
+```
+
+It asks you to choose a password, shows a QR code for your authenticator app and prints recovery codes (keep them
+offline). Then open `https://<your-project>.vercel.app/me` from that network and sign in with the password + the
+6-digit code. From another network: `python -m app.admin_cli allow <ip>` (same `DATABASE_URL`), or the break-glass
+flow in [OWNER_ACCESS.md](OWNER_ACCESS.md).
+
+Limits on Vercel:
+
 - Rate limits and break-glass counters are in memory, so they are per instance.
 - The `/me` *page files* are public on Vercel (no IP gate on static files); every `/me` **API** call is still IP-gated,
   password + authenticator protected. Restrict `/me` with a Vercel Firewall rule if you want the page hidden too.
-- `admin_cli init` needs a shell with the database — not available on Vercel functions.
 
 ## The 3D character is optional
 
 The repository doesn't include the character model (`frontend/apps/character-lab/public/assets/character/matt/`). Without
-it the site works fully: Mini Mave appears as a 2D portrait, chat / thoughts / moments / surprises all work, and the
+it the site works fully: Maverick appears as a 2D portrait, chat / thoughts / moments / surprises all work, and the
 3D-only controls (wardrobe, expressions, animations, songs) are hidden. When the model files are deployed at
 `/assets/character/matt/`, the site detects them and turns the 3D character on — no rebuild of the backend needed.
 The owner can also switch any feature off in `/me → Site & character` (chat is enforced on the server too).

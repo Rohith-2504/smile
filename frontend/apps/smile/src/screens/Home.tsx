@@ -6,6 +6,7 @@ import { reactToPart, Stage } from "../character/Stage";
 import { api, TAB_SESSION } from "../lib/api";
 import { greeting } from "../lib/content";
 import { reducedMotion, usePrefs } from "../lib/prefs";
+import { useProfile } from "../lib/profile";
 import { onLink } from "../lib/router";
 import { Reveal, useAsync } from "../ui/Chrome";
 import { Icon } from "../ui/Icon";
@@ -16,7 +17,7 @@ const EXPLORE: { to: string; title: string; text: string; tone: string; size: st
   { to: "/moments#questions", title: "Fun questions", text: "If your chai could talk, what would it complain about?", tone: "lavender", size: "wide", icon: "chat", needs: ["moments"] },
   { to: "/thoughts", title: "Little things to remember", text: "Shayari, Telugu lines, and thoughts that stay with you.", tone: "cream", size: "", icon: "save", needs: ["thoughts"] },
   { to: "/moments#games", title: "Mini games", text: "Catch petals, play “Mave says”, guess the emoji.", tone: "rose", size: "", icon: "sparkles", needs: ["moments", "games"] },
-  { to: "/mave/wardrobe", title: "Mini Mave's wardrobe", text: "Accessories, props, and what's coming next.", tone: "cream", size: "", icon: "shirt", needs: ["wardrobe", "character"] },
+  { to: "/mave/wardrobe", title: "Maverick's wardrobe", text: "Accessories, props, and what's coming next.", tone: "cream", size: "", icon: "shirt", needs: ["wardrobe", "character"] },
   { to: "/surprises", title: "A small surprise", text: "Flowers, hidden notes, and a little celebration.", tone: "lavender", size: "", icon: "gift", needs: ["surprises"] },
 ];
 
@@ -24,6 +25,7 @@ export function Home() {
   const { instance, controller, phase, available } = useMave();
   const prefs = usePrefs();
   const site = useSite();
+  const { name } = useProfile();
   const has = (f: Feature) => (f === "character" ? available === "yes" && site.has("character") : site.has(f));
   const tiles = EXPLORE.filter((c) => c.needs.every(has));
   const today = useAsync(() => api.thoughtToday(), []);
@@ -61,7 +63,10 @@ export function Home() {
     <div className="home">
       <section className="hero" aria-labelledby="hero-title">
         <div className="hero-copy">
-          <p className="eyebrow">{greeting()}</p>
+          <p className="eyebrow">
+            {name ? `Hi ${name}! ` : ""}
+            {greeting()}
+          </p>
           <h1 id="hero-title" className="display">
             {site.greeting ?? "Heyyy, you made it! ♡"}
           </h1>
@@ -74,7 +79,7 @@ export function Home() {
             </a>
             {(has("chat") || has("character")) && (
               <a className="btn lg" href="/mave" onClick={(e) => onLink(e, "/mave")}>
-                Meet Mini Mave
+                Meet Maverick
               </a>
             )}
           </div>
@@ -96,7 +101,7 @@ export function Home() {
       <Reveal as="section" className="band meet" id="meet">
         <div className="meet-grid">
           <div>
-            <p className="eyebrow">Meet Mini Mave</p>
+            <p className="eyebrow">Meet Maverick</p>
             <h2 className="section-title">A small, warm, slightly goofy companion.</h2>
           </div>
           <div className="meet-copy">
@@ -188,7 +193,7 @@ export function Home() {
             <span className="env-back" aria-hidden="true" />
             <span className="env-letter">
               <span className="hand">{note}</span>
-              <span className="env-sign">— Mini Mave ✿</span>
+              <span className="env-sign">— Maverick ✿</span>
             </span>
             <span className="env-front" aria-hidden="true" />
             <span className="env-flap" aria-hidden="true" />

@@ -2169,7 +2169,7 @@ main {
   justify-self: start;
 }
 
-/* Mini Mave's 2D portrait (shown when his 3D self isn't deployed, is loading, or 3D isn't available) */
+/* Maverick's 2D portrait (shown when his 3D self isn't deployed, is loading, or 3D isn't available) */
 .stage-hero .poster-art,
 .stage-panel .poster-art {
   width: min(230px, 55%);
@@ -2186,5 +2186,52 @@ main {
     min-height: 0;
     padding: 12px;
     gap: 4px;
+  }
+}
+
+/* first-visit name prompt */
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(56, 48, 46, 0.32);
+  backdrop-filter: blur(3px);
+}
+.name-card {
+  width: min(440px, 100%);
+  display: grid;
+  gap: 12px;
+  padding: 24px;
+  box-shadow: var(--shadow-lift);
+}
+.name-card .section-title {
+  margin: 0;
+}
+.name-card .eyebrow {
+  margin: 0;
+}
+@media (max-width: 560px) {
+  .scrim {
+    place-items: end center;
+    padding: 0;
+  }
+  .name-card {
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
+  }
+}
+
+/* phones: a checkbox's side note goes under its label instead of squeezing it into a narrow column */
+@media (max-width: 560px) {
+  .toggle {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .toggle > .muted {
+    flex-basis: 100%;
+    margin-left: 28px;
   }
 }

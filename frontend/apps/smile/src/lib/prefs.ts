@@ -10,10 +10,10 @@ export interface Prefs {
   motion: "system" | "reduced" | "full";
   textSize: "normal" | "large";
   contrast: boolean;
-  voiceReplies: boolean; // Mini Mave reads replies aloud (only after a user gesture)
+  voiceReplies: boolean; // Maverick reads replies aloud (only after a user gesture)
   analytics: "anonymous" | "off"; // anonymous counts by default (disclosed); return-visit counts need consent
   introSeen: boolean;
-  chatMode: "auto" | "goofy" | "caring" | "mischievous"; // which side of Mini Mave leads (auto = he picks from context)
+  chatMode: "auto" | "goofy" | "caring" | "mischievous"; // which side of Maverick leads (auto = he picks from context)
   liveliness: "lively" | "calm"; // calm = fewer idle gestures
   lookAtCursor: boolean; // his eyes follow the pointer on the stage
   favorites: number[]; // saved thoughts (ids), this browser only

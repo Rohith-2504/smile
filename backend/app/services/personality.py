@@ -1,4 +1,4 @@
-"""Mini Mave's three interaction modes and how one is chosen.
+"""Maverick's three interaction modes and how one is chosen.
 
 The mode is a light steer, not a script: it tells the model (or the offline replies) which side of Mave to lead with,
 and tells the character which body language to use. It is picked from the conversation itself plus anything the visitor

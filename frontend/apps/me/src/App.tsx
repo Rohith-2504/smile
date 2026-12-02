@@ -5,6 +5,7 @@ import { AudioPage, CharacterPage, ConversationsPage, FeaturesPage, OverviewPage
 import { ConfigPage } from "./sections/Config";
 import { DataPage, SitePage, ThoughtsPage } from "./sections/Content";
 import { ConsentPage, ErrorsPage, MemoryPage, SystemPage } from "./sections/Operations";
+import { NamesPage } from "./sections/Names";
 import { SecurityPage } from "./sections/Security";
 import { StepUpProvider } from "./ui";
 
@@ -15,6 +16,7 @@ const GROUPS: { label: string; items: Section[] }[] = [
     items: [
       { id: "overview", label: "Overview", ranged: true, render: (d) => <OverviewPage days={d} /> },
       { id: "visitors", label: "Visitors & sessions", ranged: true, render: (d) => <VisitorsPage days={d} /> },
+      { id: "names", label: "Visitor names", render: () => <NamesPage /> },
       { id: "features", label: "Features", ranged: true, render: (d) => <FeaturesPage days={d} /> },
       { id: "character", label: "Character & animation", ranged: true, render: (d) => <CharacterPage days={d} /> },
       { id: "wardrobe", label: "Wardrobe", ranged: true, render: (d) => <WardrobePage days={d} /> },

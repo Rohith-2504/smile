@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useMave } from "../character/MaveProvider";
 import { api, ApiError, type MemoryItem } from "../lib/api";
 import { track } from "../lib/analytics";
 import { resetPrefs, setPrefs, usePrefs } from "../lib/prefs";
+import { clearProfile, loadProfile, removeName, saveName, useProfile } from "../lib/profile";
 import { Icon } from "../ui/Icon";
 
 function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void; label: string }) {
@@ -31,13 +32,14 @@ export function Settings() {
         <p className="lede">Everything here is optional and can be changed any time.</p>
       </header>
       <nav className="settings-toc" aria-label="Sections">
-        {[["sound", "Sound"], ["motion", "Motion & Mini Mave"], ["chat", "Chat"], ["memory", "Memory"], ["privacy", "Analytics"], ["access", "Accessibility"], ["data", "Your data"]].map(([id, l]) => (
+        {[["name", "Your name"], ["sound", "Sound"], ["motion", "Motion & Maverick"], ["chat", "Chat"], ["memory", "Memory"], ["privacy", "Analytics"], ["access", "Accessibility"], ["data", "Your data"]].map(([id, l]) => (
           <a key={id} href={`#${id}`} className="chip">
             {l}
           </a>
         ))}
       </nav>
       <div className="settings-grid">
+        <NameSettings />
         <section id="sound" className="card">
           <h2>Sound & voice</h2>
           <label className="toggle">
@@ -50,14 +52,14 @@ export function Settings() {
           </label>
           <label className="toggle">
             <input type="checkbox" checked={prefs.voiceReplies} onChange={(e) => setPrefs({ voiceReplies: e.target.checked })} />
-            Mini Mave reads chat replies aloud <span className="muted small">(your browser's voice; captions always shown)</span>
+            Maverick reads chat replies aloud <span className="muted small">(your browser's voice; captions always shown)</span>
           </label>
         </section>
 
         <section id="motion" className="card">
-          <h2>Motion & Mini Mave</h2>
+          <h2>Motion & Maverick</h2>
           <Seg label="Motion" value={prefs.motion} onChange={(v) => setPrefs({ motion: v })} options={[["system", "Follow my device"], ["reduced", "Reduced"], ["full", "Full"]] as const} />
-          <p className="muted small">Reduced motion keeps Mini Mave still while idle and turns off decorative effects.</p>
+          <p className="muted small">Reduced motion keeps Maverick still while idle and turns off decorative effects.</p>
           <Seg label="Idle liveliness" value={prefs.liveliness} onChange={(v) => setPrefs({ liveliness: v })} options={[["lively", "Lively idle"], ["calm", "Calm idle"]] as const} />
           <label className="toggle">
             <input type="checkbox" checked={prefs.lookAtCursor} onChange={(e) => setPrefs({ lookAtCursor: e.target.checked })} />
@@ -97,6 +99,65 @@ const ENGINE_NOTE: Record<string, string> = {
   other: "Replies are written by an outside AI service: what you type in chat is sent to it to create the reply. Please don't share private details.",
 };
 
+function NameSettings() {
+  const profile = useProfile();
+  const [draft, setDraft] = useState("");
+  const [msg, setMsg] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    void loadProfile();
+  }, []);
+  useEffect(() => {
+    setDraft(profile.name ?? "");
+  }, [profile.name]);
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    setError("");
+    try {
+      const n = await saveName(draft);
+      setMsg(`Saved — Maverick will call you ${n}.`);
+    } catch (err) {
+      setError((err as ApiError).message);
+    }
+  };
+  return (
+    <section id="name" className="card">
+      <h2>Your name</h2>
+      <p className="muted small">
+        Optional. Maverick uses it to greet you. It's kept on Smile's server with a random ID (no account), and Mave — who runs Smile — can see the
+        names people share.
+      </p>
+      <form className="row" onSubmit={save}>
+        <label className="sr-only" htmlFor="name-edit">
+          Your name or nickname
+        </label>
+        <input id="name-edit" className="input grow" maxLength={40} autoComplete="given-name" placeholder="Your name or nickname" value={draft} onChange={(e) => setDraft(e.target.value)} />
+        <button className="btn small primary" type="submit" disabled={!draft.trim() || draft.trim() === profile.name}>
+          Save
+        </button>
+        {profile.name && (
+          <button
+            className="btn small ghost"
+            type="button"
+            onClick={async () => {
+              try {
+                await removeName();
+                setMsg("Your name was removed.");
+              } catch (err) {
+                setError((err as ApiError).message);
+              }
+            }}
+          >
+            Remove
+          </button>
+        )}
+      </form>
+      {msg && !error && <p className="ok" role="status">{msg}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+    </section>
+  );
+}
+
 function ChatSettings() {
   const prefs = usePrefs();
   const [history, setHistory] = useState(false);
@@ -116,7 +177,7 @@ function ChatSettings() {
     <section id="chat" className="card">
       <h2>Chat</h2>
       {engine && <p className="small">{ENGINE_NOTE[engine] ?? ENGINE_NOTE.other}</p>}
-      <p className="muted small">Which side of Mini Mave leads by default. “Auto” lets him follow the conversation.</p>
+      <p className="muted small">Which side of Maverick leads by default. “Auto” lets him follow the conversation.</p>
       <Seg
         label="Default mode"
         value={prefs.chatMode}
@@ -216,7 +277,7 @@ function MemorySettings() {
     <section id="memory" className="card">
       <h2>Memory</h2>
       <p className="muted small">
-        <b>Off by default.</b> When on, Mini Mave remembers only the things <i>you</i> save here (like “I love filter coffee”) and uses them in later
+        <b>Off by default.</b> When on, Maverick remembers only the things <i>you</i> save here (like “I love filter coffee”) and uses them in later
         chats. He never saves things on his own, never guesses things about you, and you can see, edit or delete every item.
       </p>
       <ul className="plain small muted memory-kinds">
@@ -226,7 +287,7 @@ function MemorySettings() {
       </ul>
       <label className="toggle">
         <input type="checkbox" checked={enabled} onChange={(e) => void toggle(e.target.checked)} />
-        Let Mini Mave remember what I save
+        Let Maverick remember what I save
       </label>
       {offerClear && (
         <div className="callout">
@@ -247,7 +308,7 @@ function MemorySettings() {
             <label className="sr-only" htmlFor="mem-new">
               Something to remember
             </label>
-            <input id="mem-new" className="input grow" maxLength={300} placeholder="Something Mini Mave should remember" value={draft} onChange={(e) => setDraft(e.target.value)} />
+            <input id="mem-new" className="input grow" maxLength={300} placeholder="Something Maverick should remember" value={draft} onChange={(e) => setDraft(e.target.value)} />
             <button className="btn primary small" type="submit" disabled={!draft.trim()}>
               Save
             </button>
@@ -351,10 +412,11 @@ function DataSettings() {
         <button
           className="btn small danger"
           onClick={async () => {
-            if (!confirm("Delete all your Smile data — memory, saved conversations and consent choices? This can't be undone.")) return;
+            if (!confirm("Delete all your Smile data — your name, memory, saved conversations and consent choices? This can't be undone.")) return;
             try {
               await api.deleteAllData();
               resetPrefs();
+              clearProfile();
               setDone("All your data has been deleted.");
               setError("");
             } catch (e) {

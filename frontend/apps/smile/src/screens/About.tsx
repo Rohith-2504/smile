@@ -1,7 +1,7 @@
 import { useMave } from "../character/MaveProvider";
 import { onLink } from "../lib/router";
 
-/** Transparent character intro: what Mini Mave is (and isn't), boundaries, data, and help. */
+/** Transparent character intro: what Maverick is (and isn't), boundaries, data, and help. */
 export function About() {
   const { instance } = useMave();
   const credits = ((instance?.manifest as unknown as { credits?: string[] } | undefined)?.credits ?? []) as string[];
@@ -9,7 +9,7 @@ export function About() {
     <div className="page about">
       <header className="page-hero compact">
         <p className="eyebrow">About</p>
-        <h1 className="display">Who is Mini Mave?</h1>
+        <h1 className="display">Who is Maverick?</h1>
         <p className="lede">
           An <b>AI character</b> — an animated companion inspired by a real person, Mave. He is <b>not</b> Mave, and nobody is watching or typing behind him.
           His replies come from software.

@@ -59,6 +59,12 @@ export interface ThoughtInput {
   featured: boolean;
 }
 
+export interface VisitorNames {
+  total: number;
+  withoutName: number;
+  items: { reference: string; name: string; nameSetAt: string; firstSeen: string; lastSeen: string | null }[];
+}
+
 export interface StepUp {
   password: string;
   code: string;
@@ -106,6 +112,8 @@ export const api = {
     call<SiteInfo>("/site", { method: "PUT", body: JSON.stringify(b) }),
   health: () => call<HealthInfo>("/health"),
   deleteVisitor: (b: StepUp & { reference: string }) => post<{ ok: true }>("/visitor-data/delete", b),
+  names: () => call<VisitorNames>("/names?limit=1000"),
+  removeName: (reference: string) => post<{ ok: true }>(`/names/${encodeURIComponent(reference)}/remove`),
   clearAnalytics: (b: StepUp & { scope: "all" | "before"; before?: string }) => post<{ ok: true; deleted: Record<string, number> }>("/analytics/clear", b),
   updateConfig: (b: StepUp & { settings: Record<string, string | number | boolean> }) =>
     call<{ ok: true; settings: Record<string, string>; purged: Record<string, number> }>("/config", { method: "PUT", body: JSON.stringify(b) }),

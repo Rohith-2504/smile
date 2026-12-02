@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 from .. import db, site_config
 from ..config import settings
 from ..content.clips import CLIPS, CLIP_IDS
-from ..routes.privacy import find_by_reference, forget
+from ..routes.privacy import find_by_reference, forget, reference
 from ..security import client_ip
 from ..services import ai
 from ..services import thoughts as th
@@ -163,7 +163,7 @@ def put_site(body: SiteBody, request: Request, s: dict = Owner) -> dict:
         if unknown:
             raise HTTPException(status_code=422, detail=f"Unknown {field}: {', '.join(unknown[:5])}")
         if field == "disabledClips" and "idle_breath" in value:
-            raise HTTPException(status_code=422, detail="The resting idle can't be hidden — Mini Mave needs it.")
+            raise HTTPException(status_code=422, detail="The resting idle can't be hidden — Maverick needs it.")
         site_config.set_site(key, json.dumps(sorted(set(value))))
         changes[field] = len(value)
     auth.audit(_ip(request), "site_changed", changes)
@@ -196,9 +196,9 @@ def health(s: dict = Owner) -> dict:
     day = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec="seconds")
     chats = db.q("SELECT COUNT(*) AS n, COALESCE(SUM(ok), 0) AS ok FROM chat_stats WHERE at >= ?", (day,))[0]
     fe_errors = db.q("SELECT COUNT(*) FROM events WHERE name IN ('render_error', 'client_error') AND at >= ?", (day,))[0][0]
-    loads = db.q("SELECT COUNT(*) AS n, SUM(CASE WHEN json_extract(props, '$.ok') = 0 THEN 1 ELSE 0 END) AS bad FROM events WHERE name = 'asset_load' AND at >= ?", (day,))[0]
+    loads = db.q(f"SELECT COUNT(*) AS n, SUM(CASE WHEN {db.jnum('props', 'ok')} = 0 THEN 1 ELSE 0 END) AS bad FROM events WHERE name = 'asset_load' AND at >= ?", (day,))[0]
     assets = {
-        "Mini Mave model": _file(ASSETS / "minimave_matt.glb"),
+        "Maverick model": _file(ASSETS / "minimave_matt.glb"),
         "Armchair": _file(ASSETS / "armchair.glb"),
         "Laptop": _file(ASSETS / "laptop.glb"),
         "Headphones": _file(ASSETS / "headphones.glb"),
@@ -236,6 +236,40 @@ def export_csv(request: Request, days: int = Query(30, ge=1, le=365), s: dict = 
         w.writerow([r["day"], r["name"], "" if r["props"] == "{}" else r["props"], r["n"]])
     auth.audit(_ip(request), "analytics_exported", {"days": days, "rows": len(rows)})
     return Response(buf.getvalue(), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="smile-analytics-{days}d.csv"'})
+
+
+# ---------------------------------------------------------------- visitor names (given by visitors when Maverick asks)
+@router.get("/names")
+def visitor_names(s: dict = Owner, limit: int = Query(200, ge=1, le=1000), offset: int = Query(0, ge=0)) -> dict:
+    named = db.q("SELECT COUNT(*) FROM visitors WHERE name IS NOT NULL")[0][0]
+    rows = db.q(
+        "SELECT id, name, name_updated_at, created_at, last_seen_at FROM visitors WHERE name IS NOT NULL "
+        "ORDER BY name_updated_at DESC LIMIT ? OFFSET ?",
+        (limit, offset),
+    )
+    return {
+        "total": named,
+        "withoutName": db.q("SELECT COUNT(*) FROM visitors WHERE name IS NULL")[0][0],
+        "items": [
+            {
+                "reference": reference(r["id"]),  # never the cookie itself
+                "name": r["name"],
+                "nameSetAt": r["name_updated_at"],
+                "firstSeen": r["created_at"],
+                "lastSeen": r["last_seen_at"] or r["name_updated_at"],
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.post("/names/{ref}/remove")
+def remove_visitor_name(ref: str, request: Request, s: dict = Owner) -> dict:
+    vid = find_by_reference(ref) if len(ref) <= 12 else None
+    if not vid or not db.x("UPDATE visitors SET name = NULL, name_updated_at = NULL WHERE id = ? AND name IS NOT NULL", (vid,)):
+        raise HTTPException(status_code=404, detail="Not found.")
+    auth.audit(_ip(request), "visitor_name_removed", {"reference": ref.upper()})
+    return {"ok": True}
 
 
 class DeleteVisitor(StepUp):

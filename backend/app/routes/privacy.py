@@ -134,7 +134,8 @@ def export_memory(request: Request) -> JSONResponse:
             msgs = [{"role": m["role"], "content": m["content"], "at": m["at"]} for m in db.q("SELECT role, content, at FROM messages WHERE conversation_id = ? ORDER BY id", (c["id"],))]
             convs.append({"title": c["title"], "createdAt": c["created_at"], "updatedAt": c["updated_at"], "messages": msgs})
         consent_log = [{"kind": r["kind"], "value": bool(r["value"]), "at": r["at"]} for r in db.q("SELECT kind, value, at FROM consent_log WHERE visitor_id = ? ORDER BY id", (vid,))]
-        data = {"consent": _consent(vid), "consentHistory": consent_log, "memories": _items(vid), "conversations": convs}
+        name = db.q("SELECT name FROM visitors WHERE id = ?", (vid,))[0]["name"]
+        data = {"name": name, "consent": _consent(vid), "consentHistory": consent_log, "memories": _items(vid), "conversations": convs}
     data["exportedAt"] = db.now()
     data["note"] = "This is everything Smile stores that is linked to you. Analytics events are anonymous and not included."
     return JSONResponse(data, headers={"Content-Disposition": 'attachment; filename="smile-my-data.json"', "Cache-Control": "no-store"})

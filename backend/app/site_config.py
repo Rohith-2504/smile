@@ -91,8 +91,8 @@ BIKE = {
     "label": "Motorcycle",
     "status": "planned",
     "note": "No motorcycle model is in the project right now (it was removed earlier). Add a bike GLB and it can appear beside "
-            "Mini Mave — only when chosen, never automatically. Riding needs a model whose seat and handlebars line up with "
-            "Mini Mave's skeleton; until then there is no fake riding animation.",
+            "Maverick — only when chosen, never automatically. Riding needs a model whose seat and handlebars line up with "
+            "Maverick's skeleton; until then there is no fake riding animation.",
 }
 
 

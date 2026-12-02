@@ -58,7 +58,7 @@ export function MemoryPage() {
   const s = useData(() => api.privacy(), []);
   const ask = useStepUp();
   return (
-    <Page title="Memory" intro="Mini Mave remembers things only for visitors who turned memory on, and only what they approved." actions={<Updated at={s.at} onRefresh={s.reload} loading={s.loading} />}>
+    <Page title="Memory" intro="Maverick remembers things only for visitors who turned memory on, and only what they approved." actions={<Updated at={s.at} onRefresh={s.reload} loading={s.loading} />}>
       <Loadable state={s}>
         {(d) => {
           const days = Number(d.retention.memory_retention_days);

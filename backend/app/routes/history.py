@@ -37,7 +37,7 @@ def ensure_conversation(vid: str, cid: str | None, first_message: str) -> str:
     title = " ".join(first_message.split())[:60]
     db.x("INSERT INTO conversations (id, visitor_id, title, created_at, updated_at) VALUES (?,?,?,?,?)", (cid, vid, title, now, now))
     # keep the newest MAX_CONVERSATIONS
-    old = db.q("SELECT id FROM conversations WHERE visitor_id = ? ORDER BY updated_at DESC LIMIT -1 OFFSET ?", (vid, MAX_CONVERSATIONS))
+    old = db.q("SELECT id FROM conversations WHERE visitor_id = ? ORDER BY updated_at DESC LIMIT 1000000 OFFSET ?", (vid, MAX_CONVERSATIONS))
     for r in old:
         db.x("DELETE FROM conversations WHERE id = ?", (r["id"],))
     return cid

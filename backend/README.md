@@ -20,6 +20,7 @@ Environment variables only — see `.env.example`. Nothing secret is in the code
 
 | Variable | Default | Meaning |
 |---|---|---|
+| `DATABASE_URL` | — | PostgreSQL connection string (e.g. Supabase's Transaction pooler URI). When set, it's used instead of the SQLite file. Also read: `SMILE_DATABASE_URL`, `POSTGRES_URL`. Percent-encode special characters in the password (`@` → `%40`). |
 | `SMILE_AI_PROVIDER` | `offline` | `offline` = free, local, simple rule-based replies (clearly labelled on the site). `claude` = Anthropic API. `gemini` = Google Gemini API (has a free tier). |
 | `ANTHROPIC_API_KEY` | — | Only for `claude`; server-side. An `ant auth login` profile on the server also works. |
 | `SMILE_CLAUDE_MODEL` / `SMILE_CLAUDE_EFFORT` | `claude-opus-5-5` / `low` | Model and effort (low = quick chat replies). Server-side refusal fallbacks are on. |

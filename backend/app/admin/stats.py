@@ -2,7 +2,6 @@
 never message text, memory contents, IP addresses of visitors or anything that identifies a person."""
 from __future__ import annotations
 
-import os
 import platform
 import sys
 import time
@@ -53,7 +52,7 @@ def _series(sql: str, params: tuple, days: int) -> list[dict]:
 
 def _prop(name: str, key: str, since: str, limit: int | None = None) -> list[dict]:
     return _pairs(
-        f"SELECT json_extract(props, '$.{key}') AS v, COUNT(*) AS n FROM events WHERE name = ? AND at >= ? GROUP BY v ORDER BY n DESC",
+        f"SELECT {db.jtext('props', key)} AS v, COUNT(*) AS n FROM events WHERE name = ? AND at >= ? GROUP BY v ORDER BY n DESC",
         (name, since),
         limit,
     )
@@ -170,7 +169,7 @@ def features(days: int) -> dict:
 
 def character(days: int) -> dict:
     s = _since(days)
-    loads = db.q("SELECT json_extract(props, '$.ms') AS ms, json_extract(props, '$.ok') AS ok FROM events WHERE name = 'asset_load' AND at >= ?", (s,))
+    loads = db.q(f"SELECT {db.jnum('props', 'ms')} AS ms, {db.jnum('props', 'ok')} AS ok FROM events WHERE name = 'asset_load' AND at >= ?", (s,))
     ok_ms = [float(r["ms"]) for r in loads if r["ok"] in (1, True, "true") and r["ms"] is not None]
     failed = sum(1 for r in loads if r["ok"] in (0, False, "false"))
     return {
@@ -179,7 +178,7 @@ def character(days: int) -> dict:
         "expressions": _prop("expression_triggered", "expression", s, 20),
         "outfits": _prop("outfit_selected", "outfit", s),
         "accessories": _pairs(
-            "SELECT json_extract(props, '$.accessory') AS v, COUNT(*) AS n FROM events WHERE name = 'accessory_toggled' AND json_extract(props, '$.on') = 1 AND at >= ? GROUP BY v ORDER BY n DESC",
+            f"SELECT {db.jtext('props', 'accessory')} AS v, COUNT(*) AS n FROM events WHERE name = 'accessory_toggled' AND {db.jnum('props', 'on')} = 1 AND at >= ? GROUP BY v ORDER BY n DESC",
             (s,),
         ),
         "wardrobeOpened": _count("wardrobe_opened", s),
@@ -290,11 +289,7 @@ def system() -> dict:
     top = sorted(routes.values(), key=lambda e: -e["n"])[:12]
     for e in top:
         e["p95ms"] = _pct(e.pop("ms"), 0.95)
-    db_size = 0
-    try:
-        db_size = os.path.getsize(settings.db_path)
-    except OSError:
-        pass
+    db_size = db.size_bytes() or 0
     tables = ["visitors", "consent_log", "memories", "events", "chat_stats", "deletion_requests", "request_log", "admin_audit", "admin_sessions"]
     return {
         "health": system_health(),
@@ -321,10 +316,10 @@ def system() -> dict:
         "errors7d": {
             "ai": _pairs("SELECT error_kind, COUNT(*) AS n FROM chat_stats WHERE ok = 0 AND at >= ? GROUP BY error_kind ORDER BY n DESC", (week,)),
             "frontend": _pairs(
-                "SELECT name || ':' || COALESCE(json_extract(props, '$.kind'), '?') AS k, COUNT(*) AS n FROM events WHERE name IN ('render_error', 'client_error') AND at >= ? GROUP BY k ORDER BY n DESC",
+                f"SELECT name || ':' || COALESCE({db.jtext('props', 'kind')}, '?') AS k, COUNT(*) AS n FROM events WHERE name IN ('render_error', 'client_error') AND at >= ? GROUP BY k ORDER BY n DESC",
                 (week,),
             ),
-            "assets": _one("SELECT COUNT(*) FROM events WHERE name = 'asset_load' AND json_extract(props, '$.ok') = 0 AND at >= ?", (week,)),
+            "assets": _one(f"SELECT COUNT(*) FROM events WHERE name = 'asset_load' AND {db.jnum('props', 'ok')} = 0 AND at >= ?", (week,)),
             "server": _pairs("SELECT method || ' ' || route AS k, COUNT(*) AS n FROM request_log WHERE status >= 500 AND at >= ? GROUP BY k ORDER BY n DESC", (week,)),
         },
     }

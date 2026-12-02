@@ -6,7 +6,7 @@ import { FOV, fitFrame, measureClipBounds, measurePads, regionBox, type Characte
 import { track } from "../lib/analytics";
 import type { Framing, Part } from "./Stage";
 
-/** The 3D part of the stage (three.js + R3F). Loaded on demand, only when Mini Mave can actually be shown. */
+/** The 3D part of the stage (three.js + R3F). Loaded on demand, only when Maverick can actually be shown. */
 const DEG = Math.PI / 180;
 
 interface Look {
@@ -57,7 +57,7 @@ function Character({ instance, look, onPart }: { instance: CharacterInstance; lo
   return <primitive object={instance.stage} onClick={click} />;
 }
 
-/** Fits the camera to Mini Mave's real (animated) bounds for the current canvas size. No zoom, no cropping. */
+/** Fits the camera to Maverick's real (animated) bounds for the current canvas size. No zoom, no cropping. */
 function Framer({ instance, framing }: { instance: CharacterInstance; framing: Framing }) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const size = useThree((s) => s.size);
@@ -114,7 +114,7 @@ function Framer({ instance, framing }: { instance: CharacterInstance; framing: F
   return null;
 }
 
-/** Pointer → a point in front of Mini Mave for his eyes and head to follow (pointer devices only). */
+/** Pointer → a point in front of Maverick for his eyes and head to follow (pointer devices only). */
 function PointerLook({ look, enabled }: { look: MutableRefObject<Look>; enabled: boolean }) {
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
@@ -156,7 +156,7 @@ export default function Stage3D({ instance, framing, onPart, lookEnabled }: { in
             // count real GPU context losses only — not the canvas cleaning itself up when it unmounts
             r.domElement.addEventListener("webglcontextlost", () => r.domElement.isConnected && track("render_error", { kind: "context_lost" }))
           }
-          aria-label="Mini Mave, an animated 3D character. Click his head, hands or outfit for a reaction."
+          aria-label="Maverick, an animated 3D character. Click his head, hands or outfit for a reaction."
         >
           <hemisphereLight args={["#fff6ec", "#e4d9ee", 0.65]} />
           <directionalLight position={[2, 4, 3.4]} intensity={1.4} color="#fff0dd" castShadow shadow-mapSize={[1024, 1024]} shadow-bias={-0.0004} shadow-normalBias={0.02} shadow-camera-left={-1.6} shadow-camera-right={1.6} shadow-camera-top={2.2} shadow-camera-bottom={-1.2} />

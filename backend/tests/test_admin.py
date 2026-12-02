@@ -310,5 +310,5 @@ def test_cli_setup_and_recovery(env, monkeypatch, capsys):
     cli(["status"])
     cli(["audit", "-n", "5"])
     out = capsys.readouterr().out
-    assert "office" in out and "owner_initialised" in db.q("SELECT group_concat(action) FROM admin_audit")[0][0]
+    assert "office" in out and "owner_initialised" in ",".join(r[0] for r in db.q("SELECT action FROM admin_audit"))
     assert all(r["ip"] == "cli" for r in db.q("SELECT ip FROM admin_audit WHERE action IN ('owner_initialised', 'allowlist_added')"))

@@ -9,7 +9,7 @@ ACTIVITIES = [
     {"id": "questions", "title": "Fun questions", "kind": "generator", "blurb": "Silly questions with no wrong answers."},
     {"id": "challenges", "title": "Tiny challenges", "kind": "list", "blurb": "Thirty-second missions. Optional, always."},
     {"id": "compliments", "title": "Unexpected compliments", "kind": "generator", "blurb": "Nice things, said plainly."},
-    {"id": "moods", "title": "Mood corner", "kind": "picker", "blurb": "Pick a mood and Mini Mave goes along with it."},
+    {"id": "moods", "title": "Mood corner", "kind": "picker", "blurb": "Pick a mood and Maverick goes along with it."},
     {"id": "quiz", "title": "Which snack are you?", "kind": "quiz", "blurb": "Five questions, zero science."},
     {"id": "would_you_rather", "title": "Would you rather", "kind": "game", "blurb": "Two choices, both slightly ridiculous."},
     {"id": "emoji_riddles", "title": "Emoji riddles", "kind": "game", "blurb": "Guess the thing from the emojis."},
@@ -59,7 +59,7 @@ FUN_QUESTIONS = [
     "You can teleport anywhere for five minutes. Where — and why only five?",
     "What would a mango say in its job interview?",
     "Describe your perfect lazy Sunday in exactly five words.",
-    "If Mini Mave started a cooking show, what would it be called?",
+    "If Maverick started a cooking show, what would it be called?",
     "What tiny achievement are you quietly proud of this week?",
 ]
 
@@ -80,12 +80,12 @@ COMPLIMENTS = [
 
 CHALLENGES = [
     {"id": "three-smiles", "title": "Three good things", "text": "Name three things that made you smile this week — even tiny ones."},
-    {"id": "dance-break", "title": "30-second dance break", "text": "Stand up and dance with Mini Mave for thirty seconds. Nobody's watching!", "clip": "dance_groove"},
-    {"id": "stretch", "title": "Stretch with Mave", "text": "Copy Mini Mave: reach up high, lean left, lean right.", "clip": "stretch"},
+    {"id": "dance-break", "title": "30-second dance break", "text": "Stand up and dance with Maverick for thirty seconds. Nobody's watching!", "clip": "dance_groove"},
+    {"id": "stretch", "title": "Stretch with Mave", "text": "Copy Maverick: reach up high, lean left, lean right.", "clip": "stretch"},
     {"id": "compliment", "title": "Compliment yourself", "text": "Say one nice, true thing about yourself. Out loud if you're brave 😄"},
     {"id": "doodle", "title": "One-minute doodle", "text": "Grab any paper and doodle your mood. No art skills needed."},
     {"id": "gratitude", "title": "Thank someone", "text": "Think of someone who helped you recently. Maybe tell them?"},
-    {"id": "water", "title": "Glass of water", "text": "Drink one full glass of water. Mini Mave will wait. Glug glug."},
+    {"id": "water", "title": "Glass of water", "text": "Drink one full glass of water. Maverick will wait. Glug glug."},
     {"id": "posture", "title": "Shoulder drop", "text": "Notice your shoulders. Now drop them. Again. Better."},
 ]
 

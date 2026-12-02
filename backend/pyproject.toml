@@ -8,6 +8,7 @@ dependencies = [
   "uvicorn==0.32.*",
   "anthropic>=2.16",
   "google-genai>=3.6",  # only used when SMILE_AI_PROVIDER=gemini
+  "psycopg[binary]>=3.2",  # only used when DATABASE_URL points at PostgreSQL (e.g. Supabase)
   "cryptography>=44",   # /me: AES-GCM for the authenticator secret
   "qrcode>=8",          # /me setup: QR code in the terminal (optional at runtime)
 ]

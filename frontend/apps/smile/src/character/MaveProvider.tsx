@@ -33,7 +33,7 @@ async function modelPresent(): Promise<boolean> {
 }
 
 /**
- * Loads Mini Mave once (lazily) and keeps one instance for the whole site — routes never reload the model.
+ * Loads Maverick once (lazily) and keeps one instance for the whole site — routes never reload the model.
  * The 3D code (three.js, the engine, the character) is only downloaded when he's actually shown, and the site works
  * fully without him: if the model isn't deployed or the owner switched the feature off, pages show his 2D portrait.
  */
@@ -95,7 +95,7 @@ export function MaveProvider({ children }: { children: ReactNode }) {
         if (my !== attempt.current) return;
         console.error(e);
         setPhase("failed");
-        setError((e as Error)?.message === "timeout" ? "Mini Mave is taking too long to load (slow connection?)." : "Mini Mave couldn't load.");
+        setError((e as Error)?.message === "timeout" ? "Maverick is taking too long to load (slow connection?)." : "Maverick couldn't load.");
         track("asset_load", { ms: Math.round(performance.now() - t0), ok: false });
       });
   }, [available]);

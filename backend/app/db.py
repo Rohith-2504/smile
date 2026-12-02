@@ -1,70 +1,274 @@
-"""SQLite storage (local prototype; the schema is portable to PostgreSQL). Versioned SQL migrations in app/migrations."""
+"""Storage: SQLite locally (a file, zero setup) or PostgreSQL in production (e.g. Supabase) when a database URL is set.
+
+The app talks to the database only through `q` (read rows), `x` (write) and `connect` (open + migrate).
+SQL is written with `?` placeholders; for PostgreSQL it is translated to `%s`. The few SQLite-specific
+expressions have portable helpers here (`jtext`, `jnum`). Versioned migrations: app/migrations (SQLite)
+and app/migrations_pg (PostgreSQL) — the same versions, one file per dialect.
+"""
 from __future__ import annotations
 
+import functools
+import os
+import re
 import sqlite3
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from .config import settings
 
-_MIGRATIONS = Path(__file__).resolve().parent / "migrations"
+_HERE = Path(__file__).resolve().parent
+_MIGRATIONS = {"sqlite": _HERE / "migrations", "postgres": _HERE / "migrations_pg"}
 _lock = threading.RLock()
-_conn: sqlite3.Connection | None = None
+_conn: Any = None
+dialect = "sqlite"
+_serial_tables: set[str] = set()
 
 
 def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def connect(path: Path | None = None) -> sqlite3.Connection:
+# ---------------------------------------------------------------- rows (same behaviour on both databases)
+class Row:
+    """Like sqlite3.Row: row["name"], row[0], dict(row), tuple(row)."""
+
+    __slots__ = ("_cols", "_vals")
+
+    def __init__(self, cols: list[str], vals: tuple):
+        self._cols, self._vals = cols, tuple(vals)
+
+    def keys(self) -> list[str]:
+        return list(self._cols)
+
+    def __getitem__(self, k: int | str | slice) -> Any:
+        if isinstance(k, (int, slice)):
+            return self._vals[k]
+        try:
+            return self._vals[self._cols.index(k)]
+        except ValueError:
+            raise IndexError(f"No item with that key: {k}") from None
+
+    def __iter__(self):
+        return iter(self._vals)
+
+    def __len__(self) -> int:
+        return len(self._vals)
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Row) and self._cols == other._cols and self._vals == other._vals
+
+    def __repr__(self) -> str:
+        return f"Row({dict(zip(self._cols, self._vals))!r})"
+
+
+# ---------------------------------------------------------------- portable SQL helpers
+def jtext(col: str, key: str) -> str:
+    """A JSON field as a value for grouping / display (SQLite: its native type; PostgreSQL: text)."""
+    assert re.fullmatch(r"[a-z_]+", col) and re.fullmatch(r"[A-Za-z0-9_]+", key)
+    if dialect == "postgres":
+        return f"(({col})::jsonb ->> '{key}')"
+    return f"json_extract({col}, '$.{key}')"
+
+
+def jnum(col: str, key: str) -> str:
+    """A JSON number or boolean as a number (true → 1, false → 0), comparable with = 0 / = 1 on both databases."""
+    assert re.fullmatch(r"[a-z_]+", col) and re.fullmatch(r"[A-Za-z0-9_]+", key)
+    if dialect == "postgres":
+        j = f"(({col})::jsonb -> '{key}')"
+        return (
+            f"(CASE jsonb_typeof({j}) WHEN 'boolean' THEN (CASE WHEN ({j})::text = 'true' THEN 1.0 ELSE 0.0 END)"
+            f" WHEN 'number' THEN (({j})::text)::float8 END)"
+        )
+    return f"json_extract({col}, '$.{key}')"
+
+
+@functools.lru_cache(maxsize=512)
+def _pg_sql(sql: str, has_params: bool) -> str:
+    """`?` → `%s` outside string literals; a literal `%` → `%%` when parameters are passed."""
+    out, quote = [], False
+    for ch in sql:
+        if ch == "'":
+            quote = not quote
+            out.append(ch)
+        elif ch == "?" and not quote:
+            out.append("%s")
+        elif ch == "%" and has_params:
+            out.append("%%")
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def _pg_params(params: tuple | list) -> tuple | None:
+    if not params:
+        return None
+    # SQLite stores booleans as 0/1 INTEGER columns; keep that on PostgreSQL too
+    return tuple(int(p) if isinstance(p, bool) else p for p in params)
+
+
+_INSERT_TABLE = re.compile(r"^\s*INSERT\s+INTO\s+([A-Za-z_][A-Za-z0-9_]*)", re.I)
+
+
+# ---------------------------------------------------------------- connection
+def database_url() -> str:
+    return settings.database_url
+
+
+def _connect_postgres(url: str):
+    import psycopg  # imported only when a PostgreSQL URL is configured
+    from psycopg.types.numeric import FloatLoader
+
+    def row_factory(cur):
+        cols = [c.name for c in cur.description] if cur.description else []
+        return lambda values: Row(cols, values)
+
+    conn = psycopg.connect(
+        url,
+        autocommit=True,
+        prepare_threshold=None,  # poolers in transaction mode (Supabase, port 6543) don't keep prepared statements
+        connect_timeout=15,
+        row_factory=row_factory,
+    )
+    conn.adapters.register_loader("numeric", FloatLoader)  # sums/averages as floats, like SQLite (not Decimal)
+    return conn
+
+
+def connect(path: Path | None = None):
     """Open (once) and migrate the database."""
-    global _conn
+    global _conn, dialect
     with _lock:
         if _conn is None:
-            p = Path(path or settings.db_path)
-            p.parent.mkdir(parents=True, exist_ok=True)
-            _conn = sqlite3.connect(p, check_same_thread=False, isolation_level=None)
-            _conn.row_factory = sqlite3.Row
-            _conn.execute("PRAGMA foreign_keys = ON")
-            _conn.execute("PRAGMA journal_mode = WAL")
-            migrate(_conn)
-            from .services.thoughts import seed_if_empty  # first-run content (needs the schema, so after migrate)
+            url = database_url() if path is None else ""
+            if url:
+                dialect = "postgres"
+                _conn = _connect_postgres(url)
+                with _conn.transaction():
+                    # one instance migrates at a time (several serverless instances may start together)
+                    _conn.execute("SELECT pg_advisory_xact_lock(724153)")
+                    migrate(_conn)
+                    _load_serial_tables()
+                    from .services.thoughts import seed_if_empty
 
-            seed_if_empty()
+                    seed_if_empty()
+            else:
+                dialect = "sqlite"
+                p = Path(path or settings.db_path)
+                p.parent.mkdir(parents=True, exist_ok=True)
+                _conn = sqlite3.connect(p, check_same_thread=False, isolation_level=None)
+                _conn.row_factory = sqlite3.Row
+                _conn.execute("PRAGMA foreign_keys = ON")
+                _conn.execute("PRAGMA journal_mode = WAL")
+                migrate(_conn)
+                from .services.thoughts import seed_if_empty  # first-run content (needs the schema, so after migrate)
+
+                seed_if_empty()
         return _conn
 
 
-def reset_for_tests(path: Path) -> sqlite3.Connection:
+def _load_serial_tables() -> None:
+    _serial_tables.clear()
+    for r in _conn.execute(
+        "SELECT table_name FROM information_schema.columns WHERE table_schema = current_schema() "
+        "AND column_name = 'id' AND (is_identity = 'YES' OR column_default LIKE 'nextval%')"
+    ):
+        _serial_tables.add(r[0])
+
+
+def close() -> None:
     global _conn
     with _lock:
         if _conn is not None:
-            _conn.close()
-        _conn = None
+            try:
+                _conn.close()
+            finally:
+                _conn = None
+
+
+def reset_for_tests(path: Path):
+    """Fresh database for a test. With SMILE_TEST_DATABASE_URL set, the whole suite runs on PostgreSQL instead."""
+    with _lock:
+        close()
+        test_url = os.environ.get("SMILE_TEST_DATABASE_URL", "")
+        if test_url:
+            c = _connect_postgres(test_url)
+            c.execute("DROP SCHEMA IF EXISTS public CASCADE")
+            c.execute("CREATE SCHEMA public")
+            c.close()
+            object.__setattr__(settings, "database_url", test_url)
+            return connect()
+        if settings.database_url:
+            object.__setattr__(settings, "database_url", "")
         return connect(path)
 
 
-def migrate(conn: sqlite3.Connection) -> list[str]:
+def migrate(conn) -> list[str]:
     conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)")
     done = {r[0] for r in conn.execute("SELECT version FROM schema_migrations")}
     applied = []
-    for f in sorted(_MIGRATIONS.glob("*.sql")):
+    for f in sorted(_MIGRATIONS[dialect].glob("*.sql")):
         if f.stem in done:
             continue
-        conn.executescript("BEGIN;\n" + f.read_text(encoding="utf-8") + "\nCOMMIT;")
-        conn.execute("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)", (f.stem, now()))
+        sql = f.read_text(encoding="utf-8")
+        if dialect == "postgres":
+            conn.execute(sql)  # already inside the caller's transaction
+            conn.execute("INSERT INTO schema_migrations (version, applied_at) VALUES (%s, %s)", (f.stem, now()))
+        else:
+            conn.executescript("BEGIN;\n" + sql + "\nCOMMIT;")
+            conn.execute("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)", (f.stem, now()))
         applied.append(f.stem)
     return applied
 
 
-def q(sql: str, params: tuple | list = ()) -> list[sqlite3.Row]:
+# ---------------------------------------------------------------- queries
+def _run(sql: str, params: tuple | list):
+    """Execute on the current connection; on PostgreSQL reconnect once if the connection was dropped."""
+    global _conn
+    conn = connect()
+    if dialect != "postgres":
+        return conn.execute(sql, params)
+    import psycopg
+
+    for attempt in (1, 2):
+        try:
+            return conn.execute(_pg_sql(sql, bool(params)), _pg_params(params))
+        except psycopg.OperationalError:
+            if attempt == 2 or not conn.closed:
+                raise
+            _conn = None  # dropped by the server / pooler (idle timeout): open a new one and retry
+            conn = connect()
+
+
+def q(sql: str, params: tuple | list = ()) -> list:
     with _lock:
-        return list(connect().execute(sql, params))
+        cur = _run(sql, params)
+        if dialect == "postgres":
+            return cur.fetchall() if cur.description else []
+        return list(cur)
 
 
 def x(sql: str, params: tuple | list = ()) -> int:
     """Execute a write. INSERT → the new row id; UPDATE/DELETE → the number of rows affected.
     (sqlite3 sets cursor.lastrowid after every statement, so it can't be used to tell the two apart.)"""
     with _lock:
-        cur = connect().execute(sql, params)
-        return cur.lastrowid if sql.lstrip()[:6].upper() == "INSERT" else cur.rowcount
+        is_insert = sql.lstrip()[:6].upper() == "INSERT"
+        if dialect == "postgres":
+            m = _INSERT_TABLE.match(sql)
+            if is_insert and m and m.group(1) in _serial_tables and "RETURNING" not in sql.upper():
+                cur = _run(sql.rstrip().rstrip(";") + " RETURNING id", params)
+                row = cur.fetchone()
+                return row[0] if row else 0
+            return _run(sql, params).rowcount
+        cur = _run(sql, params)
+        return cur.lastrowid if is_insert else cur.rowcount
+
+
+def size_bytes() -> int | None:
+    """Size of the database (for the owner dashboard)."""
+    if dialect == "postgres":
+        return int(q("SELECT pg_database_size(current_database())")[0][0])
+    try:
+        return os.path.getsize(settings.db_path)
+    except OSError:
+        return None

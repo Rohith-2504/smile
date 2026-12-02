@@ -2,7 +2,7 @@ import { Priority, type CharacterInstance } from "@smile/character-engine";
 import type { Reaction } from "../lib/api";
 import { track } from "../lib/analytics";
 
-/** Website actions → Mini Mave behaviour. Every call is safe when the character isn't loaded (null). */
+/** Website actions → Maverick behaviour. Every call is safe when the character isn't loaded (null). */
 
 export function play(inst: CharacterInstance | null, clip: string): void {
   if (!inst) return;

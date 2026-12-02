@@ -9,13 +9,13 @@ import { Icon } from "./Icon";
 
 const NAV: { page: Location["page"]; label: string; to: string; feature?: Feature }[] = [
   { page: "home", label: "Home", to: "/" },
-  { page: "mave", label: "Mini Mave", to: "/mave" },
+  { page: "mave", label: "Maverick", to: "/mave" },
   { page: "moments", label: "Little Moments", to: "/moments", feature: "moments" },
   { page: "thoughts", label: "Thoughts", to: "/thoughts", feature: "thoughts" },
   { page: "surprises", label: "Surprises", to: "/surprises", feature: "surprises" },
 ];
 
-/** Nav entries for the features that are switched on (Mini Mave shows if chat or his 3D self is available). */
+/** Nav entries for the features that are switched on (Maverick shows if chat or his 3D self is available). */
 function useNav() {
   const site = useSite();
   const { available } = useMave();
@@ -121,7 +121,7 @@ export function TopNav({ loc }: { loc: Location }) {
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: reducedMotion(prefs) ? 0 : 0.18 }}
           >
-            {[...nav, { page: "settings" as const, label: "Settings & privacy", to: "/settings" }, { page: "about" as const, label: "About Mini Mave", to: "/about" }].map((n) => (
+            {[...nav, { page: "settings" as const, label: "Settings & privacy", to: "/settings" }, { page: "about" as const, label: "About Maverick", to: "/about" }].map((n) => (
               <a key={n.page} href={n.to} aria-current={loc.page === n.page ? "page" : undefined} onClick={(e) => onLink(e, n.to)}>
                 {n.label}
               </a>
@@ -143,7 +143,7 @@ export function Footer() {
         </div>
         <nav aria-label="Footer" className="footer-links">
           <a href="/about" onClick={(e) => onLink(e, "/about")}>
-            About Mini Mave
+            About Maverick
           </a>
           <a href="/settings" onClick={(e) => onLink(e, "/settings")}>
             Settings & privacy
@@ -153,7 +153,7 @@ export function Footer() {
           </a>
         </nav>
         <p className="footer-fine">
-          Mini Mave is an AI character inspired by a real person — not that person, and no one is reading along live. Thoughts are credited to their
+          Maverick is an AI character inspired by a real person — not that person, and no one is reading along live. Thoughts are credited to their
           real authors, or marked as original.
         </p>
       </div>

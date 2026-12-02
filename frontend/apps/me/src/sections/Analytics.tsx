@@ -15,7 +15,7 @@ export function OverviewPage({ days }: { days: number }) {
             <div className="stats">
               <Stat label="Sessions" value={d.kpis.sessions.value} prev={d.kpis.sessions.prev} />
               <Stat label="Messages sent" value={d.kpis.messages.value} prev={d.kpis.messages.prev} />
-              <Stat label="Mini Mave replies" value={d.kpis.aiReplies.value} prev={d.kpis.aiReplies.prev} />
+              <Stat label="Maverick replies" value={d.kpis.aiReplies.value} prev={d.kpis.aiReplies.prev} />
               <Stat label="Songs played" value={d.kpis.songs.value} prev={d.kpis.songs.prev} />
               <Stat label="Errors" value={d.kpis.errors.value} hint="frontend, server and AI" />
               <Stat label="Visitors who opted in" value={d.kpis.consentedVisitors.value} hint="analytics or memory" />
@@ -142,7 +142,7 @@ export function FeaturesPage({ days }: { days: number }) {
 export function CharacterPage({ days }: { days: number }) {
   const s = useData(() => api.character(days), [days]);
   return (
-    <Page title="Character & animation" intro="How Mini Mave is used and how quickly he loads." actions={<Updated at={s.at} onRefresh={s.reload} loading={s.loading} />}>
+    <Page title="Character & animation" intro="How Maverick is used and how quickly he loads." actions={<Updated at={s.at} onRefresh={s.reload} loading={s.loading} />}>
       <Loadable state={s}>
         {(d) => (
           <>
@@ -173,7 +173,7 @@ export function CharacterPage({ days }: { days: number }) {
 export function WardrobePage({ days }: { days: number }) {
   const s = useData(() => api.character(days), [days]);
   return (
-    <Page title="Wardrobe" intro="Outfits and accessories visitors choose for Mini Mave." actions={<Updated at={s.at} onRefresh={s.reload} loading={s.loading} />}>
+    <Page title="Wardrobe" intro="Outfits and accessories visitors choose for Maverick." actions={<Updated at={s.at} onRefresh={s.reload} loading={s.loading} />}>
       <Loadable state={s}>
         {(d) => (
           <>

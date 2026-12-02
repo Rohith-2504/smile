@@ -36,6 +36,14 @@ def _price(name: str, claude_default: str) -> float:
     return 0.0 if os.environ.get("SMILE_AI_PROVIDER", "").strip().lower() == "gemini" else float(claude_default)
 
 
+def _database_url() -> str:
+    """PostgreSQL connection URL (e.g. Supabase). Empty = use the local SQLite file."""
+    for k in ("SMILE_DATABASE_URL", "DATABASE_URL", "POSTGRES_URL"):
+        if os.environ.get(k, "").strip():
+            return os.environ[k].strip()
+    return ""
+
+
 def _default_db() -> Path:
     if os.environ.get("SMILE_DB_PATH"):
         return Path(os.environ["SMILE_DB_PATH"])
@@ -49,6 +57,8 @@ def _default_db() -> Path:
 class Settings:
     version: str = "0.1.0"
     db_path: Path = field(default_factory=_default_db)
+    # PostgreSQL (e.g. Supabase's "Transaction pooler" connection string). When set, it's used instead of db_path.
+    database_url: str = field(default_factory=_database_url, repr=False)
     # "offline" (default: free, local, rule-based and clearly labelled), "claude" (server-side Anthropic API)
     # or "gemini" (server-side Google Gemini API — has a free tier)
     ai_provider: str = field(default_factory=lambda: os.environ.get("SMILE_AI_PROVIDER", "offline").strip().lower())

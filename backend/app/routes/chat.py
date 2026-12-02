@@ -1,4 +1,4 @@
-"""POST /api/chat — streams Mini Mave's reply as Server-Sent Events.
+"""POST /api/chat — streams Maverick's reply as Server-Sent Events.
 
 Events: `meta` {provider, offline, memory, mode, conversationId} → `support` {text} (safety, optional) → `delta` {text}…
 → `done` {reaction, safety, mode, action, thought} or `error` {message, retryable}.
@@ -25,6 +25,7 @@ from ..services import thoughts as th
 from ..services.persona import build_system
 from ..services.reaction import reaction_for
 from .history import add_message, ensure_conversation, history_visitor
+from .profile import name_of
 
 log = logging.getLogger("smile.chat")
 
@@ -76,7 +77,7 @@ def _sse(event: str, data: dict) -> str:
 async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
     rate_limit(request, "chat", settings.chat_rate_per_min)
     if "chat" in site_config.get_site()["disabledFeatures"]:
-        raise HTTPException(status_code=503, detail="Chat with Mini Mave is resting right now. Please come back a little later.")
+        raise HTTPException(status_code=503, detail="Chat with Maverick is resting right now. Please come back a little later.")
     messages = _normalise(req.messages)
     last_user = messages[-1]["content"]
     category = safety.classify(last_user)
@@ -93,7 +94,8 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
     hint_cat, real_only = personality.thought_hint(last_user)
     candidates = th.suggestions(req.mood or ("overwhelmed" if mode == "caring" else None), category=hint_cat, real_only=real_only) if wants_thought else []
     prov = ai.provider()
-    system = build_system(memories, mode, req.mood, candidates)
+    name = name_of(vid)
+    system = build_system(memories, mode, req.mood, candidates, name)
     history_vid = history_visitor(request) if req.save_history else None
     cid = ensure_conversation(history_vid, req.conversation_id, last_user) if history_vid else None
     offline_thought = th.public(candidates[0]) if candidates and prov.offline else None
@@ -102,7 +104,7 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
         t0 = time.monotonic()
         usage = ai.Usage()
         reply = ""
-        token = ai.hints.set({"mode": mode, "thought": offline_thought})
+        token = ai.hints.set({"mode": mode, "thought": offline_thought, "name": name})
         yield _sse("meta", {"provider": prov.name, "offline": prov.offline, "memory": bool(memories), "mode": mode, "conversationId": cid})
         if category:
             # guaranteed supportive message with real helplines, independent of the AI provider

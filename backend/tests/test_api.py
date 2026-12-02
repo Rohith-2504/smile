@@ -40,7 +40,7 @@ def test_health(client):
 
 
 def test_chat_streams_meta_delta_done(client):
-    r = chat(client, "hi Mini Mave")
+    r = chat(client, "hi Maverick")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
     events = sse(r.text)
     names = [e for e, _ in events]

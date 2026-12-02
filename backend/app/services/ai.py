@@ -19,7 +19,7 @@ from typing import AsyncIterator
 from ..config import settings
 
 log = logging.getLogger("smile.ai")
-CHARACTER = "Mini Mave"
+CHARACTER = "Maverick"
 
 
 @dataclass
@@ -54,7 +54,7 @@ class Provider:
 # ---------------------------------------------------------------- offline (rule-based)
 _RULES: list[tuple[str, list[str]]] = [
     (r"\b(who are you|are you (real|mave|human|a bot|ai)|nuvvu evaru|are you a person)\b",
-     ["I'm Mini Mave — an AI character inspired by Mave, not Mave himself. Nobody's typing behind me, promise 😊",
+     ["I'm Maverick — an AI character inspired by Mave, not Mave himself. Nobody's typing behind me, promise 😊",
       "Honest answer: I'm an AI companion inspired by a real person. Not him, and no one's watching live. Kani friendly ga untanu!"]),
     (r"\b(hi+|hello+|hey+|namaste|namaskaram|hii)\b",
      ["Hiii! Em chestunnav? 😊", "Hey hey! Welcome to Smile ✿ — how's your day going?", "Namaste! Nice to see you here. Em sangathulu?"]),
@@ -72,7 +72,7 @@ _RULES: list[tuple[str, list[str]]] = [
      ["Work mode on! You've got this 💪 Take a small water break also, ok?",
       "Assignment aa? One step at a time — nenu cheer chestha from here!"]),
     (r"\b(music|song|sing|paata|paataa)\b",
-     ["Music ante naaku chala istam! I've got a few original songs — Mini Mave → Activities.",
+     ["Music ante naaku chala istam! I've got a few original songs — Maverick → Activities.",
       "Want me to sing something? Pick a song under Activities and I'll go 🎶"]),
     (r"\b(dance|dancing|step)\b",
      ["Dance aa? Let's go! 💃 Fair warning: my moves are 90% enthusiasm, 10% rhythm.", "Ooh, I've got moves. Watch me!"]),
@@ -113,6 +113,8 @@ _FALLBACK = {
         "Avnu avnu, I totally believe you… mostly 😏 go on.",
     ],
 }
+_GREETING = _RULES[1][0]
+_GREET_NAMED = ["Hiii {name}! Em chestunnav? 😊", "Hey {name}! Welcome to Smile ✿ — how's your day going?", "Namaste {name}! Nice to see you here. Em sangathulu?"]
 _THOUGHT_INTROS = [
     "Wait wait, idi chudu. I liked this one:",
     "Konni lines simple ga untayi, but they stay with us:",
@@ -125,13 +127,15 @@ class OfflineProvider(Provider):
     name = "offline"
     offline = True
 
-    def reply(self, messages: list[dict], mode: str = "goofy", thought: dict | None = None) -> str:
+    def reply(self, messages: list[dict], mode: str = "goofy", thought: dict | None = None, name: str | None = None) -> str:
         last = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
         turn = sum(1 for m in messages if m["role"] == "user")
         seed = int(hashlib.sha1(f"{last}|{turn}".encode()).hexdigest(), 16)
         if thought:
             meaning = f"\n({thought['translation']})" if thought.get("translation") else ""
             return f"{_THOUGHT_INTROS[seed % len(_THOUGHT_INTROS)]}\n\n{thought['text']}{meaning}\n— {thought['credit']}"
+        if name and re.search(_GREETING, last, re.I):
+            return _GREET_NAMED[seed % len(_GREET_NAMED)].format(name=name)
         for pattern, options in _RULES:
             if re.search(pattern, last, re.I):
                 return options[seed % len(options)]
@@ -140,7 +144,7 @@ class OfflineProvider(Provider):
 
     async def stream(self, system: str, messages: list[dict], usage: Usage) -> AsyncIterator[str]:
         h = hints.get()
-        text = self.reply(messages, h.get("mode", "goofy"), h.get("thought"))
+        text = self.reply(messages, h.get("mode", "goofy"), h.get("thought"), h.get("name"))
         for word in re.findall(r"\S+\s*", text):
             await asyncio.sleep(0.025)
             yield word
@@ -180,7 +184,7 @@ class ClaudeProvider(Provider):
         except a.AuthenticationError as e:
             raise ProviderError("auth", "The AI service isn't configured on the server.") from e
         except a.RateLimitError as e:
-            raise ProviderError("rate_limit", "Mini Mave is getting a lot of messages — try again in a moment.") from e
+            raise ProviderError("rate_limit", "Maverick is getting a lot of messages — try again in a moment.") from e
         except a.APIConnectionError as e:
             raise ProviderError("connection", "Couldn't reach the AI service. Please try again.") from e
         except a.APIStatusError as e:
@@ -206,7 +210,8 @@ class GeminiProvider(Provider):
         from google.genai import errors, types
 
         self._errors, self._types = errors, types
-        self._model: str | None = None  # set once picked automatically ("auto") or after a 404 fallback
+        self._model: str | None = None  # set once picked automatically ("auto") or after a fallback
+        self._ranked: list[str] | None = None
         self.client = client
         if self.client is None:
             try:
@@ -229,57 +234,79 @@ class GeminiProvider(Provider):
         """The model in use: the configured id, or the one picked automatically (once known)."""
         return self._model or settings.gemini_model
 
-    async def _pick_model(self) -> str:
-        """Ask Google which models this key can use and pick the newest standard Flash model
-        (fast and cheap; on the free tier). Preview / Lite / image / audio variants are only fallbacks."""
-        names = []
-        async for m in await self.client.aio.models.list():
-            if "generateContent" in (m.supported_actions or []):
-                names.append((m.name or "").removeprefix("models/"))
-        return choose_gemini_model(names)
+    async def _ranked_models(self) -> list[str]:
+        """Ask Google (once) which models this key can use, best first: newest standard Flash, then Flash previews,
+        then Flash-Lite, then other Gemini text models."""
+        if self._ranked is None:
+            names = []
+            async for m in await self.client.aio.models.list():
+                if "generateContent" in (m.supported_actions or []):
+                    names.append((m.name or "").removeprefix("models/"))
+            self._ranked = rank_gemini_models(names)
+        return self._ranked
+
+    async def _open(self, model: str, contents: list, config) -> tuple[object | None, object]:
+        """Start a reply and wait for its first chunk, so "unavailable" errors surface here (before anything is shown)."""
+        chunks = await self.client.aio.models.generate_content_stream(model=model, contents=contents, config=config)
+        it = chunks.__aiter__()
+        try:
+            return await it.__anext__(), it
+        except StopAsyncIteration:
+            return None, it
 
     async def stream(self, system: str, messages: list[dict], usage: Usage) -> AsyncIterator[str]:
         if self.client is None:
             raise ProviderError("auth", "The AI service isn't configured on the server.")
         e, t = self._errors, self._types
         config = t.GenerateContentConfig(system_instruction=system, max_output_tokens=4096)
-        blocked = said = False
-        retried = False
+        contents = self._contents(messages)
+        state = {"blocked": False, "said": False}
+
+        def take(chunk) -> str:
+            feedback = chunk.prompt_feedback
+            if feedback is not None and _name(feedback.block_reason) not in ("", "BLOCKED_REASON_UNSPECIFIED"):
+                state["blocked"] = True  # the visitor's message itself was blocked
+            for c in chunk.candidates or []:
+                if _name(c.finish_reason) in _GEMINI_BLOCKED:
+                    state["blocked"] = True
+            if chunk.usage_metadata is not None:
+                u = chunk.usage_metadata
+                usage.input_tokens = u.prompt_token_count
+                usage.output_tokens = (u.candidates_token_count or 0) + (u.thoughts_token_count or 0)  # thinking is billed as output
+            text = chunk.text or ""
+            state["said"] = state["said"] or bool(text)
+            return text
+
         try:
             if self._model is None and settings.gemini_model in ("", "auto"):
-                self._model = await self._pick_model()
+                ranked = await self._ranked_models()
+                if not ranked:
+                    raise NoGeminiModel("no usable Gemini model for this key")
+                self._model = ranked[0]
+            tried: list[str] = []
             while True:
                 model = self._model or settings.gemini_model
+                tried.append(model)
                 try:
-                    chunks = await self.client.aio.models.generate_content_stream(
-                        model=model, contents=self._contents(messages), config=config
-                    )
+                    first, rest = await self._open(model, contents, config)
                     break
-                except e.ClientError as err:
-                    # model unknown to this key (retired, renamed, not on this tier): pick one that exists, once
-                    if err.code != 404 or retried:
+                except (e.ClientError, e.ServerError) as err:
+                    # this model is unknown to the key (404) or overloaded / down right now (5xx):
+                    # try the next-best model the key can use (up to 3 models per message), and keep the one that works
+                    missing = isinstance(err, e.ClientError) and err.code == 404
+                    down = isinstance(err, e.ServerError) and err.code in (500, 502, 503, 504)
+                    if not (missing or down) or len(tried) >= 3:
                         raise
-                    retried = True
-                    picked = await self._pick_model()
-                    if picked == model:
+                    nxt = next((m for m in await self._ranked_models() if m not in tried), None)
+                    if nxt is None:
                         raise
-                    log.warning("Gemini model %r not available (%s); using %r instead", model, err.message, picked)
-                    self._model = picked
-            async for chunk in chunks:
-                feedback = chunk.prompt_feedback
-                if feedback is not None and _name(feedback.block_reason) not in ("", "BLOCKED_REASON_UNSPECIFIED"):
-                    blocked = True  # the visitor's message itself was blocked
-                for c in chunk.candidates or []:
-                    if _name(c.finish_reason) in _GEMINI_BLOCKED:
-                        blocked = True
-                if chunk.text:
-                    said = True
-                    yield chunk.text
-                if chunk.usage_metadata is not None:
-                    u = chunk.usage_metadata
-                    usage.input_tokens = u.prompt_token_count
-                    # thinking is billed as output
-                    usage.output_tokens = (u.candidates_token_count or 0) + (u.thoughts_token_count or 0)
+                    log.warning("Gemini model %r failed (%s %s); trying %r", model, err.code, err.status, nxt)
+                    self._model = nxt
+            if first is not None and (text := take(first)):
+                yield text
+            async for chunk in rest:
+                if text := take(chunk):
+                    yield text
         except e.ClientError as err:
             details = str(err.details or "")
             code, reason = f"{err.code} {err.status or ''}".strip(), str(err.message or "")[:300]
@@ -299,9 +326,9 @@ class GeminiProvider(Provider):
             if type(err).__module__.split(".")[0] in ("httpx2", "httpcore2", "httpx", "httpcore", "aiohttp"):
                 raise ProviderError("connection", "Couldn't reach the AI service. Please try again.") from err
             raise
-        if blocked:
+        if state["blocked"]:
             usage.refused = True
-            yield ("\n\n" if said else "") + _REFUSAL_TEXT
+            yield ("\n\n" if state["said"] else "") + _REFUSAL_TEXT
 
 
 class NoGeminiModel(Exception):
@@ -311,22 +338,43 @@ class NoGeminiModel(Exception):
 _SKIP = ("lite", "image", "tts", "audio", "live", "embedding", "aqa", "vision", "thinking", "exp", "robotics", "computer")
 
 
-def choose_gemini_model(names: list[str]) -> str:
-    """Newest stable "gemini-<version>-flash"; else the newest Flash preview; else any Gemini text model."""
-    def version(n: str) -> float:
-        m = re.match(r"gemini-(\d+(?:\.\d+)?)", n)
-        return float(m.group(1)) if m else 0.0
+def _version(n: str) -> float:
+    m = re.match(r"gemini-(\d+(?:\.\d+)?)", n)
+    return float(m.group(1)) if m else 0.0
 
-    stable = [n for n in names if re.fullmatch(r"gemini-\d+(?:\.\d+)?-flash", n)]
-    if stable:
-        return max(stable, key=version)
-    flash = [n for n in names if re.match(r"gemini-\d+(?:\.\d+)?-flash", n) and not any(w in n for w in _SKIP)]
-    if flash:
-        return max(flash, key=lambda n: (version(n), "preview" not in n, -len(n)))
-    other = [n for n in names if n.startswith("gemini-") and not any(w in n for w in _SKIP)]
-    if other:
-        return max(other, key=lambda n: (version(n), "flash" in n, "preview" not in n))
-    raise NoGeminiModel(f"no usable Gemini model among {len(names)} available")
+
+def rank_gemini_models(names: list[str]) -> list[str]:
+    """Usable chat models, best first: newest stable "gemini-<v>-flash", Flash previews, Flash-Lite, other Gemini text models."""
+
+    def no(n: str, words: tuple[str, ...]) -> bool:
+        return not any(w in n for w in words)
+
+    skip_but_lite = tuple(w for w in _SKIP if w != "lite")
+    stable = sorted((n for n in names if re.fullmatch(r"gemini-\d+(?:\.\d+)?-flash", n)), key=_version, reverse=True)
+    flash = sorted(
+        (n for n in names if re.match(r"gemini-\d+(?:\.\d+)?-flash", n) and n not in stable and no(n, _SKIP)),
+        key=lambda n: (_version(n), "preview" not in n, -len(n)),
+        reverse=True,
+    )
+    lite = sorted(
+        (n for n in names if re.match(r"gemini-\d+(?:\.\d+)?-flash-lite", n) and no(n, skip_but_lite)),
+        key=lambda n: (_version(n), "preview" not in n, -len(n)),
+        reverse=True,
+    )
+    seen = set(stable) | set(flash) | set(lite)
+    other = sorted(
+        (n for n in names if n.startswith("gemini-") and n not in seen and no(n, _SKIP)),
+        key=lambda n: (_version(n), "flash" in n, "preview" not in n),
+        reverse=True,
+    )
+    return stable + flash + lite + other
+
+
+def choose_gemini_model(names: list[str]) -> str:
+    ranked = rank_gemini_models(names)
+    if not ranked:
+        raise NoGeminiModel(f"no usable Gemini model among {len(names)} available")
+    return ranked[0]
 
 
 _provider: Provider | None = None

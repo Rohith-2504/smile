@@ -15,7 +15,7 @@ type Id =
 
 const CARDS: { id: Id; title: string; text: string; tone: string; size?: string; icon: string; section: "everyday" | "games" }[] = [
   { id: "happiness", title: "Random happiness", text: "One tiny, doable happy thing for right now.", tone: "peach", size: "tall", icon: "sun", section: "everyday" },
-  { id: "moods", title: "Mood corner", text: "Pick how today feels. Mini Mave goes along with it — no fixing required.", tone: "lavender", size: "wide", icon: "smile", section: "everyday" },
+  { id: "moods", title: "Mood corner", text: "Pick how today feels. Maverick goes along with it — no fixing required.", tone: "lavender", size: "wide", icon: "smile", section: "everyday" },
   { id: "questions", title: "Fun questions", text: "Silly questions with no wrong answers.", tone: "cream", icon: "chat", section: "everyday" },
   { id: "compliments", title: "Unexpected compliments", text: "Nice things, said plainly.", tone: "rose", icon: "heart", section: "everyday" },
   { id: "challenges", title: "Tiny challenges", text: "Thirty-second missions. Optional, always.", tone: "cream", size: "wide", icon: "sparkles", section: "everyday" },
@@ -168,7 +168,7 @@ function MoodCorner({ data }: { data: Activities }) {
   };
   return (
     <div>
-      <p className="muted small">Totally optional. It only lasts for this visit, and Mini Mave won't read more into it than you said.</p>
+      <p className="muted small">Totally optional. It only lasts for this visit, and Maverick won't read more into it than you said.</p>
       <div className="mood-grid">
         {data.moods.map((m) => (
           <button key={m.id} className={pick === m.id ? "mood on" : "mood"} aria-pressed={pick === m.id} onClick={() => choose(m.id)}>
@@ -184,7 +184,7 @@ function MoodCorner({ data }: { data: Activities }) {
           <p className="serif">{mood.reply}</p>
           <div className="row">
             <a className="btn primary small" href="/mave/chat" onClick={(e) => onLink(e, "/mave/chat")}>
-              Talk to Mini Mave
+              Talk to Maverick
             </a>
             <button className="btn small" onClick={() => api.thoughtRandom({ mood: MOOD_TO_THOUGHT[mood.id] }).then(setThought).catch(() => undefined)}>
               A little thought for this

@@ -154,6 +154,9 @@ export const api = {
   deleteMemory: (id: number) => call<void>(`/api/memory/${id}`, json("DELETE")),
   clearMemory: () => call<void>("/api/memory", json("DELETE")),
   deleteAllData: () => call<void>("/api/data", json("DELETE")),
+  profile: () => call<{ name: string | null }>("/api/profile"),
+  setName: (name: string) => call<{ name: string }>("/api/profile", json("PUT", { name })),
+  removeName: () => call<void>("/api/profile/name", json("DELETE")),
 
   activities: () => call<Activities>("/api/activities"),
   activity: (sessionId: string, activity: string, phase: "start" | "complete", result?: string) =>
@@ -214,14 +217,14 @@ export async function streamChat(o: ChatOptions, h: ChatHandlers, signal: AbortS
       signal,
     });
   } catch {
-    if (!signal.aborted) h.onError({ message: "Can't reach Mini Mave right now. Check your connection and try again.", retryable: true });
+    if (!signal.aborted) h.onError({ message: "Can't reach Maverick right now. Check your connection and try again.", retryable: true });
     return;
   }
   if (!r.ok || !r.body) {
     const body = await r.json().catch(() => ({}));
     const msg =
       r.status === 429
-        ? "Mini Mave needs a tiny breather — try again in a moment."
+        ? "Maverick needs a tiny breather — try again in a moment."
         : r.status === 422
           ? "That message couldn't be sent (it may be too long). Try a shorter one, or start a new chat."
           : typeof body?.detail === "string"
