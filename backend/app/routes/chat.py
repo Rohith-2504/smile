@@ -22,7 +22,7 @@ from .. import db, site_config
 from ..admin import auth as admin_auth
 from ..config import settings
 from ..security import rate_limit, visitor_id
-from ..services import ai, archives, personality, rag, safety
+from ..services import ai, archives, dialogue, personality, rag, safety
 from ..services import thoughts as th
 from ..services.persona import build_system
 from ..services.reaction import reaction_for
@@ -230,6 +230,15 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
         consent_state=consent_state,
         archive_active=bool(archive_chunks),
     )
+    # Telugu cinema-inspired lines (original): context first, personality second, these third — optional, never when serious
+    recent_text = " ".join(m["content"] for m in messages[-5:-1])
+    lines = [] if category else _safe(
+        "dialogue library", lambda: dialogue.suggest(last_user, recent_text, picked_mood=req.mood, session=req.session_id), []
+    )
+    block = dialogue.prompt_block(lines)
+    if block:
+        system += "\n\n" + block
+        dialogue.mark_used(req.session_id, [ln.id for ln in lines[:1]])
     cid = _safe("history", lambda: ensure_conversation(history_vid, req.conversation_id, last_user), None) if history_vid else None
     offline_thought = th.public(candidates[0]) if candidates and prov.offline else None
     req_id = getattr(request.state, "request_id", None)
