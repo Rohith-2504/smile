@@ -47,8 +47,11 @@ def _step_up(request: Request, body: StepUp, action: str) -> None:
 @router.get("/status")
 def status(request: Request) -> dict:
     rate_limit(request, "admin", 120)
-    lu = auth.locked_until()
-    o = auth.owner()
+    try:
+        lu = auth.locked_until()
+        o = auth.owner()
+    except Exception:  # noqa: BLE001
+        return {"initialised": False, "lockedUntil": None, "mfa": False, "ipGate": settings.admin_ip_gate, "databaseDown": True}
     return {
         "initialised": o is not None,
         "lockedUntil": lu.isoformat(timespec="seconds") if lu else None,
@@ -61,9 +64,12 @@ def status(request: Request) -> dict:
 def boot(request: Request) -> dict:
     """Non-401 session + status check for /me boot so opening /me never logs a 401 in the browser console."""
     rate_limit(request, "admin", 120)
-    s = auth.session_for(request.cookies.get(auth.SESSION_COOKIE))
-    lu = auth.locked_until()
-    o = auth.owner()
+    try:
+        s = auth.session_for(request.cookies.get(auth.SESSION_COOKIE))
+        lu = auth.locked_until()
+        o = auth.owner()
+    except Exception:  # noqa: BLE001 — no password in the settings and the database is down: show the setup note
+        return {"authenticated": False, "initialised": False, "lockedUntil": None, "mfa": False, "databaseDown": True}
     return {
         "authenticated": s is not None,
         "initialised": o is not None,

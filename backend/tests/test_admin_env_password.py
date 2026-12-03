@@ -66,3 +66,17 @@ def test_tampered_or_old_cookies_are_rejected(env_pw, monkeypatch):
     assert auth.session_for(tok[:-2] + "xx") is None
     monkeypatch.setenv("SMILE_ADMIN_PASSWORD", "a-new-password-2027")  # changing the password signs everyone out
     assert auth.session_for(tok) is None
+
+
+def test_without_a_password_setting_and_no_database_the_page_shows_setup(tmp_path, monkeypatch):
+    db.reset_for_tests(tmp_path / "nopw.db")
+    monkeypatch.delenv("SMILE_ADMIN_PASSWORD", raising=False)
+    monkeypatch.delenv("SMILE_ADMIN_PASSWORD_HASH", raising=False)
+
+    def down(*a, **k):
+        raise db.DatabaseUnavailable("database unreachable")
+
+    monkeypatch.setattr(db, "q", down)
+    monkeypatch.setattr(db, "x", down)
+    r = c().get("/api/me/boot")
+    assert r.status_code == 200 and r.json()["initialised"] is False and r.json()["databaseDown"] is True

@@ -80,7 +80,7 @@ async def request_metrics(request: Request, call_next):  # outermost: route temp
 @app.exception_handler(Exception)
 async def unhandled(request: Request, exc: Exception):  # never leak stack traces
     mod = type(exc).__module__.split(".")[0]
-    if isinstance(exc, db.DatabaseUnavailable) or (mod in ("psycopg", "pymysql", "sqlite3") and "Operational" in type(exc).__name__):
+    if isinstance(exc, db.DatabaseUnavailable) or mod in ("psycopg", "pymysql", "psycopg_pool"):
         return JSONResponse(status_code=503, content={"detail": "The database isn't connected right now, so this can't be shown. Check DATABASE_URL in the hosting settings."})
     return JSONResponse(status_code=500, content={"detail": "Something went wrong on our side."})
 
