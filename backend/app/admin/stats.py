@@ -127,7 +127,7 @@ def visitors(days: int) -> dict:
         ph = ",".join("?" * len(names))
         funnel.append({"label": label, "n": _one(f"SELECT COUNT(DISTINCT session_id) FROM events WHERE name IN ({ph}) AND at >= ?", (*names, s))})
     returning = _one(
-        "SELECT COUNT(*) FROM (SELECT visitor_id FROM events WHERE visitor_id IS NOT NULL AND at >= ? GROUP BY visitor_id HAVING COUNT(DISTINCT substr(at, 1, 10)) > 1)",
+        "SELECT COUNT(*) FROM (SELECT visitor_id FROM events WHERE visitor_id IS NOT NULL AND at >= ? GROUP BY visitor_id HAVING COUNT(DISTINCT substr(at, 1, 10)) > 1) AS returning_visitors",
         (s,),
     )
     return {

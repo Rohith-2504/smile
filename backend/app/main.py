@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import logging
 import time
 from contextlib import asynccontextmanager
 
@@ -79,10 +80,26 @@ async def request_metrics(request: Request, call_next):  # outermost: route temp
 
 @app.exception_handler(Exception)
 async def unhandled(request: Request, exc: Exception):  # never leak stack traces
-    mod = type(exc).__module__.split(".")[0]
-    if isinstance(exc, db.DatabaseUnavailable) or mod in ("psycopg", "pymysql", "psycopg_pool"):
+    if _is_connection_error(exc):
         return JSONResponse(status_code=503, content={"detail": "The database isn't connected right now, so this can't be shown. Check DATABASE_URL in the hosting settings."})
+    logging.getLogger("smile").exception("unhandled error on %s", request.url.path)  # e.g. a query a database rejects
     return JSONResponse(status_code=500, content={"detail": "Something went wrong on our side."})
+
+
+# MySQL client/server errors that mean "can't reach / can't log in / connection lost" (not a bad query)
+_MYSQL_CONNECTION_ERRORS = {1040, 1045, 1129, 1130, 2002, 2003, 2005, 2006, 2013, 2055}
+
+
+def _is_connection_error(exc: Exception) -> bool:
+    if isinstance(exc, db.DatabaseUnavailable):
+        return True
+    mod, name = type(exc).__module__.split(".")[0], type(exc).__name__
+    if mod == "pymysql":
+        code = exc.args[0] if exc.args and isinstance(exc.args[0], int) else None
+        return name in ("OperationalError", "InterfaceError") and (code is None or code in _MYSQL_CONNECTION_ERRORS)
+    if mod in ("psycopg", "psycopg_pool"):
+        return name in ("OperationalError", "InterfaceError", "PoolTimeout")
+    return False
 
 
 @app.get("/api/health")
