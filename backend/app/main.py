@@ -18,7 +18,7 @@ from .admin import routes as admin_routes
 from .admin.gate import gate_middleware
 from .config import settings
 from .web import mount_website
-from .routes import chat, events, experience, history, plans, privacy, profile, thoughts
+from .routes import chat, events, experience, history, library, plans, privacy, profile, thoughts
 from .services import ai
 
 
@@ -141,6 +141,7 @@ app.include_router(plans.router)
 app.include_router(plans.invitations_router)
 app.include_router(experience.router)
 app.include_router(thoughts.router)
+app.include_router(library.router)
 app.include_router(privacy.router)
 app.include_router(profile.router)
 app.include_router(events.router)

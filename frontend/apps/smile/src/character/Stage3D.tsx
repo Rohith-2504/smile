@@ -152,12 +152,14 @@ export default function Stage3D({
   environment = "room",
   onPart,
   lookEnabled,
+  envAnimate = true,
 }: {
   instance: CharacterInstance;
   framing: Framing;
   environment?: StageEnv;
   onPart?: (p: Part) => void;
   lookEnabled: boolean;
+  envAnimate?: boolean;
 }) {
   const look = useRef<Look>({ point: null });
   const [visible, setVisible] = useState(() => (typeof document === "undefined" ? true : document.visibilityState === "visible"));
@@ -221,7 +223,7 @@ export default function Stage3D({
             <circleGeometry args={[1.6, 48]} />
             <shadowMaterial opacity={0.16} />
           </mesh>
-          <EnvironmentScene environment={environment} />
+          <EnvironmentScene environment={environment} animate={envAnimate} />
           <Character instance={instance} look={look} onPart={onPart} />
           <Framer instance={instance} framing={framing} />
           <PointerLook look={look} enabled={lookEnabled} />

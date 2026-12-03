@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Stage, reactToPart } from "../character/Stage";
 import { useMave } from "../character/MaveProvider";
 import { Drawer, Reveal } from "../ui/Chrome";
+import { CollectionBrowser } from "../ui/CollectionBrowser";
 import { Icon } from "../ui/Icon";
 import {
   CatchMaveGame,
@@ -31,21 +32,31 @@ type GameId =
   | "build_day";
 
 const GAMES: { id: GameId; title: string; text: string; tone: string; icon: string }[] = [
-  { id: "envelope", title: "Mystery Envelope", text: "Five sealed files. Pick one and see what's inside.", tone: "rose", icon: "gift" },
-  { id: "wheel", title: "Wheel of Chaos", text: "Spin for a roast, dance, song, riddle, or surprise.", tone: "peach", icon: "shuffle" },
-  { id: "detective", title: "Detective Mave", text: "Inspect clues and solve Mini Mave's silly mysteries.", tone: "lavender", icon: "sparkles" },
-  { id: "quiz", title: "How Well Do You Know Mave?", text: "Quick quiz on Mini Mave's habits and Telugish.", tone: "cream", icon: "smile" },
+  { id: "envelope", title: "Mystery Envelope", text: "Five sealed doors opening 120 hidden notes, dares, and warm prompts.", tone: "rose", icon: "gift" },
+  { id: "wheel", title: "Wheel of Chaos", text: "120 spins spanning joyful moves, chai breaks, and mini dares.", tone: "peach", icon: "shuffle" },
+  { id: "detective", title: "Detective Mave", text: "Inspect three clues across 115 mysteries and spot the culprit.", tone: "lavender", icon: "sparkles" },
+  { id: "quiz", title: "Mini Mave Quiz Arcade", text: "115 light riddles, everyday wonders, wordplay, and Telugu picks.", tone: "cream", icon: "smile" },
   { id: "catch", title: "Catch Mini Mave", text: "Tap him before he hops away! 15-second reaction game.", tone: "peach", icon: "sun" },
-  { id: "memory", title: "Memory Match", text: "Flip cards and match Mini Mave's favorite symbols.", tone: "lavender", icon: "flower" },
+  { id: "memory", title: "Memory Match", text: "Flip cards across Smile, Tea & Cafe, and Garden decks.", tone: "lavender", icon: "flower" },
   { id: "courtroom", title: "Mini Mave's Courtroom", text: "Judge Mave hears ridiculous charges. Pick your defense!", tone: "rose", icon: "chat" },
-  { id: "mave_exe", title: "Mave.exe Has Stopped", text: "Trigger a harmless fictional Mini Mave crash.", tone: "night", icon: "sparkles" },
-  { id: "adventure", title: "One-Minute Adventure", text: "Branching mini-stories with multiple endings.", tone: "cream", icon: "book" },
-  { id: "build_day", title: "Build Mini Mave's Day", text: "Pick his mood, food, accessory, and environment.", tone: "peach", icon: "shirt" },
+  { id: "mave_exe", title: "Mave.exe Has Stopped", text: "Trigger playful crash gags and pick absurd hotfix patches.", tone: "night", icon: "sparkles" },
+  { id: "adventure", title: "One-Minute Adventure", text: "105 branching mini-stories across cafes, trains, and twilight.", tone: "cream", icon: "book" },
+  { id: "build_day", title: "Build Mini Mave's Day", text: "Style his mood, snack, accessory, and environment in live 3D.", tone: "peach", icon: "shirt" },
 ];
+
+const ARCHIVES = [
+  { id: "mini_stories", label: "Mini-Stories (105)" },
+  { id: "quizzes", label: "Quizzes (115)" },
+  { id: "detective_cases", label: "Detective Cases (115)" },
+  { id: "mystery_envelope", label: "Envelopes (120)" },
+  { id: "wheel_outcomes", label: "Wheel Outcomes (120)" },
+  { id: "game_variations", label: "Game Variations (115)" },
+] as const;
 
 export function Play({ hash }: { hash: string }) {
   const { instance, controller } = useMave();
   const [open, setOpen] = useState<GameId | null>(null);
+  const [archiveCol, setArchiveCol] = useState<string>("mini_stories");
 
   useEffect(() => {
     if (GAMES.some((g) => g.id === hash)) setOpen(hash as GameId);
@@ -57,7 +68,7 @@ export function Play({ hash }: { hash: string }) {
     <div className="page play">
       <header className="page-hero">
         <p className="eyebrow">Play Arcade</p>
-        <h1 className="display">Ten little games, zero pressure.</h1>
+        <h1 className="display">Ten little games, hundreds of scenarios.</h1>
         <p className="lede">No streaks to protect, no leaderboards to stress over. Pick whatever looks fun.</p>
       </header>
 
@@ -81,6 +92,30 @@ export function Play({ hash }: { hash: string }) {
       <section className="band" style={{ marginTop: 28 }}>
         <div style={{ maxWidth: 420, margin: "0 auto" }}>
           <Stage framing="upper" onPart={(p) => controller && reactToPart(p, instance, (c) => controller.playAnimation(c))} />
+        </div>
+      </section>
+
+      <section className="band" style={{ marginTop: 28 }}>
+        <div className="stack" style={{ gap: 14 }}>
+          <div>
+            <p className="eyebrow">Explore Arcade Vault</p>
+            <h2 className="h2" style={{ margin: "4px 0 0" }}>Browse Full Game Collections</h2>
+          </div>
+          <div className="chips" role="tablist" aria-label="Arcade collections">
+            {ARCHIVES.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                role="tab"
+                aria-selected={archiveCol === a.id}
+                className={archiveCol === a.id ? "chip on" : "chip"}
+                onClick={() => setArchiveCol(a.id)}
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
+          <CollectionBrowser collection={archiveCol} initialLimit={9} />
         </div>
       </section>
 

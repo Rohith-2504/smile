@@ -79,7 +79,7 @@ const sc3 = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
 
 // ------------------------------------------------------------------ hand shapes (anatomical presets)
 export const HANDS = {
-  relaxed: { curl: 16, fingers: { Index: 10, Middle: 16, Ring: 21, Pinky: 26 }, spread: 3, thumb: { curl: 10, across: 6 } } as HandSpec,
+  relaxed: { curl: 22, fingers: { Index: 15, Middle: 21, Ring: 27, Pinky: 33 }, spread: 4, thumb: { curl: 14, across: 9 } } as HandSpec,
   open: { curl: 3, spread: 9, thumb: { curl: 0, lift: 8 } } as HandSpec,
   wave: { curl: 2, spread: 7, thumb: { curl: 0, lift: 12 } } as HandSpec,
   fist: { curl: 88, fingers: { Index: [80, 95, 60], Middle: [85, 95, 60], Ring: [88, 95, 60], Pinky: [90, 95, 60] }, thumb: { curl: 45, across: 30 } } as HandSpec,
@@ -110,19 +110,20 @@ export const blendHand = (a: HandSpec, b: HandSpec, u: number): HandSpec => {
 };
 
 // ------------------------------------------------------------------ shared body layers
-/** Living stance: breathing, tiny sway, weight a little on one leg, gaze level. `k` scales motion. */
+/** Living stance: breathing, tiny sway, natural weight shift, relaxed shoulders. `k` scales motion. */
 export function stance(r: PoseRig, t: number, k = 1, weight = 0): void {
   const br = wave(t, per(r, 4.6)) * k; // breath
   const sway = wave(t, per(r, 9.2), 0.25) * k;
-  r.hips([0.012 * sway + weight * 0.03, -0.004 * Math.abs(weight) + 0.002 * br, 0], [0, 1.2 * sway, -1.6 * sway - weight * 3]);
-  r.spine([0.8 * br - 0.5, -1 * sway, 1.5 * sway + weight * 3.5]);
-  r.look([-0.6 * br + 0.4 * wave(t, per(r, 6.9), 0.1) * k, 1.4 * wave(t, per(r, 11.5)) * k, -0.8 * sway - weight * 1.5]);
-  r.shoulder(1, 1.2 * (br + 1) * 0.5);
-  r.shoulder(-1, 1.2 * (br + 1) * 0.5);
+  const effW = weight === 0 ? 0.22 * k : weight;
+  r.hips([0.01 * sway + effW * 0.028, -0.004 * Math.abs(effW) + 0.002 * br, 0], [0, 1.1 * sway + effW * 1.4, -1.4 * sway - effW * 2.8]);
+  r.spine([0.9 * br - 0.6, -0.9 * sway - effW * 0.8, 1.3 * sway + effW * 3.2]);
+  r.look([-0.6 * br + 0.4 * wave(t, per(r, 6.9), 0.1) * k, 1.4 * wave(t, per(r, 11.5)) * k, -0.8 * sway - effW * 1.4]);
+  r.shoulder(1, -2.4 + 0.55 * (br + 1) * 0.5, 0.9);
+  r.shoulder(-1, -2.4 + 0.55 * (br + 1) * 0.5, 0.9);
   // relaxed knee on the unweighted leg
-  if (weight) {
-    const s: Side = weight > 0 ? -1 : 1;
-    r.leg(s, { move: [0, 0.012 * Math.abs(weight), 0.02 * Math.abs(weight)], footRot: [0, -s * 6 * Math.abs(weight), 0] });
+  if (effW) {
+    const s: Side = effW > 0 ? -1 : 1;
+    r.leg(s, { move: [0, 0.008 * Math.abs(effW), 0.015 * Math.abs(effW)], footRot: [0, -s * 5 * Math.abs(effW), 0] });
   }
 }
 export function relaxedArms(r: PoseRig, t: number, k = 1): void {

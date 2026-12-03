@@ -5,6 +5,7 @@ import { track } from "../lib/analytics";
 import { reducedMotion, setPrefs, usePrefs } from "../lib/prefs";
 import { onLink } from "../lib/router";
 import { useAsync } from "../ui/Chrome";
+import { CollectionBrowser } from "../ui/CollectionBrowser";
 import { Icon } from "../ui/Icon";
 import { ThoughtCard, thoughtAsText } from "../ui/ThoughtCard";
 
@@ -17,6 +18,8 @@ export function Thoughts({ query }: { query: URLSearchParams }) {
   const today = useAsync(() => api.thoughtToday(), []);
   const [cat, setCat] = useState<string>(() => query.get("category") ?? "all");
   const [search, setSearch] = useState("");
+  const [viewMode, setViewMode] = useState<"book" | "grid" | "poems">("book");
+  const [gridPage, setGridPage] = useState(1);
   const [index, setIndex] = useState(0);
   const [dir, setDir] = useState(1);
   const [shareMsg, setShareMsg] = useState<string | null>(null);
@@ -109,36 +112,98 @@ export function Thoughts({ query }: { query: URLSearchParams }) {
   return (
     <div className="page thoughts-page">
       <header className="page-hero">
-        <p className="eyebrow">Little Thoughts ♡</p>
+        <p className="eyebrow">Little Thoughts ♡ · {all.data?.length ?? 220}+ entries</p>
         <h1 className="display">Little Thoughts ♡</h1>
-        <p className="lede">Poetry, quotes, shayari and a few thoughts from Mini Mave.</p>
+        <p className="lede">Poetry, quotes, shayari and quiet reminders from Mini Mave.</p>
       </header>
 
+      <div className="chips" role="tablist" aria-label="Reading mode" style={{ marginBottom: 14 }}>
+        <button type="button" role="tab" aria-selected={viewMode === "book"} className={viewMode === "book" ? "chip on" : "chip"} onClick={() => setViewMode("book")}>
+          Reading Book
+        </button>
+        <button type="button" role="tab" aria-selected={viewMode === "grid"} className={viewMode === "grid" ? "chip on" : "chip"} onClick={() => setViewMode("grid")}>
+          Browse Archive ({list.length})
+        </button>
+        <button type="button" role="tab" aria-selected={viewMode === "poems"} className={viewMode === "poems" ? "chip on" : "chip"} onClick={() => setViewMode("poems")}>
+          Poems &amp; Shayari (120)
+        </button>
+      </div>
+
+      {viewMode === "poems" ? (
+        <section className="band">
+          <CollectionBrowser
+            collection="poems_shayari"
+            title="Original Short Poems & Shayari"
+            subtitle="120 original couplets, haikus, Telugu verses, and short sketches written for Smile."
+            initialLimit={12}
+          />
+        </section>
+      ) : (
+        <>
       <div className="row" style={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
         <nav className="cat-nav" aria-label="Categories" style={{ margin: 0 }}>
-          <button className={cat === "all" ? "chip on" : "chip"} aria-pressed={cat === "all"} onClick={() => setCat("all")}>
-            All
+          <button className={cat === "all" ? "chip on" : "chip"} aria-pressed={cat === "all"} onClick={() => { setCat("all"); setGridPage(1); }}>
+            All ({all.data?.length ?? 0})
           </button>
           {(cats.data ?? []).filter((c) => c.count > 0).map((c) => (
-            <button key={c.id} className={cat === c.id ? "chip on" : "chip"} aria-pressed={cat === c.id} onClick={() => setCat(c.id)} title={c.blurb}>
-              {c.label}
+            <button key={c.id} className={cat === c.id ? "chip on" : "chip"} aria-pressed={cat === c.id} onClick={() => { setCat(c.id); setGridPage(1); }} title={c.blurb}>
+              {c.label} ({c.count})
             </button>
           ))}
-          <button className={cat === FAV ? "chip on" : "chip"} aria-pressed={cat === FAV} onClick={() => setCat(FAV)}>
+          <button className={cat === FAV ? "chip on" : "chip"} aria-pressed={cat === FAV} onClick={() => { setCat(FAV); setGridPage(1); }}>
             <Icon name="heart" size={14} filled={cat === FAV} /> Saved ({prefs.favorites.length})
           </button>
         </nav>
         <input
           type="search"
           value={search}
-          onChange={(e) => { setSearch(e.target.value); setIndex(0); }}
+          onChange={(e) => { setSearch(e.target.value); setIndex(0); setGridPage(1); }}
           placeholder="Search thoughts…"
           aria-label="Search thoughts"
           style={{ padding: "8px 14px", borderRadius: 999, border: "1px solid var(--line)", background: "var(--card)", minWidth: 200 }}
         />
       </div>
 
-      {list.length >= 2 && (
+      {viewMode === "grid" && (
+        <section className="band" style={{ marginBottom: 24 }}>
+          <div className="lib-grid">
+            {list.slice((gridPage - 1) * 12, gridPage * 12).map((t) => {
+              const idxInList = list.findIndex((x) => x.id === t.id);
+              return (
+                <div key={t.id} className="lib-card">
+                  <div className="lib-card-top">
+                    <span className="lib-card-cat">{label(t.category)}</span>
+                    <button
+                      type="button"
+                      className="btn ghost sm"
+                      onClick={() => {
+                        setIndex(idxInList >= 0 ? idxInList : 0);
+                        setViewMode("book");
+                      }}
+                    >
+                      Open in book →
+                    </button>
+                  </div>
+                  <ThoughtCard t={t} size="sm" />
+                </div>
+              );
+            })}
+          </div>
+          {list.length > 12 && (
+            <div className="lib-pagination" style={{ marginTop: 14 }}>
+              <span className="lib-page-info muted small">
+                Page {gridPage} of {Math.ceil(list.length / 12)} · {list.length} total thoughts
+              </span>
+              <div className="row gap-xs">
+                <button type="button" className="btn ghost sm" disabled={gridPage <= 1} onClick={() => setGridPage((p) => p - 1)}>Previous</button>
+                <button type="button" className="btn ghost sm" disabled={gridPage >= Math.ceil(list.length / 12)} onClick={() => setGridPage((p) => p + 1)}>Next</button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {viewMode === "book" && list.length >= 2 && (
         <div className="thoughts-showcase">
           {list.slice(0, 2).map((t) => (
             <ThoughtCard key={t.id} t={t} size="sm" />
@@ -228,6 +293,8 @@ export function Thoughts({ query }: { query: URLSearchParams }) {
           </p>
         )}
       </section>
+      </>
+      )}
 
       <p className="fine center attribution-note">
         Lines by real poets and writers are short excerpts, checked against a source before they appear here. Anything not by a known author is marked

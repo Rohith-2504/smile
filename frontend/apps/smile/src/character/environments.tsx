@@ -466,12 +466,11 @@ export function CafeScene() {
   );
 }
 
-function GrassTufts({ rainy }: { rainy: boolean }) {
+function GrassTufts({ rainy, animate }: { rainy: boolean; animate: boolean }) {
   const ref = useRef<InstancedMesh>(null);
-  const count = 800;
+  const count = 720;
 
   const { geo, baseTransforms } = useMemo(() => {
-    // Tapered curved grass blade triangle strip
     const g = new BufferGeometry();
     const verts = new Float32Array([
       -0.025, 0, 0,
@@ -486,7 +485,6 @@ function GrassTufts({ rainy }: { rainy: boolean }) {
 
     const list: { x: number; z: number; rotY: number; scaleY: number }[] = [];
     for (let i = 0; i < count; i++) {
-      // Scatter around yard while keeping central stone path clear under Maverick
       const angle = Math.random() * Math.PI * 2;
       const rad = 0.75 + Math.random() * 5.2;
       const x = Math.cos(angle) * rad;
@@ -497,9 +495,27 @@ function GrassTufts({ rainy }: { rainy: boolean }) {
     return { geo: g, baseTransforms: list };
   }, []);
 
+  useEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const dummy = new Matrix4();
+    const rot = new Matrix4();
+    const scl = new Matrix4();
+    for (let i = 0; i < baseTransforms.length; i++) {
+      const b = baseTransforms[i];
+      dummy.makeTranslation(b.x, 0, b.z);
+      rot.makeRotationY(b.rotY);
+      scl.makeScale(1, b.scaleY, 1);
+      dummy.multiply(rot).multiply(scl);
+      mesh.setMatrixAt(i, dummy);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  }, [baseTransforms]);
+
   useEffect(() => () => geo.dispose(), [geo]);
 
   useFrame(({ clock }) => {
+    if (!animate) return;
     const mesh = ref.current;
     if (!mesh) return;
     const t = clock.getElapsedTime();
@@ -508,7 +524,7 @@ function GrassTufts({ rainy }: { rainy: boolean }) {
     const scl = new Matrix4();
     for (let i = 0; i < baseTransforms.length; i++) {
       const b = baseTransforms[i];
-      const sway = Math.sin(t * (rainy ? 2.8 : 1.5) + b.x * 0.9 + b.z * 0.7) * (rainy ? 0.18 : 0.08);
+      const sway = Math.sin(t * (rainy ? 1.25 : 0.75) + b.x * 0.8 + b.z * 0.6) * (rainy ? 0.045 : 0.028);
       dummy.makeTranslation(b.x, 0, b.z);
       rot.makeRotationY(b.rotY + sway);
       scl.makeScale(1, b.scaleY, 1);
@@ -525,9 +541,9 @@ function GrassTufts({ rainy }: { rainy: boolean }) {
   );
 }
 
-function RainStreaks() {
+function RainStreaks({ animate }: { animate: boolean }) {
   const ref = useRef<LineSegments>(null);
-  const count = 650;
+  const count = 300;
   const geo = useMemo(() => {
     const g = new BufferGeometry();
     const pos = new Float32Array(count * 6);
@@ -535,11 +551,11 @@ function RainStreaks() {
       const x = (Math.random() - 0.5) * 10;
       const y = Math.random() * 6.5;
       const z = (Math.random() - 0.5) * 8 - 0.5;
-      const streak = 0.24 + Math.random() * 0.14;
+      const streak = 0.18 + Math.random() * 0.12;
       pos[i * 6] = x;
       pos[i * 6 + 1] = y;
       pos[i * 6 + 2] = z;
-      pos[i * 6 + 3] = x - 0.025;
+      pos[i * 6 + 3] = x - 0.018;
       pos[i * 6 + 4] = y + streak;
       pos[i * 6 + 5] = z;
     }
@@ -550,12 +566,13 @@ function RainStreaks() {
   useEffect(() => () => geo.dispose(), [geo]);
 
   useFrame((_, dt) => {
+    if (!animate) return;
     const lines = ref.current;
     if (!lines) return;
     const attr = lines.geometry.getAttribute("position") as BufferAttribute;
     const arr = attr.array as Float32Array;
-    const fall = Math.min(dt, 0.05) * 8.2;
-    const wind = -Math.min(dt, 0.05) * 0.55;
+    const fall = Math.min(dt, 0.05) * 6.8;
+    const wind = -Math.min(dt, 0.05) * 0.35;
     for (let i = 0; i < count; i++) {
       arr[i * 6] += wind;
       arr[i * 6 + 3] += wind;
@@ -565,7 +582,7 @@ function RainStreaks() {
         const len = arr[i * 6 + 4] - arr[i * 6 + 1];
         const x = (Math.random() - 0.5) * 10;
         arr[i * 6] = x;
-        arr[i * 6 + 3] = x - 0.025;
+        arr[i * 6 + 3] = x - 0.018;
         arr[i * 6 + 1] = 6.5;
         arr[i * 6 + 4] = 6.5 + len;
       }
@@ -575,12 +592,12 @@ function RainStreaks() {
 
   return (
     <lineSegments ref={ref} geometry={geo}>
-      <lineBasicMaterial color="#cde0f5" transparent opacity={0.55} />
+      <lineBasicMaterial color="#d2e3f5" transparent opacity={0.4} />
     </lineSegments>
   );
 }
 
-export function GardenScene({ rainy }: { rainy: boolean }) {
+export function GardenScene({ rainy, animate = true }: { rainy: boolean; animate?: boolean }) {
   const assets = useMemo(() => {
     const lawn = createMeadowGround(rainy);
     const stone = createStoneTexture(rainy);
@@ -617,7 +634,7 @@ export function GardenScene({ rainy }: { rainy: boolean }) {
       </mesh>
 
       {/* Swaying 3D grass blades */}
-      <GrassTufts rainy={rainy} />
+      <GrassTufts rainy={rainy} animate={animate} />
 
       {/* Natural slate flagstone courtyard path (glistening when rainy) */}
       {[
@@ -717,14 +734,14 @@ export function GardenScene({ rainy }: { rainy: boolean }) {
         tint={rainy ? "#4d6b47" : undefined}
       />
 
-      {rainy && <RainStreaks />}
+      {rainy && <RainStreaks animate={animate} />}
     </group>
   );
 }
 
-export function EnvironmentScene({ environment }: { environment: StageEnv }) {
+export function EnvironmentScene({ environment, animate = true }: { environment: StageEnv; animate?: boolean }) {
   if (environment === "cafe") return <CafeScene />;
-  if (environment === "garden" || environment === "rainy") return <GardenScene rainy={environment === "rainy"} />;
+  if (environment === "garden" || environment === "rainy") return <GardenScene rainy={environment === "rainy"} animate={animate} />;
   return (
     <>
       <pointLight position={[0.15, 3.0, -1.0]} intensity={2.2} distance={10} color="#fff1dc" />

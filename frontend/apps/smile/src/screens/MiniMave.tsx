@@ -8,6 +8,7 @@ import { track } from "../lib/analytics";
 import { setPrefs, usePrefs } from "../lib/prefs";
 import { MAVE_TABS, navigate, type MaveTab } from "../lib/router";
 import { useAsync } from "../ui/Chrome";
+import { CollectionBrowser } from "../ui/CollectionBrowser";
 import { Icon } from "../ui/Icon";
 import { ChatPanel } from "./ChatPanel";
 
@@ -137,6 +138,46 @@ function WardrobePanel({ cfg }: { cfg: CharacterConfig | null }) {
       <h3 className="panel-title">Props</h3>
       <p className="muted small">Props appear only when you switch them on — nothing shows up on its own.</p>
       <ItemToggles items={cfg.props.filter((p) => p.id !== "prop_seat")} usable={usable} toggle={toggle} />
+      <hr style={{ border: 0, borderTop: "1px solid var(--line)", margin: "18px 0" }} />
+      <CollectionBrowser
+        collection="outfits"
+        title="Curated Style Lookbook (110)"
+        subtitle="Try full outfit + accessory combinations in live 3D."
+        actionLabel="Try Style"
+        initialLimit={6}
+        onAction={(item) => {
+          const outfitId = typeof item.meta?.outfitId === "string" ? item.meta.outfitId : "signature";
+          controller?.setOutfit(outfitId);
+          controller?.playAnimation("turn");
+          force((n) => n + 1);
+        }}
+      />
+      <hr style={{ border: 0, borderTop: "1px solid var(--line)", margin: "18px 0" }} />
+      <CollectionBrowser
+        collection="accessories"
+        title="Accessories & Editions (105)"
+        subtitle="Curated everyday eyewear, music gear, and desk companions."
+        actionLabel="Wear / Equip"
+        initialLimit={6}
+        onAction={(item) => {
+          const accKey = typeof item.meta?.acc === "string" ? item.meta.acc : "";
+          const map: Record<string, string> = {
+            glasses: "acc_glasses",
+            headphones: "acc_headphones",
+            watches: "acc_watch",
+            coffee: "prop_coffee_cup",
+            book: "prop_book",
+            guitar: "prop_guitar",
+          };
+          const node = map[accKey];
+          if (node) {
+            if (node.startsWith("prop_")) instance?.setProp(node, true);
+            else controller?.setAccessory(node, true);
+            controller?.playAnimation("look_around");
+            force((n) => n + 1);
+          }
+        }}
+      />
     </div>
   );
 }
@@ -182,6 +223,20 @@ function ExpressionsPanel() {
           Blink
         </button>
       </div>
+      <hr style={{ border: 0, borderTop: "1px solid var(--line)", margin: "18px 0" }} />
+      <CollectionBrowser
+        collection="expressions_moods"
+        title="Expressions & Mood Presets (110)"
+        subtitle="Preview nuanced mood & facial expression combinations."
+        actionLabel="Set Mood"
+        initialLimit={6}
+        onAction={(item) => {
+          const exp = typeof item.meta?.mood === "string" ? item.meta.mood : "happy";
+          const clip = typeof item.meta?.clip === "string" ? item.meta.clip : "wave";
+          controller?.setExpression(exp in (instance?.manifest.expressions ?? {}) ? exp : "happy", 5000);
+          controller?.playAnimation(clip, { forMs: 4000 });
+        }}
+      />
     </div>
   );
 }
@@ -218,13 +273,25 @@ function AnimationsPanel({ disabled }: { disabled: string[] }) {
           Calmer idle (fewer little gestures)
         </label>
       </div>
+      <hr style={{ border: 0, borderTop: "1px solid var(--line)", margin: "18px 0" }} />
+      <CollectionBrowser
+        collection="character_actions"
+        title="Character Actions & Choreographies (110)"
+        subtitle="Trigger waves, dances, gentle nods, and playful reactions."
+        actionLabel="Play Action"
+        initialLimit={6}
+        onAction={(item) => {
+          const clip = typeof item.meta?.clip === "string" ? item.meta.clip : "wave";
+          controller?.playAnimation(clip, { forMs: 5000 });
+        }}
+      />
     </div>
   );
 }
 
 const SONG_KIND: Record<string, string> = { silly: "Silly", "cheer-up": "Cheer-up", goodnight: "Goodnight", "good-morning": "Good morning", celebration: "Celebration" };
 function ActivitiesPanel({ music }: { music: boolean }) {
-  const { instance, snapshot } = useMave();
+  const { instance, controller, snapshot } = useMave();
   const prefs = usePrefs();
   const moments = instance?.manifest.moments ?? [];
   const playing = snapshot?.audio.kind === "song" && snapshot.audio.state !== "idle" ? snapshot.audio.id : null;
@@ -285,6 +352,15 @@ function ActivitiesPanel({ music }: { music: boolean }) {
       </label>
       </>
       )}
+      <hr style={{ border: 0, borderTop: "1px solid var(--line)", margin: "18px 0" }} />
+      <CollectionBrowser
+        collection="challenges"
+        title="Mini Mave Challenges (120)"
+        subtitle="Short mindful, creative, and kindness micro-missions."
+        actionLabel="Cheer Me On"
+        initialLimit={6}
+        onAction={() => controller?.playAnimation("clap", { forMs: 4000 })}
+      />
     </div>
   );
 }

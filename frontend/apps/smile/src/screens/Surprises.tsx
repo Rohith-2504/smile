@@ -6,6 +6,7 @@ import { track } from "../lib/analytics";
 import { reducedMotion, usePrefs } from "../lib/prefs";
 import { onLink } from "../lib/router";
 import { Reveal, useAsync } from "../ui/Chrome";
+import { CollectionBrowser } from "../ui/CollectionBrowser";
 import { Icon } from "../ui/Icon";
 import { ThoughtCard } from "../ui/ThoughtCard";
 import { FunExtras } from "./FunExtras";
@@ -14,6 +15,7 @@ export function Surprises() {
   const acts = useAsync(() => api.activities(), []);
   const hasChar = useHasCharacter();
   const site = useSite();
+  const [vaultTab, setVaultTab] = useState<"surprises" | "challenges" | "poems_shayari">("surprises");
   return (
     <div className="page surprises">
       <header className="page-hero">
@@ -64,6 +66,33 @@ export function Surprises() {
         </Reveal>
       </div>
       <FunExtras />
+      <section className="band" style={{ marginTop: 28 }}>
+        <div className="stack" style={{ gap: 14 }}>
+          <div>
+            <p className="eyebrow">Expanded Archive</p>
+            <h2 className="h2" style={{ margin: "4px 0 0" }}>Surprises, Challenges &amp; Short Verses</h2>
+          </div>
+          <div className="chips" role="tablist">
+            {[
+              ["surprises", "Surprises (165)"],
+              ["challenges", "Micro-Challenges (120)"],
+              ["poems_shayari", "Poems & Shayari (120)"],
+            ].map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={vaultTab === id}
+                className={vaultTab === id ? "chip on" : "chip"}
+                onClick={() => setVaultTab(id as "surprises" | "challenges" | "poems_shayari")}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <CollectionBrowser collection={vaultTab} initialLimit={9} />
+        </div>
+      </section>
     </div>
   );
 }

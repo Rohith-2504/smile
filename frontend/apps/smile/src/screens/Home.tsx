@@ -250,16 +250,6 @@ export function Home() {
 
           {/* Right Panel: Live Chat with Mini Mave */}
           <aside className="studio-chat-col" aria-label="Chat with Mini Mave">
-            <div className="studio-header" style={{ marginBottom: 4 }}>
-              <div className="studio-avatar">😄</div>
-              <div>
-                <div style={{ fontWeight: 600 }}>Chat with Mini Mave ♡</div>
-                <div className="muted" style={{ fontSize: "0.78rem" }}>
-                  <span className="status-dot" />
-                  Online
-                </div>
-              </div>
-            </div>
             <ChatPanel disabledClips={cfg.data?.disabledClips ?? []} />
           </aside>
         </div>

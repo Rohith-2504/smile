@@ -14,19 +14,30 @@ FIELDS = ("category", "language", "text", "original_script", "transliteration", 
 
 
 def seed_if_empty() -> int:
-    if db.q("SELECT 1 FROM thoughts LIMIT 1"):
-        return 0
-    now = db.now()
-    for t in THOUGHTS:
-        row = {k: t.get(k, "") for k in FIELDS}
-        row["verified"] = int(bool(t.get("verified", False)))
-        row["published"] = int(t.get("published", True))
-        row["featured"] = int(t.get("featured", False))
-        db.x(
-            f"INSERT INTO thoughts ({', '.join(FIELDS)}, created_at, updated_at, created_by) VALUES ({', '.join('?' * len(FIELDS))}, ?, ?, 'seed')",
-            (*[row[k] for k in FIELDS], now, now),
-        )
-    return len(THOUGHTS)
+    existing = {r["text"] for r in db.q("SELECT text FROM thoughts")}
+    missing = [t for t in THOUGHTS if t.get("text", "") not in existing]
+    inserted = 0
+    if missing:
+        now = db.now()
+        cols = f"({', '.join(FIELDS)}, created_at, updated_at, created_by)"
+        row_ph = f"({', '.join('?' * len(FIELDS))}, ?, ?, 'seed')"
+        chunk = 50
+        for i in range(0, len(missing), chunk):
+            batch = missing[i : i + chunk]
+            sql = f"INSERT INTO thoughts {cols} VALUES {', '.join([row_ph] * len(batch))}"
+            params: list = []
+            for t in batch:
+                row = {k: t.get(k, "") for k in FIELDS}
+                row["verified"] = int(bool(t.get("verified", False)))
+                row["published"] = int(t.get("published", True))
+                row["featured"] = int(t.get("featured", False))
+                params.extend([*[row[k] for k in FIELDS], now, now])
+            db.x(sql, params)
+            inserted += len(batch)
+    from .library import seed_library_if_empty
+
+    seed_library_if_empty()
+    return inserted
 
 
 def credit(r: dict) -> str:

@@ -7,7 +7,7 @@
  * (motion.ts), add the character's own mocap performance, and register props/accessories/furniture as
  * lazily-created scene objects (objects.ts). Only Mini Mave is in the scene until something is requested.
  */
-import { Box3, Color, DoubleSide, Group, Matrix4, Mesh, MeshPhysicalMaterial, Vector3, type AnimationClip, type Bone, type Material, type Object3D, type SkinnedMesh } from "three";
+import { Box3, CanvasTexture, Color, DoubleSide, Group, Matrix4, Mesh, MeshPhysicalMaterial, RepeatWrapping, Vector3, type AnimationClip, type Bone, type Material, type Object3D, type SkinnedMesh } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { buildClips } from "./clips";
@@ -182,10 +182,81 @@ export async function loadMiniMave(baseUrl: string): Promise<MiniMaveSource> {
 /** Legacy clips that are not carried over (they belonged to the old cartoon rig or to removed pets). */
 const LEGACY_DROPPED = new Set(["look_cat", "look_dog", "sleep", "sit", "stand", "laptop_type", "laptop_think", "book_read", "relax_lean_back"]);
 
-/** Character Creator materials → clean real-time materials (cut-out hair/lashes, matte scalp, no stray metal). */
+let _cottonBump: CanvasTexture | null = null;
+let _denimBump: CanvasTexture | null = null;
+
+function fabricBump(kind: "cotton" | "denim"): CanvasTexture | undefined {
+  if (typeof document === "undefined") return undefined;
+  if (kind === "cotton" && _cottonBump) return _cottonBump;
+  if (kind === "denim" && _denimBump) return _denimBump;
+  const c = document.createElement("canvas");
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext("2d");
+  if (!ctx) return undefined;
+  ctx.fillStyle = "#808080";
+  ctx.fillRect(0, 0, 64, 64);
+  if (kind === "cotton") {
+    for (let y = 0; y < 64; y += 2) {
+      ctx.fillStyle = y % 4 === 0 ? "rgba(255,255,255,0.14)" : "rgba(0,0,0,0.12)";
+      ctx.fillRect(0, y, 64, 1);
+    }
+    for (let x = 0; x < 64; x += 2) {
+      ctx.fillStyle = x % 4 === 0 ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)";
+      ctx.fillRect(x, 0, 1, 64);
+    }
+  } else {
+    ctx.strokeStyle = "rgba(255,255,255,0.22)";
+    ctx.lineWidth = 1;
+    for (let i = -64; i < 128; i += 4) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + 64, 64);
+      ctx.stroke();
+    }
+  }
+  const t = new CanvasTexture(c);
+  t.wrapS = RepeatWrapping;
+  t.wrapT = RepeatWrapping;
+  t.repeat.set(kind === "cotton" ? 18 : 24, kind === "cotton" ? 18 : 24);
+  if (kind === "cotton") _cottonBump = t;
+  else _denimBump = t;
+  return t;
+}
+
+/** Character Creator materials → clean real-time materials (cut-out hair/lashes, soft woven fabrics, no stray metal). */
 function fixMaterial(m: MeshPhysicalMaterial) {
   const n = m.name || "";
   if ("metalness" in m) m.metalness = 0;
+  if (/Fit_shirts/i.test(n)) {
+    m.roughness = Math.max(m.roughness ?? 0.7, 0.88);
+    const bump = fabricBump("cotton");
+    if (bump && !m.bumpMap) {
+      m.bumpMap = bump;
+      m.bumpScale = 0.008;
+    }
+    if ("sheen" in m) {
+      m.sheen = 0.35;
+      m.sheenRoughness = 0.85;
+      m.sheenColor = new Color("#f7efe4");
+    }
+  }
+  if (/Slim_Jeans/i.test(n)) {
+    m.roughness = Math.max(m.roughness ?? 0.7, 0.9);
+    const bump = fabricBump("denim");
+    if (bump && !m.bumpMap) {
+      m.bumpMap = bump;
+      m.bumpScale = 0.012;
+    }
+    if ("sheen" in m) {
+      m.sheen = 0.22;
+      m.sheenRoughness = 0.9;
+      m.sheenColor = new Color("#dce6f2");
+    }
+  }
+  if (/Canvas_shoes/i.test(n)) {
+    m.roughness = Math.max(m.roughness ?? 0.6, 0.76);
+  }
   if (/Hair|Eyelash/i.test(n)) {
     m.transparent = false;
     m.alphaTest = /Hair/i.test(n) ? 0.6 : 0.4; // hair: solid core only; the soft pass adds the strand edges

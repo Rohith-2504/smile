@@ -320,10 +320,32 @@ export function ThoughtsPage() {
                 <p className="empty">Nothing here.</p>
               )}
             </Card>
+            <LibraryInventoryCard />
           </div>
         )}
       </Loadable>
     </Page>
+  );
+}
+
+function LibraryInventoryCard() {
+  const lib = useData(async () => {
+    const r = await fetch("/api/library/summary", { credentials: "same-origin" });
+    if (!r.ok) throw new Error("Could not load content library summary.");
+    return (await r.json()) as { id: string; label: string; description: string; count: number }[];
+  }, []);
+  return (
+    <Card wide title="Expanded Content Library (18 Collections)">
+      <Loadable state={lib}>
+        {(rows) => (
+          <DataTable
+            head={["Collection", "Description", "Entries"]}
+            align={["l", "l", "r"]}
+            rows={rows.map((r) => [r.label, r.description, r.count.toLocaleString()])}
+          />
+        )}
+      </Loadable>
+    </Card>
   );
 }
 

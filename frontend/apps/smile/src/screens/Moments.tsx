@@ -6,6 +6,7 @@ import { track } from "../lib/analytics";
 import { reducedMotion, usePrefs } from "../lib/prefs";
 import { navigate, onLink } from "../lib/router";
 import { Drawer, Reveal, useAsync } from "../ui/Chrome";
+import { CollectionBrowser } from "../ui/CollectionBrowser";
 import { Icon } from "../ui/Icon";
 import { ThoughtCard } from "../ui/ThoughtCard";
 
@@ -90,10 +91,28 @@ export function Moments({ hash }: { hash: string }) {
         ) : (
           <>
             {open === "happiness" && <Generator items={acts.data.happiness} again="Another one" id="happiness" />}
-            {open === "questions" && <Generator items={acts.data.funQuestions} again="Next question" id="questions" serif />}
-            {open === "compliments" && <Generator items={acts.data.compliments} again="Another" id="compliments" serif />}
+            {open === "questions" && (
+              <div className="stack">
+                <Generator items={acts.data.funQuestions} again="Next question" id="questions" serif />
+                <hr style={{ border: 0, borderTop: "1px solid var(--line)" }} />
+                <CollectionBrowser collection="conversation_starters" title="More Fun Questions & Starters (165)" initialLimit={6} />
+              </div>
+            )}
+            {open === "compliments" && (
+              <div className="stack">
+                <Generator items={acts.data.compliments} again="Another" id="compliments" serif />
+                <hr style={{ border: 0, borderTop: "1px solid var(--line)" }} />
+                <CollectionBrowser collection="compliments" title="120 Sincere Compliments & Notes" initialLimit={6} />
+              </div>
+            )}
             {open === "moods" && <MoodCorner data={acts.data} />}
-            {open === "challenges" && <Challenges data={acts.data} />}
+            {open === "challenges" && (
+              <div className="stack">
+                <Challenges data={acts.data} />
+                <hr style={{ border: 0, borderTop: "1px solid var(--line)" }} />
+                <CollectionBrowser collection="challenges" title="All 120 Mini Mave Challenges" initialLimit={6} />
+              </div>
+            )}
             {open === "quiz" && <Quiz data={acts.data} />}
             {open === "would_you_rather" && <WouldYouRather pairs={acts.data.wouldYouRather} />}
             {open === "emoji_riddles" && <EmojiRiddles riddles={acts.data.emojiRiddles} />}

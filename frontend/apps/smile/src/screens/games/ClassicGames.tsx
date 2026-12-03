@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMave } from "../../character/MaveProvider";
-import { api, TAB_SESSION } from "../../lib/api";
+import { api, TAB_SESSION, type LibraryEntry } from "../../lib/api";
+import { Drawer } from "../../ui/Chrome";
+import { CollectionBrowser } from "../../ui/CollectionBrowser";
+import { useLibraryDeck } from "./useLibraryDeck";
 
-// ---------------- 1. Mystery Envelope ----------------
+// ---------------- 1. Mystery Envelope (120 notes backed by /api/library/mystery_envelope) ----------------
 const ENVELOPES = [
   { id: "conf", label: "Highly confidential", color: "var(--rose-wash)" },
   { id: "dont", label: "Do not open", color: "var(--peach-wash)" },
@@ -10,36 +13,42 @@ const ENVELOPES = [
   { id: "secret", label: "Madam's secret file", color: "var(--cream)" },
   { id: "risk", label: "Open at your own risk", color: "var(--rose-wash)" },
 ];
-const ENVELOPE_OUTCOMES = [
-  { kind: "Funny message", text: "Breaking news: local legend spotted smiling at their screen. Witnesses say it's adorable. 😂", anim: "laugh" },
-  { kind: "Compliment", text: "Honestly? Your vibe makes even a random Tuesday feel like a weekend.", anim: "celebrate" },
-  { kind: "Silly challenge", text: "30-second mission: drink two sips of water and pretend you're in a dramatic slow-motion movie.", anim: "clap" },
-  { kind: "Mini riddle", text: "Riddle: I have keys but no locks, space but no room. You can enter, but can't go outside. (Answer: A keyboard!)", anim: "thinking" },
-  { kind: "Short poem", text: "Chai is warm, the sky is wide, / No need to rush the afternoon tide.", anim: "wave" },
-  { kind: "Surprise dance", text: "Arrey! You unlocked Mini Mave's emergency goofy dance! 💃", anim: "dance_goofy" },
-  { kind: "Thoughtful note", text: "You don't have to earn rest. Take a breath — you're doing fine.", anim: "wave" },
-];
+
+const FALLBACK_ENVELOPE = {
+  title: "Breaking Warm News",
+  category: "warm_dare",
+  body: "You don't have to earn a calm five minutes. Take one slow sip of water right now.",
+  anim: "wave",
+};
 
 export function MysteryEnvelopeGame() {
   const { controller } = useMave();
+  const deck = useLibraryDeck("mystery_envelope", undefined, 16);
   const [opened, setOpened] = useState<string | null>(null);
-  const [outcome, setOutcome] = useState<(typeof ENVELOPE_OUTCOMES)[number] | null>(null);
-  const [used, setUsed] = useState<number[]>([]);
+  const [outcome, setOutcome] = useState<{ kind: string; title: string; text: string } | null>(null);
+  const [browseOpen, setBrowseOpen] = useState(false);
 
-  const pickEnvelope = (id: string) => {
+  const revealItem = (id: string, picked: LibraryEntry | null) => {
     setOpened(id);
-    const pool = ENVELOPE_OUTCOMES.map((_, i) => i).filter((i) => !used.includes(i));
-    const idx = (pool.length ? pool : ENVELOPE_OUTCOMES.map((_, i) => i))[Math.floor(Math.random() * (pool.length || ENVELOPE_OUTCOMES.length))];
-    setUsed((prev) => (pool.length ? [...prev, idx] : [idx]));
-    const res = ENVELOPE_OUTCOMES[idx];
-    setOutcome(res);
-    controller?.playAnimation(res.anim, { forMs: 5000 });
+    if (picked) {
+      setOutcome({ kind: picked.category.replace(/_/g, " "), title: picked.title, text: picked.body });
+      const clip = picked.mood === "playful" ? "laugh" : picked.mood === "caring" ? "wave" : "celebrate";
+      controller?.playAnimation(clip, { forMs: 5000 });
+    } else {
+      setOutcome({ kind: FALLBACK_ENVELOPE.category, title: FALLBACK_ENVELOPE.title, text: FALLBACK_ENVELOPE.body });
+      controller?.playAnimation(FALLBACK_ENVELOPE.anim, { forMs: 4000 });
+    }
     void api.activity(TAB_SESSION, "mystery_envelope", "complete");
   };
 
   return (
     <div className="stack">
-      <p className="muted small">Pick an envelope. Each one hides something different.</p>
+      <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+        <p className="muted small" style={{ margin: 0 }}>Pick a sealed envelope — draws from 120 unique notes.</p>
+        <button type="button" className="btn ghost sm" onClick={() => setBrowseOpen(true)}>
+          Browse Archive
+        </button>
+      </div>
       <div className="chips" style={{ gap: 10 }}>
         {ENVELOPES.map((e) => (
           <button
@@ -47,7 +56,7 @@ export function MysteryEnvelopeGame() {
             type="button"
             className={opened === e.id ? "btn primary" : "btn"}
             style={{ background: opened === e.id ? undefined : e.color, transition: "transform 0.2s ease" }}
-            onClick={() => pickEnvelope(e.id)}
+            onClick={() => revealItem(e.id, deck.drawNext())}
           >
             ✉️ {e.label}
           </button>
@@ -55,34 +64,46 @@ export function MysteryEnvelopeGame() {
       </div>
       {outcome && (
         <div className="callout fade-in" style={{ marginTop: 10 }}>
-          <p className="eyebrow">{outcome.kind}</p>
+          <p className="eyebrow">{outcome.kind} · {outcome.title}</p>
           <p className="serif" style={{ fontSize: "1.1em", margin: "6px 0" }}>{outcome.text}</p>
           <button type="button" className="btn small ghost" onClick={() => { setOpened(null); setOutcome(null); }}>
             Pick another envelope
           </button>
         </div>
       )}
+      <Drawer open={browseOpen} title="Mystery Envelope Archive (120)" onClose={() => setBrowseOpen(false)}>
+        <CollectionBrowser
+          collection="mystery_envelope"
+          actionLabel="Open Now"
+          onAction={(item) => {
+            setBrowseOpen(false);
+            revealItem("conf", item);
+          }}
+        />
+      </Drawer>
     </div>
   );
 }
 
-// ---------------- 2. Spin the Wheel ----------------
+// ---------------- 2. Spin the Wheel (120 outcomes backed by /api/library/wheel_outcomes) ----------------
 const SLICES = [
-  { label: "Movie", color: "#f8c8d8", reaction: "Movie time! Pick something fun and grab popcorn — zero pressure 🍿", anim: "celebrate" },
-  { label: "Coffee", color: "#ffe4d6", reaction: "Coffee break! Iced latte or filter coffee — your call ☕", anim: "wave" },
-  { label: "Ice cream", color: "#e9ddf8", reaction: "Ice cream run! Cone or cup, classic flavor 🍦", anim: "celebrate" },
-  { label: "Chai & snacks", color: "#f1e8dd", reaction: "Chai + crispy snack break! Best combo ever 🫖", anim: "clap" },
-  { label: "Long walk", color: "#e9f2e6", reaction: "Evening walk with good music and zero rush 🌿", anim: "wave" },
-  { label: "Mave dances!", color: "#fbe8dc", reaction: "Music ekkadaaa? Mini Mave dance break! 💃", anim: "dance_groove" },
-  { label: "Random song", color: "#ece6f6", reaction: "Headphones on! Check out a Telugu melody in Music Corner 🎶", anim: "sing_gesture" },
-  { label: "Gentle roast", color: "#f6e1e0", reaction: "Avunaa? 😂 Okay, your browser has 47 tabs open and zero regrets!", anim: "laugh" },
+  { label: "Joy", color: "#f8c8d8", cat: "joy", anim: "celebrate" },
+  { label: "Warm Dare", color: "#ffe4d6", cat: "dare", anim: "wave" },
+  { label: "Silly Move", color: "#e9ddf8", cat: "silly", anim: "dance_silly" },
+  { label: "Tea Break", color: "#f1e8dd", cat: "reflection", anim: "calm" },
+  { label: "Kindness", color: "#e9f2e6", cat: "kindness", anim: "clap" },
+  { label: "Mave Dance", color: "#fbe8dc", cat: "mave_move", anim: "dance_groove" },
+  { label: "Reflect", color: "#ece6f6", cat: "reflection", anim: "head_nod" },
+  { label: "Wildcard", color: "#f6e1e0", cat: "silly", anim: "laugh_soft" },
 ];
 
 export function WheelOfChaosGame() {
   const { controller } = useMave();
+  const deck = useLibraryDeck("wheel_outcomes", undefined, 16);
   const [angle, setAngle] = useState(0);
   const [spinning, setSpinning] = useState(false);
-  const [result, setResult] = useState<(typeof SLICES)[number] | null>(null);
+  const [result, setResult] = useState<{ label: string; title: string; reaction: string; color: string } | null>(null);
+  const [archiveOpen, setArchiveOpen] = useState(false);
 
   const spin = () => {
     if (spinning) return;
@@ -92,29 +113,39 @@ export function WheelOfChaosGame() {
     const sliceAngle = 360 / SLICES.length;
     const target = angle + 1440 + (360 - idx * sliceAngle - sliceAngle / 2);
     setAngle(target);
+    const slice = SLICES[idx];
+    const picked = deck.drawNext();
     window.setTimeout(() => {
       setSpinning(false);
-      const picked = SLICES[idx];
-      setResult(picked);
-      controller?.playAnimation(picked.anim, { forMs: 6000 });
+      const clip = (picked?.meta?.clip as string | undefined) || slice.anim;
+      setResult({
+        label: slice.label,
+        title: picked?.title ?? slice.label,
+        reaction: picked?.body ?? "Step back for twenty calm seconds and smile!",
+        color: slice.color,
+      });
+      controller?.playAnimation(clip, { forMs: 6000 });
       void api.activity(TAB_SESSION, "wheel_of_chaos", "complete");
     }, 2600);
   };
 
   return (
-    <div className="stack" style={{ alignItems: "center", textAlign: "center", gap: 16 }}>
-      <div>
-        <h3 className="serif" style={{ margin: "0 0 4px", fontSize: "1.45rem" }}>Spin the Wheel</h3>
-        <p className="muted small" style={{ margin: 0 }}>
-          Tap the center or Spin — casual ideas, zero pressure.
-        </p>
+    <div className="stack" style={{ alignItems: "center", textAlign: "center", gap: 14 }}>
+      <div className="row" style={{ width: "100%", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ textAlign: "left" }}>
+          <h3 className="serif" style={{ margin: "0 0 2px", fontSize: "1.4rem" }}>Spin the Wheel</h3>
+          <p className="muted small" style={{ margin: 0 }}>Draws from 120 playful, cozy, and mindful outcomes.</p>
+        </div>
+        <button type="button" className="btn ghost sm" onClick={() => setArchiveOpen(true)}>
+          View 120 Outcomes
+        </button>
       </div>
       <div
         style={{
           position: "relative",
-          width: "min(336px, 80vw)",
-          height: "min(336px, 80vw)",
-          margin: "6px auto",
+          width: "min(320px, 78vw)",
+          height: "min(320px, 78vw)",
+          margin: "4px auto",
           padding: 8,
           borderRadius: "50%",
           background: "radial-gradient(circle, rgba(248, 200, 216, 0.35) 0%, rgba(233, 221, 248, 0.25) 65%, transparent 75%)",
@@ -172,7 +203,7 @@ export function WheelOfChaosGame() {
                   y={ty}
                   textAnchor="middle"
                   dominantBaseline="middle"
-                  fontSize="7.6"
+                  fontSize="7.4"
                   fontWeight="700"
                   fill="#38302e"
                   transform={`rotate(${i * 45 + 22.5} ${tx} ${ty})`}
@@ -216,65 +247,85 @@ export function WheelOfChaosGame() {
       {result && (
         <div
           className="callout fade-in"
-          style={{
-            width: "100%",
-            textAlign: "left",
-            background: result.color,
-            borderColor: "rgba(56, 48, 46, 0.14)",
-          }}
+          style={{ width: "100%", textAlign: "left", background: result.color, borderColor: "rgba(56, 48, 46, 0.14)" }}
         >
-          <strong style={{ fontSize: "1.05rem" }}>{result.label}</strong>
+          <span className="eyebrow">{result.label}</span>
+          <strong style={{ display: "block", fontSize: "1.05rem" }}>{result.title}</strong>
           <p style={{ margin: "4px 0 0" }}>{result.reaction}</p>
         </div>
       )}
+      <Drawer open={archiveOpen} title="Wheel of Chaos Outcomes (120)" onClose={() => setArchiveOpen(false)}>
+        <CollectionBrowser collection="wheel_outcomes" />
+      </Drawer>
     </div>
   );
 }
 
-// ---------------- 3. Detective Mave ----------------
-const CASES = [
-  {
-    level: "Easy",
-    title: "The Vanishing Biryani Box",
-    intro: "Someone ate the last spoon of Friday biryani from the fridge. Detective Mave is on the case! 🕵️",
-    clues: ["A tiny drop of raita on the remote", "Suspiciously innocent whistling from the couch", "A spoon hidden behind a pillow"],
-    suspects: ["The Couch Potato", "The Neighbor's Cat", "Mini Mave Himself"],
-    answer: 0,
-    wrongJoke: "Arrey! That's a wild theory 😂 Look at the raita on the remote!",
-    winText: "CASE CLOSED! The Couch Potato confessed after one look at the remote.",
-  },
-  {
-    level: "Medium",
-    title: "The Midnight Chai Heist",
-    intro: "All the ginger biscuits disappeared at 11:45 PM. Who is the biscuit bandit?",
-    clues: ["Crumbs leading toward the laptop", "A warm mug still on the desk", "Browser history: 'how to stay awake'"],
-    suspects: ["The Sleepy Coder", "The Ceiling Fan", "A Time Traveler"],
-    answer: 0,
-    wrongJoke: "A time traveler for ginger biscuits? 😂 Respectable, but check the laptop crumbs!",
-    winText: "BINGO! The Sleepy Coder needed emergency biscuit fuel.",
-  },
-];
+// ---------------- 3. Detective Mave (115 cases backed by /api/library/detective_cases) ----------------
+interface CaseData {
+  id: string;
+  level: string;
+  title: string;
+  intro: string;
+  clues: string[];
+  suspects: string[];
+  answer: number;
+  winText: string;
+}
+
+const FALLBACK_CASE: CaseData = {
+  id: "fallback-1",
+  level: "Easy",
+  title: "The Vanishing Biryani Box",
+  intro: "Someone ate the last spoon of Friday biryani from the fridge. Detective Mave is on the case!",
+  clues: ["A tiny drop of raita on the remote", "Suspiciously innocent whistling from the couch", "A spoon hidden behind a pillow"],
+  suspects: ["The Couch Potato", "The Neighbor's Cat", "Mini Mave Himself"],
+  answer: 0,
+  winText: "CASE CLOSED! The Couch Potato confessed after one look at the remote.",
+};
+
+function toCase(e: LibraryEntry | null): CaseData {
+  if (!e) return FALLBACK_CASE;
+  const clues = Array.isArray(e.meta.clues) ? (e.meta.clues as string[]) : FALLBACK_CASE.clues;
+  const suspects = Array.isArray(e.meta.suspects) ? (e.meta.suspects as string[]) : FALLBACK_CASE.suspects;
+  const answer = typeof e.meta.answer === "number" ? e.meta.answer : 0;
+  const solution = typeof e.meta.solution === "string" ? e.meta.solution : FALLBACK_CASE.winText;
+  return { id: e.id, level: e.difficulty || "medium", title: e.title, intro: e.body, clues, suspects, answer, winText: solution };
+}
 
 export function DetectiveMaveGame() {
   const { controller } = useMave();
-  const [caseIdx, setCaseIdx] = useState(0);
+  const deck = useLibraryDeck("detective_cases", undefined, 16);
+  const [active, setActive] = useState<CaseData | null>(null);
   const [revealed, setRevealed] = useState(1);
   const [tried, setTried] = useState<number[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
   const [solved, setSolved] = useState(false);
-  const c = CASES[caseIdx];
+  const [score, setScore] = useState(0);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+
+  const c = active ?? toCase(deck.current);
+
+  const loadCase = (entry: LibraryEntry | null) => {
+    setActive(toCase(entry));
+    setRevealed(1);
+    setTried([]);
+    setMsg(null);
+    setSolved(false);
+  };
 
   const guess = (idx: number) => {
     if (solved) return;
     if (idx === c.answer) {
       setSolved(true);
+      setScore((s) => s + 1);
       setMsg(c.winText);
       controller?.playAnimation("celebrate", { forMs: 4000 });
       void api.activity(TAB_SESSION, "detective_mave", "complete");
     } else {
       setTried((t) => (t.includes(idx) ? t : [...t, idx]));
-      setMsg(c.wrongJoke);
-      controller?.playAnimation("thinking", { forMs: 3000 });
+      setMsg("Interesting hunch — inspect the remaining clues before locking in the suspect!");
+      controller?.playAnimation("think_chin", { forMs: 3000 });
     }
   };
 
@@ -282,12 +333,15 @@ export function DetectiveMaveGame() {
     <div className="detective-panel">
       <div className="detective-head">
         <div>
-          <span className="eyebrow">Case #{caseIdx + 1}</span>
+          <span className="eyebrow">Detective Desk · Solved: {score}</span>
           <h3 className="serif" style={{ margin: "2px 0 0", fontSize: "1.2rem" }}>{c.title}</h3>
         </div>
         <div className="row tight" style={{ gap: 6 }}>
           <span className="pill soft">{c.level}</span>
           <span className="pill soft">Clues {revealed}/{c.clues.length}</span>
+          <button type="button" className="btn ghost sm" onClick={() => setArchiveOpen(true)}>
+            All 115 Cases
+          </button>
         </div>
       </div>
 
@@ -302,7 +356,7 @@ export function DetectiveMaveGame() {
         ))}
         {revealed < c.clues.length && (
           <button type="button" className="btn small ghost" onClick={() => setRevealed((r) => r + 1)}>
-            🔍 Inspect next clue ({revealed}/{c.clues.length})
+            Inspect next clue ({revealed}/{c.clues.length})
           </button>
         )}
       </div>
@@ -321,7 +375,7 @@ export function DetectiveMaveGame() {
                 disabled={solved || isWrong}
                 onClick={() => guess(i)}
               >
-                <span>{isWinner ? "🎉" : isWrong ? "❌" : "🕵️"}</span>
+                <span>{isWinner ? "🎉" : isWrong ? "✕" : "🕵️"}</span>
                 <span>{s}</span>
               </button>
             );
@@ -336,73 +390,172 @@ export function DetectiveMaveGame() {
       )}
 
       <div className="row tight" style={{ justifyContent: "space-between", paddingTop: 4 }}>
-        <button
-          type="button"
-          className="btn small primary"
-          onClick={() => {
-            setCaseIdx((i) => (i + 1) % CASES.length);
-            setRevealed(1);
-            setTried([]);
-            setMsg(null);
-            setSolved(false);
-          }}
-        >
+        <button type="button" className="btn small primary" onClick={() => loadCase(deck.drawNext())}>
           Next mystery case →
         </button>
       </div>
+
+      <Drawer open={archiveOpen} title="Detective Mave Case Files (115)" onClose={() => setArchiveOpen(false)}>
+        <CollectionBrowser
+          collection="detective_cases"
+          actionLabel="Investigate Case"
+          onAction={(item) => {
+            setArchiveOpen(false);
+            loadCase(item);
+          }}
+        />
+      </Drawer>
     </div>
   );
 }
 
-// ---------------- 4. How Well Do You Know Mini Mave? ----------------
-const MAVE_QUIZ = [
-  { q: "What is Mini Mave's golden rule?", opts: ["No pressure, just smile", "Reply in 2 seconds", "100% serious always"], a: 0 },
-  { q: "What does 'entra ippudu?' usually mean from him?", opts: ["Playful surprise or confusion", "A math formula", "Goodnight"], a: 0 },
-  { q: "What happens if you say 'I don't want to talk'?", opts: ["He gives you space quietly", "He spams 10 questions", "He gets dramatic"], a: 0 },
-  { q: "Which food makes him instantly happy?", opts: ["Biryani & chai", "Plain cardboard", "Cold soup"], a: 0 },
-  { q: "Is Mini Mave actually Mave himself?", opts: ["Nope, he's an AI character inspired by Mave", "Yes, Mave is typing live", "He's a toaster"], a: 0 },
+// ---------------- 4. Mini Mave Quiz Arcade (115 questions backed by /api/library/quizzes) ----------------
+const FALLBACK_QUIZZES = [
+  { id: "fq-1", title: "Key With Zero Locks", q: "What has lots of keys you can press effortlessly, yet cannot open a single wooden door?", opts: ["Locksmith belt", "A grand piano", "Crossword", "Desk drawer"], a: 1, fact: "88 piano keys — all melody, zero latches!" },
+  { id: "fq-2", title: "Golden Rule", q: "What is Mini Mave's golden rule?", opts: ["No pressure, just smile", "Reply in 2 seconds", "100% serious always", "Zero snacks"], a: 0, fact: "Calm warmth always wins." },
 ];
 
 export function KnowMaveQuizGame() {
   const { controller } = useMave();
-  const questions = useMemo(() => [...MAVE_QUIZ].sort(() => Math.random() - 0.5).slice(0, 4), []);
+  const [cat, setCat] = useState<string>("all");
+  const deck = useLibraryDeck("quizzes", cat === "all" ? undefined : cat, 15);
+  const [roundSeed, setRoundSeed] = useState(0);
   const [step, setStep] = useState(0);
+  const [picked, setPicked] = useState<number | null>(null);
   const [score, setScore] = useState(0);
   const [done, setDone] = useState(false);
 
-  const answer = (idx: number) => {
-    const ok = idx === questions[step].a;
-    if (ok) setScore((s) => s + 1);
-    if (step + 1 >= questions.length) {
-      setDone(true);
-      controller?.playAnimation(score + (ok ? 1 : 0) >= 3 ? "celebrate" : "laugh", { forMs: 4000 });
-      void api.activity(TAB_SESSION, "know_mini_mave", "complete");
+  const questions = useMemo(() => {
+    if (deck.items.length >= 4) {
+      const start = (roundSeed * 4) % deck.items.length;
+      const slice: LibraryEntry[] = [];
+      for (let i = 0; i < 4; i++) slice.push(deck.items[(start + i) % deck.items.length]);
+      return slice.map((e) => ({
+        id: e.id,
+        title: e.title,
+        q: e.body,
+        opts: (e.meta.options as string[]) ?? FALLBACK_QUIZZES[0].opts,
+        a: typeof e.meta.answerIndex === "number" ? e.meta.answerIndex : 0,
+        fact: (e.meta.funFact as string) ?? "",
+      }));
+    }
+    return FALLBACK_QUIZZES;
+  }, [deck.items, roundSeed]);
+
+  const cur = questions[step] ?? questions[0];
+
+  const selectOpt = (idx: number) => {
+    if (picked !== null) return;
+    setPicked(idx);
+    if (idx === cur.a) {
+      setScore((s) => s + 1);
+      controller?.playAnimation("thumbs_up", { forMs: 2500 });
     } else {
-      setStep((s) => s + 1);
+      controller?.playAnimation("head_nod", { forMs: 2500 });
     }
   };
 
-  if (done) {
-    return (
-      <div className="stack">
-        <p className="serif" style={{ fontSize: "1.2em" }}>Score: {score} / {questions.length}</p>
-        <p>{score >= 3 ? "AYYOOO! Certified Mini Mave bestie! 😂" : "Sarle madammm, we'll hang out more and you'll know everything! 😄"}</p>
-        <button type="button" className="btn small" onClick={() => { setStep(0); setScore(0); setDone(false); }}>Play again</button>
-      </div>
-    );
-  }
-  const cur = questions[step];
+  const nextStep = () => {
+    if (step + 1 >= questions.length) {
+      setDone(true);
+      controller?.playAnimation(score >= 3 ? "celebrate" : "laugh_soft", { forMs: 4000 });
+      void api.activity(TAB_SESSION, "know_mini_mave", "complete");
+    } else {
+      setStep((s) => s + 1);
+      setPicked(null);
+    }
+  };
+
+  const restart = () => {
+    setRoundSeed((r) => r + 1);
+    setStep(0);
+    setPicked(null);
+    setScore(0);
+    setDone(false);
+    void deck.reload();
+  };
+
   return (
     <div className="stack">
-      <p className="muted small">Question {step + 1} of {questions.length}</p>
-      <p><strong>{cur.q}</strong></p>
-      <div className="stack" style={{ gap: 8 }}>
-        {cur.opts.map((o, i) => (
-          <button key={o} type="button" className="btn" style={{ textAlign: "left" }} onClick={() => answer(i)}>
-            {o}
+      <div className="chips" aria-label="Quiz topics">
+        {[
+          ["all", "All (115)"],
+          ["riddles", "Riddles"],
+          ["everyday_science", "Science"],
+          ["wordplay", "Wordplay"],
+          ["telugu_culture", "Telugu & Culture"],
+          ["cozy_logic", "Logic"],
+        ].map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            className={cat === id ? "chip on" : "chip"}
+            onClick={() => {
+              setCat(id);
+              setStep(0);
+              setPicked(null);
+              setScore(0);
+              setDone(false);
+            }}
+          >
+            {label}
           </button>
         ))}
       </div>
+
+      {done ? (
+        <div className="stack callout fade-in">
+          <p className="serif" style={{ fontSize: "1.25rem", margin: 0 }}>Score: {score} / {questions.length}</p>
+          <p style={{ margin: 0 }}>
+            {score >= 3
+              ? "Sharp eyes and easy confidence — certified Mini Mave trivia champ!"
+              : "Nice warm-up! Spin up another fresh pack from all 115 questions."}
+          </p>
+          <div>
+            <button type="button" className="btn primary small" onClick={restart}>Play New Pack</button>
+          </div>
+        </div>
+      ) : (
+        <div className="stack">
+          <div className="row" style={{ justifyContent: "space-between" }}>
+            <span className="muted small">Question {step + 1} of {questions.length} · {cur.title}</span>
+            <span className="muted small">Score: {score}</span>
+          </div>
+          <p style={{ margin: 0 }}><strong>{cur.q}</strong></p>
+          <div className="stack" style={{ gap: 8 }}>
+            {cur.opts.map((o, i) => {
+              const isChosen = picked === i;
+              const isRight = picked !== null && i === cur.a;
+              return (
+                <button
+                  key={o}
+                  type="button"
+                  disabled={picked !== null}
+                  className={`btn ${isRight ? "soft" : ""}`}
+                  style={{
+                    textAlign: "left",
+                    borderColor: isRight ? "var(--sage)" : isChosen ? "var(--rose)" : undefined,
+                    background: isRight ? "#e9f5eb" : isChosen ? "var(--rose-wash)" : undefined,
+                  }}
+                  onClick={() => selectOpt(i)}
+                >
+                  {o}
+                </button>
+              );
+            })}
+          </div>
+          {picked !== null && (
+            <div className="callout fade-in">
+              <p style={{ margin: "0 0 8px" }}>
+                <strong>{picked === cur.a ? "Spot on!" : "Close one —"}</strong> {cur.fact}
+              </p>
+              <button type="button" className="btn small primary" onClick={nextStep}>
+                {step + 1 >= questions.length ? "Finish Round" : "Next Question →"}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -419,9 +572,9 @@ export function CatchMaveGame() {
 
   useEffect(() => {
     if (!playing) return;
-    const speed = Math.max(450, 1100 - score * 45);
+    const speed = Math.max(430, 1080 - score * 42);
     mover.current = window.setInterval(() => {
-      setPos({ x: 10 + Math.random() * 75, y: 12 + Math.random() * 70 });
+      setPos({ x: 12 + Math.random() * 76, y: 14 + Math.random() * 72 });
     }, speed);
     return () => window.clearInterval(mover.current);
   }, [playing, score]);
@@ -471,7 +624,7 @@ export function CatchMaveGame() {
             type="button"
             onClick={() => {
               setScore((s) => s + 1);
-              setPos({ x: 10 + Math.random() * 75, y: 12 + Math.random() * 70 });
+              setPos({ x: 12 + Math.random() * 76, y: 14 + Math.random() * 72 });
             }}
             style={{
               position: "absolute",
@@ -484,14 +637,14 @@ export function CatchMaveGame() {
               background: "var(--card)",
               boxShadow: "var(--shadow)",
               cursor: "pointer",
-              fontSize: "1.1em",
+              fontSize: "1.05rem",
             }}
           >
             😄 Mave!
           </button>
         ) : (
           <div style={{ display: "grid", placeItems: "center", height: "100%", textAlign: "center", padding: 16 }}>
-            <p>{left === 0 ? `Time's up! You caught Mini Mave ${score} times! 🎉` : "Tap Mini Mave before he hops away!"}</p>
+            <p>{left === 0 ? `Time's up! Caught Mini Mave ${score} times!` : "Tap Mini Mave before he hops away!"}</p>
             <button type="button" className="btn primary" onClick={start}>
               {left === 0 ? "Play again" : "Start (15s)"}
             </button>

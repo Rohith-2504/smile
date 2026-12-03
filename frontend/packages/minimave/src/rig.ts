@@ -870,14 +870,14 @@ function compactQ(name: string, times: Float32Array, v: Float32Array): Quaternio
   return new QuaternionKeyframeTrack(name, times, v);
 }
 
-/** Relaxed hanging arm: wrist beside the thigh, elbow soft, palm toward the leg. */
+/** Relaxed hanging arm: natural torso clearance, gentle elbow bend, soft asymmetric wrist pose. */
 export function relaxedArm(s: Side, breath = 0): ArmSpec {
+  const asym = s === -1 ? 0.018 : 0;
   return {
-    // 95 % of arm length: elbows soft, never locked straight
-    wrist: { at: `${SN(s)}Arm`, off: [s * 0.07, -0.452 + breath * 0.004, 0.05] },
-    elbow: { at: `${SN(s)}Arm`, off: [s * 0.2, -0.3, -0.35] },
-    fingers: { in: "Spine2", dir: [s * 0.08, -1, 0.12] },
-    palm: { in: "Spine2", dir: [-s, 0, -0.1] },
+    wrist: { at: `${SN(s)}Arm`, off: [s * 0.088, -0.432 + breath * 0.004, 0.068 + asym] },
+    elbow: { at: `${SN(s)}Arm`, off: [s * 0.23, -0.27, -0.31] },
+    fingers: { in: "Spine2", dir: [s * 0.06, -1, 0.16] },
+    palm: { in: "Spine2", dir: [-s, 0, -0.14] },
     shoulder: 0,
   };
 }

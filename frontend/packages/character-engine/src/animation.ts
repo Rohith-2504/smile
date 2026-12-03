@@ -86,7 +86,7 @@ export class AnimationController {
     }
     const meta = this.meta.get(target);
     const loop = opts.loop ?? meta?.loop ?? target === IDLE_CLIP;
-    const fade = opts.fade ?? 0.35;
+    const fade = opts.fade ?? 0.45;
     const next = this.mixer.clipAction(clip);
     if (next === this.currentAction && next.isRunning() && loop) return { played: target, requested: id, fallback };
     next.reset();

@@ -193,7 +193,72 @@ export const api = {
   invitations: (sessionId: string) => call<Invitation[]>(`/api/invitations?sessionId=${encodeURIComponent(sessionId)}`),
   respondInvitation: (id: number, sessionId: string, response: "accepted" | "declined" | "ignored") =>
     call<{ ok: boolean; id: number; response: string }>(`/api/invitations/${id}/respond`, json("POST", { sessionId, response })),
+
+  librarySummary: () => call<LibraryCollectionSummary[]>("/api/library/summary"),
+  libraryList: (
+    collection: string,
+    opts: { category?: string; mood?: string; q?: string; page?: number; limit?: number } = {},
+  ) => {
+    const q = new URLSearchParams();
+    if (opts.category && opts.category !== "all") q.set("category", opts.category);
+    if (opts.mood && opts.mood !== "all") q.set("mood", opts.mood);
+    if (opts.q?.trim()) q.set("q", opts.q.trim());
+    if (opts.page) q.set("page", String(opts.page));
+    if (opts.limit) q.set("limit", String(opts.limit));
+    const qs = q.toString();
+    return call<LibraryPage>(`/api/library/${encodeURIComponent(collection)}${qs ? `?${qs}` : ""}`);
+  },
+  libraryRandom: (
+    collection: string,
+    opts: { category?: string; mood?: string; count?: number; exclude?: string[] } = {},
+  ) => {
+    const q = new URLSearchParams();
+    if (opts.category && opts.category !== "all") q.set("category", opts.category);
+    if (opts.mood && opts.mood !== "all") q.set("mood", opts.mood);
+    if (opts.count) q.set("count", String(opts.count));
+    if (opts.exclude?.length) q.set("exclude", opts.exclude.slice(-15).join(","));
+    const qs = q.toString();
+    return call<{ collection: string; items: LibraryEntry[]; item: LibraryEntry | null }>(
+      `/api/library/${encodeURIComponent(collection)}/random${qs ? `?${qs}` : ""}`,
+    );
+  },
 };
+
+export interface LibraryEntry {
+  id: string;
+  collection: string;
+  title: string;
+  category: string;
+  body: string;
+  tags: string[];
+  mood: string;
+  difficulty: string;
+  meta: Record<string, unknown>;
+}
+export interface LibraryCategory {
+  id: string;
+  label: string;
+  count: number;
+}
+export interface LibraryCollectionSummary {
+  id: string;
+  label: string;
+  description: string;
+  route: string;
+  count: number;
+}
+export interface LibraryPage {
+  collection: string;
+  label: string;
+  description: string;
+  route: string;
+  total: number;
+  page: number;
+  limit: number;
+  pages: number;
+  categories: LibraryCategory[];
+  items: LibraryEntry[];
+}
 
 export interface Invitation {
   id: number;

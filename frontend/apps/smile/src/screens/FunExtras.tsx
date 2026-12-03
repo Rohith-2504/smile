@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useMave } from "../character/MaveProvider";
 import { track } from "../lib/analytics";
 import { Drawer } from "../ui/Chrome";
+import { CollectionBrowser } from "../ui/CollectionBrowser";
+import { useLibraryDeck } from "./games/useLibraryDeck";
 
 type ExtraId =
   | "compliment_attack"
@@ -108,12 +110,15 @@ export function FunExtras() {
           style={{ opacity: 0.45 }}
           title="Psst..."
           onClick={() => {
-            setSecretMsg("Shhh! You found the secret button! Mini Mave sends you an extra high-five ✋✨");
+            setSecretMsg("Shhh! You found the secret button! Mini Mave sends you an extra high-five!");
             controller?.playAnimation("celebrate", { forMs: 4000 });
           }}
         >
           ·
         </button>
+      </div>
+      <div className="stack" style={{ marginTop: 18 }}>
+        <CollectionBrowser collection="jokes_prompts" title="Jokes & Silly Prompts" subtitle="Browse 220 puns, chai-time chuckles, and playful prompts." initialLimit={6} />
       </div>
       {secretMsg && <p className="callout fade-in">{secretMsg}</p>}
 
@@ -135,18 +140,38 @@ export function FunExtras() {
 }
 
 function ComplimentAttack() {
+  const deck = useLibraryDeck("compliments", undefined, 16);
   const [cat, setCat] = useState("Cute");
   const [idx, setIdx] = useState(0);
+  const [picked, setPicked] = useState<{ title: string; body: string } | null>(null);
+  const [browseOpen, setBrowseOpen] = useState(false);
   const list = COMPLIMENTS[cat];
+
   return (
     <div className="stack">
-      <div className="chips">
-        {Object.keys(COMPLIMENTS).map((c) => (
-          <button key={c} type="button" className={cat === c ? "chip on" : "chip"} onClick={() => { setCat(c); setIdx(0); }}>{c}</button>
-        ))}
+      <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+        <div className="chips">
+          {Object.keys(COMPLIMENTS).map((c) => (
+            <button key={c} type="button" className={cat === c && !picked ? "chip on" : "chip"} onClick={() => { setCat(c); setIdx(0); setPicked(null); }}>{c}</button>
+          ))}
+        </div>
+        <button type="button" className="btn ghost sm" onClick={() => setBrowseOpen(true)}>Browse 120</button>
       </div>
-      <p className="callout serif" style={{ fontSize: "1.1em" }}>{list[idx % list.length]}</p>
-      <button type="button" className="btn small" onClick={() => setIdx((i) => i + 1)}>Another compliment</button>
+      <p className="callout serif" style={{ fontSize: "1.1em" }}>
+        {picked ? `${picked.title}: ${picked.body}` : list[idx % list.length]}
+      </p>
+      <div className="row gap-xs">
+        <button type="button" className="btn small" onClick={() => {
+          const nxt = deck.drawNext();
+          if (nxt) setPicked({ title: nxt.title, body: nxt.body });
+          else { setPicked(null); setIdx((i) => i + 1); }
+        }}>
+          Another compliment
+        </button>
+      </div>
+      <Drawer open={browseOpen} title="Compliments & Kind Words (120)" onClose={() => setBrowseOpen(false)}>
+        <CollectionBrowser collection="compliments" />
+      </Drawer>
     </div>
   );
 }

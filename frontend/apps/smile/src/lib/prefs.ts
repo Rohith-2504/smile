@@ -16,6 +16,7 @@ export interface Prefs {
   chatMode: "auto" | "goofy" | "caring" | "mischievous"; // which side of Maverick leads (auto = he picks from context)
   liveliness: "lively" | "calm"; // calm = fewer idle gestures
   lookAtCursor: boolean; // his eyes follow the pointer on the stage
+  envMotion: boolean; // restrained ambient environment motion (grass breeze, rain)
   favorites: number[]; // saved thoughts (ids), this browser only
 }
 
@@ -31,6 +32,7 @@ const DEFAULTS: Prefs = {
   chatMode: "auto",
   liveliness: "lively",
   lookAtCursor: true,
+  envMotion: true,
   favorites: [],
 };
 const KEY = "smile.prefs.v1";

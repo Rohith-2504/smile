@@ -66,6 +66,10 @@ export function Settings() {
             <input type="checkbox" checked={prefs.lookAtCursor} onChange={(e) => setPrefs({ lookAtCursor: e.target.checked })} />
             His eyes follow my pointer
           </label>
+          <label className="toggle">
+            <input type="checkbox" checked={prefs.envMotion} onChange={(e) => setPrefs({ envMotion: e.target.checked })} />
+            Subtle environment motion <span className="muted small">(gentle grass breeze &amp; rain; paused under reduced motion)</span>
+          </label>
           <button className="btn small" disabled={!instance} onClick={() => instance?.stop()}>
             <Icon name="stop" size={15} /> Stop his animation now
           </button>

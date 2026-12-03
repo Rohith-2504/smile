@@ -117,7 +117,14 @@ export function Stage({ framing = "full", environment = "room", caption, onPart,
   else if (instance && phase === "ready")
     body = (
       <Suspense fallback={<Poster text="Maverick is getting ready…" />}>
-        <Stage3D instance={instance} framing={framing} environment={environment} onPart={onPart} lookEnabled={prefs.lookAtCursor && !reducedMotion(prefs)} />
+        <Stage3D
+          instance={instance}
+          framing={framing}
+          environment={environment}
+          onPart={onPart}
+          lookEnabled={prefs.lookAtCursor && !reducedMotion(prefs)}
+          envAnimate={prefs.envMotion && !reducedMotion(prefs)}
+        />
       </Suspense>
     );
   else if (phase === "failed") body = <Poster text={`${error} Everything else still works.`} onRetry={load} />;

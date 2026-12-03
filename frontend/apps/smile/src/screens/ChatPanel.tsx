@@ -7,6 +7,7 @@ import { track } from "../lib/analytics";
 import { setPrefs, usePrefs } from "../lib/prefs";
 import { onLink } from "../lib/router";
 import { Drawer } from "../ui/Chrome";
+import { CollectionBrowser } from "../ui/CollectionBrowser";
 import { Icon } from "../ui/Icon";
 import { ThoughtCard } from "../ui/ThoughtCard";
 
@@ -72,24 +73,26 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
   const [mode, setMode] = useState<Mode | null>(null);
   const [mood, setMood] = useState<string | null>(currentMood);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [quickOpen, setQuickOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [showJump, setShowJump] = useState(false);
   const [saved, setSaved] = useState<ConversationSummary[]>([]);
   const [copied, setCopied] = useState<number | null>(null);
   const abort = useRef<AbortController | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const quickMenuRef = useRef<HTMLDivElement>(null);
+  const nearBottomRef = useRef(true);
+  const optionsMenuRef = useRef<HTMLDivElement>(null);
   const typingTimer = useRef<number>();
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    if (!quickOpen) return;
+    if (!optionsOpen) return;
     const onDown = (e: MouseEvent) => {
-      if (quickMenuRef.current && !quickMenuRef.current.contains(e.target as Node)) {
-        setQuickOpen(false);
+      if (optionsMenuRef.current && !optionsMenuRef.current.contains(e.target as Node)) {
+        setOptionsOpen(false);
       }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setQuickOpen(false);
+      if (e.key === "Escape") setOptionsOpen(false);
     };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -97,7 +100,7 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [quickOpen]);
+  }, [optionsOpen]);
 
   useEffect(() => {
     track("chat_opened");
@@ -112,7 +115,13 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
   useEffect(() => {
     session.bubbles = bubbles;
     const el = listRef.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    if (!el) return;
+    if (nearBottomRef.current) {
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      setShowJump(false);
+    } else if (bubbles.length > 0) {
+      setShowJump(true);
+    }
   }, [bubbles]);
 
   const update = (id: number, patch: Partial<Bubble>) => setBubbles((bs) => bs.map((b) => (b.id === id ? { ...b, ...patch } : b)));
@@ -129,6 +138,7 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
   const send = async (content: string, history?: Bubble[]) => {
     const msg = content.trim();
     if (!msg || busy) return;
+    nearBottomRef.current = true;
     const base = (history ?? bubbles).filter((b) => !b.kind);
     const userB: Bubble = { id: session.nextId++, role: "user", content: msg, at: Date.now() };
     const replyB: Bubble = { id: session.nextId++, role: "assistant", content: "", at: Date.now(), streaming: true };
@@ -250,66 +260,141 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
     }
     setMood(null);
   };
+  const [startersOpen, setStartersOpen] = useState(false);
 
   const last = bubbles[bubbles.length - 1];
+  const contextualQuick =
+    mode === "caring"
+      ? [QUICK_ACTIONS[3], QUICK_ACTIONS[4], QUICK_ACTIONS[0], QUICK_ACTIONS[5]]
+      : mode === "mischievous"
+        ? [QUICK_ACTIONS[1], QUICK_ACTIONS[2], QUICK_ACTIONS[5], QUICK_ACTIONS[0]]
+        : QUICK_ACTIONS;
+
   return (
     <div className="chat">
-      <div className="chat-bar">
-        <div className="mode-pick" role="radiogroup" aria-label="Which Maverick">
-          {MODES.map((m) => (
-            <button
-              key={m.id}
-              role="radio"
-              aria-checked={prefs.chatMode === m.id}
-              className={prefs.chatMode === m.id ? "chip on" : "chip"}
-              title={m.hint}
-              onClick={() => {
-                setPrefs({ chatMode: m.id });
-                track("mode_selected", { mode: m.id });
-              }}
-            >
-              {m.label}
-            </button>
-          ))}
+      <div className="chat-header">
+        <div className="chat-header-id">
+          <div className="studio-avatar" aria-hidden="true">😄</div>
+          <div>
+            <div className="chat-header-title">Chat with Mini Mave</div>
+            <div className="chat-header-status">
+              <span className={`status-dot${offline ? " warn" : ""}`} />
+              <span>{offline === null ? "Connecting…" : offline ? "Offline" : "Online"}</span>
+            </div>
+          </div>
         </div>
-        <div className="row tight">
-          {historyOn && (
-            <button className="icon-btn" onClick={() => void openHistory()} aria-label="Saved conversations">
-              <Icon name="history" size={18} />
-            </button>
+        <div className="chat-header-actions" ref={optionsMenuRef}>
+          <button type="button" className="icon-btn" onClick={fresh} disabled={!bubbles.length} title="New chat" aria-label="Start a new chat">
+            <Icon name="edit" size={16} />
+          </button>
+          <button
+            type="button"
+            className={`icon-btn${optionsOpen ? " on" : ""}`}
+            onClick={() => setOptionsOpen((o) => !o)}
+            aria-expanded={optionsOpen}
+            aria-haspopup="dialog"
+            aria-label="Chat options"
+            title="Chat options"
+          >
+            <Icon name="gear" size={17} />
+          </button>
+          {optionsOpen && (
+            <div className="chat-options-popover" role="dialog" aria-label="Chat options">
+              <div className="chat-opt-group">
+                <span className="chat-opt-label">Personality</span>
+                <div className="chips tight" role="radiogroup" aria-label="Personality mode">
+                  {MODES.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={prefs.chatMode === m.id}
+                      className={prefs.chatMode === m.id ? "chip on" : "chip"}
+                      title={m.hint}
+                      onClick={() => {
+                        setPrefs({ chatMode: m.id });
+                        track("mode_selected", { mode: m.id });
+                      }}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <label className="toggle small">
+                <input
+                  type="checkbox"
+                  checked={prefs.voiceReplies}
+                  onChange={(e) => setPrefs({ voiceReplies: e.target.checked, sound: e.target.checked ? true : prefs.sound })}
+                />
+                Read replies aloud
+              </label>
+              <div className="chat-opt-links">
+                <button
+                  type="button"
+                  className="btn small ghost"
+                  onClick={() => {
+                    setOptionsOpen(false);
+                    setStartersOpen(true);
+                  }}
+                >
+                  <Icon name="chat" size={14} /> Browse 165 conversation starters
+                </button>
+                {historyOn && (
+                  <button
+                    type="button"
+                    className="btn small ghost"
+                    onClick={() => {
+                      setOptionsOpen(false);
+                      void openHistory();
+                    }}
+                  >
+                    <Icon name="history" size={14} /> Saved chats
+                  </button>
+                )}
+                {mood && (
+                  <button type="button" className="btn small ghost" onClick={clearMood}>
+                    Mood: {mood} ×
+                  </button>
+                )}
+                <a
+                  href="/settings#chat"
+                  className="muted small"
+                  onClick={(e) => {
+                    setOptionsOpen(false);
+                    onLink(e, "/settings#chat");
+                  }}
+                >
+                  {memoryOn ? "Memory on" : "Memory off"} · {historyOn ? "Saving" : "Private"} ↗
+                </a>
+              </div>
+            </div>
           )}
-          <button className="icon-btn" onClick={fresh} disabled={!bubbles.length} aria-label="Start a new chat">
-            <Icon name="edit" size={18} />
-          </button>
         </div>
-      </div>
-      <div className="chat-status">
-        <span className={offline ? "pill warn" : "pill"}>{offline === null ? "Checking…" : offline ? "Offline mode · simple replies" : "AI replies"}</span>
-        {mode && <span className="pill soft">{mode === "goofy" ? "Goofy Mave" : mode === "caring" ? "Caring Mave" : "Mischievous Mave"}</span>}
-        {mood && (
-          <button className="pill soft" onClick={clearMood} aria-label={`Mood: ${mood}. Remove`}>
-            mood: {mood} ×
-          </button>
-        )}
-        {memoryOn && <span className="pill soft">memory on</span>}
-        <span className="pill soft">{historyOn ? "saving chats" : "not saved"}</span>
       </div>
 
-      <div className="messages" ref={listRef} aria-live="polite" aria-relevant="additions">
+      <div
+        className="messages"
+        ref={listRef}
+        aria-live="polite"
+        aria-relevant="additions"
+        onScroll={() => {
+          const el = listRef.current;
+          if (!el) return;
+          const near = el.scrollHeight - el.scrollTop - el.clientHeight < 84;
+          nearBottomRef.current = near;
+          if (near) setShowJump(false);
+        }}
+      >
         {bubbles.length === 0 && (
           <div className="chat-empty">
-            <p className="serif">Say hi to Maverick 👋</p>
+            <p className="serif">Say hi to Maverick</p>
             <p className="muted small">
-              {historyOn ? "This chat is saved so you can come back to it." : "This chat isn't saved anywhere — it disappears when you close the tab."}{" "}
-              {!historyOn && (
-                <a href="/settings#chat" onClick={(e) => onLink(e, "/settings#chat")}>
-                  Change
-                </a>
-              )}
+              {historyOn ? "Saved so you can revisit anytime." : "Temporary session — resets when you close this tab."}
             </p>
             <div className="chips center">
-              {starters.map((s) => (
-                <button key={s} className="chip" onClick={() => void send(s)}>
+              {starters.slice(0, 4).map((s) => (
+                <button key={s} type="button" className="chip" onClick={() => void send(s)}>
                   {s}
                 </button>
               ))}
@@ -352,7 +437,7 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
               <div className="msg-meta">
                 <time dateTime={new Date(b.at).toISOString()}>{time(b.at)}</time>
                 {b.role === "assistant" && !b.streaming && b.content && b.kind !== "error" && (
-                  <button className="msg-act" onClick={() => void copy(b)} aria-label="Copy message">
+                  <button type="button" className="msg-act" onClick={() => void copy(b)} aria-label="Copy message">
                     <Icon name={copied === b.id ? "check" : "copy"} size={14} />
                   </button>
                 )}
@@ -362,10 +447,46 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
         })}
       </div>
 
-        {last?.kind === "error" && !busy && (
-        <button className="btn small retry" onClick={retry}>
-          <Icon name="retry" size={16} /> Try again
+      {showJump && (
+        <button
+          type="button"
+          className="chat-jump-btn"
+          onClick={() => {
+            nearBottomRef.current = true;
+            setShowJump(false);
+            listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+          }}
+        >
+          ↓ Latest messages
         </button>
+      )}
+
+      {last?.kind === "error" && !busy && (
+        <button type="button" className="btn small retry" onClick={retry}>
+          <Icon name="retry" size={15} /> Retry message
+        </button>
+      )}
+
+      {!busy && (
+        <div className="chat-suggestions" role="region" aria-label="Suggested prompts">
+          {contextualQuick.map((qa) => (
+            <button key={qa.label} type="button" className="chip" onClick={() => void send(qa.prompt)}>
+              {qa.label}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="chip"
+            title="Pick from 165 conversation starters"
+            onClick={async () => {
+              const r = await api.libraryRandom("conversation_starters", { count: 1 }).catch(() => null);
+              if (r?.item) void send(r.item.body);
+              else setStartersOpen(true);
+            }}
+          >
+            Surprise prompt ↻
+          </button>
+        </div>
       )}
 
       <form
@@ -375,41 +496,8 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
           void send(text);
         }}
       >
-        <div className="quick-dropup" ref={quickMenuRef}>
-          <button
-            type="button"
-            className={`icon-btn quick-dropup-btn${quickOpen ? " on" : ""}`}
-            aria-haspopup="menu"
-            aria-expanded={quickOpen}
-            aria-label="Quick prompts"
-            title="Quick prompts"
-            disabled={busy}
-            onClick={() => setQuickOpen((o) => !o)}
-          >
-            <Icon name="sparkles" size={16} />
-            <span className="quick-dropup-caret" aria-hidden="true">▴</span>
-          </button>
-          {quickOpen && (
-            <div className="quick-dropup-menu" role="menu" aria-label="Quick prompts">
-              {QUICK_ACTIONS.map((qa) => (
-                <button
-                  key={qa.label}
-                  type="button"
-                  role="menuitem"
-                  className="quick-dropup-item"
-                  onClick={() => {
-                    setQuickOpen(false);
-                    void send(qa.prompt);
-                  }}
-                >
-                  {qa.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
         <label className="sr-only" htmlFor="chat-input">
-          Message Maverick
+          Message Mini Mave
         </label>
         <textarea
           id="chat-input"
@@ -417,7 +505,7 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
           value={text}
           rows={1}
           maxLength={2000}
-          placeholder="Type a message"
+          placeholder="Message Mini Mave…"
           onChange={(e) => onType(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
@@ -428,19 +516,15 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
         />
         <VoiceInput onText={(t) => setText((x) => (x ? x + " " : "") + t)} />
         {busy ? (
-          <button type="button" className="icon-btn send" onClick={stop} aria-label="Stop the reply">
+          <button type="button" className="icon-btn send" onClick={stop} aria-label="Stop reply">
             <Icon name="stop" size={18} />
           </button>
         ) : (
-          <button type="submit" className="icon-btn send" disabled={!text.trim()} aria-label="Send">
+          <button type="submit" className="icon-btn send" disabled={!text.trim()} aria-label="Send message">
             <Icon name="send" size={18} />
           </button>
         )}
       </form>
-      <label className="toggle small voice-toggle">
-        <input type="checkbox" checked={prefs.voiceReplies} onChange={(e) => setPrefs({ voiceReplies: e.target.checked, sound: e.target.checked ? true : prefs.sound })} />
-        Read replies aloud
-      </label>
 
       <Drawer open={historyOpen} title="Saved conversations" onClose={() => setHistoryOpen(false)}>
         {saved.length === 0 ? (
@@ -470,6 +554,19 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
             ))}
           </ul>
         )}
+      </Drawer>
+
+      <Drawer open={startersOpen} title="Conversation Starters (165)" onClose={() => setStartersOpen(false)}>
+        <CollectionBrowser
+          collection="conversation_starters"
+          subtitle="Tap any starter to send it directly to Mini Mave."
+          actionLabel="Ask Mini Mave"
+          initialLimit={8}
+          onAction={(item) => {
+            setStartersOpen(false);
+            void send(item.body);
+          }}
+        />
       </Drawer>
     </div>
   );

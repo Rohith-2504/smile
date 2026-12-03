@@ -1,12 +1,20 @@
 import { useEffect, useState } from "react";
 import { useMave } from "../../character/MaveProvider";
-import { api, TAB_SESSION } from "../../lib/api";
+import { api, TAB_SESSION, type LibraryEntry } from "../../lib/api";
+import { Drawer } from "../../ui/Chrome";
+import { CollectionBrowser } from "../../ui/CollectionBrowser";
+import { useLibraryDeck } from "./useLibraryDeck";
 
 // ---------------- 6. Memory Match ----------------
-const SYMBOLS = ["😄", "🕶️", "☕", "🎶", "🌸", "💃", "🧢", "✨"];
+const DECK_SETS = [
+  { id: "classic", label: "Smile Mix", syms: ["😄", "🕶️", "☕", "🎶", "🌸", "💃", "🧢", "✨"] },
+  { id: "tea", label: "Tea & Cafe", syms: ["🫖", "🥐", "🍪", "🧁", "🍯", "☕", "🕯️", "📖"] },
+  { id: "garden", label: "Garden", syms: ["🌿", "🌧️", "🦋", "🌼", "🪴", "🍃", "☀️", "🍓"] },
+];
 
 export function MemoryMatchGame() {
   const { controller } = useMave();
+  const [themeId, setThemeId] = useState("classic");
   const [level, setLevel] = useState<4 | 6 | 8>(4);
   const [cards, setCards] = useState<{ id: number; sym: string; matched: boolean }[]>([]);
   const [flipped, setFlipped] = useState<number[]>([]);
@@ -14,8 +22,10 @@ export function MemoryMatchGame() {
   const [secs, setSecs] = useState(0);
   const [won, setWon] = useState(false);
 
-  const reset = (pairs: 4 | 6 | 8 = level) => {
-    const deck = [...SYMBOLS.slice(0, pairs), ...SYMBOLS.slice(0, pairs)]
+  const syms = DECK_SETS.find((d) => d.id === themeId)?.syms ?? DECK_SETS[0].syms;
+
+  const reset = (pairs: 4 | 6 | 8 = level, symbols = syms) => {
+    const deck = [...symbols.slice(0, pairs), ...symbols.slice(0, pairs)]
       .sort(() => Math.random() - 0.5)
       .map((sym, id) => ({ id, sym, matched: false }));
     setCards(deck);
@@ -25,7 +35,9 @@ export function MemoryMatchGame() {
     setWon(false);
   };
 
-  useEffect(() => { reset(level); }, [level]);
+  useEffect(() => {
+    reset(level, syms);
+  }, [level, themeId]);
 
   useEffect(() => {
     if (won || !cards.length) return;
@@ -59,14 +71,21 @@ export function MemoryMatchGame() {
     <div className="stack">
       <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
         <div className="chips">
+          {DECK_SETS.map((d) => (
+            <button key={d.id} type="button" className={themeId === d.id ? "chip on" : "chip"} onClick={() => setThemeId(d.id)}>
+              {d.label}
+            </button>
+          ))}
+        </div>
+        <div className="chips">
           {([4, 6, 8] as const).map((lv) => (
             <button key={lv} type="button" className={level === lv ? "chip on" : "chip"} onClick={() => setLevel(lv)}>
               {lv === 4 ? "Easy" : lv === 6 ? "Medium" : "Hard"}
             </button>
           ))}
         </div>
-        <span className="muted small">Moves: {moves} · {secs}s</span>
       </div>
+      <span className="muted small">Moves: {moves} · {secs}s</span>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(56px, 1fr))", gap: 8 }}>
         {cards.map((c, i) => {
           const open = flipped.includes(i) || c.matched;
@@ -92,9 +111,9 @@ export function MemoryMatchGame() {
       </div>
       {won && (
         <div className="callout fade-in">
-          <strong>Matched all {level} pairs in {moves} moves ({secs}s)! 🎉</strong>
+          <strong>Matched all {level} pairs in {moves} moves ({secs}s)!</strong>
           <div style={{ marginTop: 6 }}>
-            <button type="button" className="btn small" onClick={() => reset(level)}>Play again</button>
+            <button type="button" className="btn small" onClick={() => reset(level, syms)}>Play again</button>
           </div>
         </div>
       )}
@@ -103,49 +122,36 @@ export function MemoryMatchGame() {
 }
 
 // ---------------- 7. Mini Mave's Courtroom ----------------
-const COURT_CASES = [
-  {
-    charge: "Stealing all the chocolates from the kitchen.",
-    defenses: [
-      { label: "They were calling my name, Your Honor.", verdict: "NOT GUILTY! Chocolate telepathy is legally recognized in this court. 🍫" },
-      { label: "I was testing them for safety.", verdict: "CASE DISMISSED! Thank you for your brave public service. 😂" },
-    ],
-  },
-  {
-    charge: "Being suspiciously adorable on a weekday.",
-    defenses: [
-      { label: "I woke up like this, Judge Mave.", verdict: "SENTENCED to one extra cup of chai immediately! ☕" },
-      { label: "Objection! That's hearsay.", verdict: "OVERRULED! The court finds you guilty of bringing good vibes. ✨" },
-    ],
-  },
-  {
-    charge: "Taking a 3-hour '15 minute power nap'.",
-    defenses: [
-      { label: "Time moves differently under a blanket.", verdict: "VALID SCIENCE! Case closed, go get a snack. 🌙" },
-      { label: "My alarm betrayed me.", verdict: "GUILTY of trusting an alarm clock. Fine: 1 smile! 😄" },
-    ],
-  },
-  {
-    charge: "Ignoring responsibilities to stare at memes.",
-    defenses: [
-      { label: "It was market research, Your Honor.", verdict: "APPROVED! Meme research is essential work. 😂" },
-      { label: "I needed a mental reset.", verdict: "ACQUITTED! Rest is protected under Smile law. ✿" },
-    ],
-  },
-];
+const FALLBACK_COURT = {
+  title: "Stealing kitchen chocolates",
+  charge: "Did you quietly relocate all three kitchen truffles right after midnight?",
+  verdictGood: "ACQUITTED — Chocolate appreciation counts as emergency joy.",
+  verdictPlayful: "SENTENCED — Pay one shared tea biscuit back by 5 PM!",
+};
 
 export function CourtroomGame() {
   const { controller } = useMave();
-  const [idx, setIdx] = useState(0);
+  const deck = useLibraryDeck("game_variations", "courtroom", 12);
+  const [active, setActive] = useState<LibraryEntry | null>(null);
   const [verdict, setVerdict] = useState<string | null>(null);
-  const c = COURT_CASES[idx];
+
+  const cur = active ?? deck.current;
+  const title = cur?.title ?? FALLBACK_COURT.title;
+  const charge = cur?.body ?? FALLBACK_COURT.charge;
+  const vGood = typeof cur?.meta?.verdictGood === "string" ? cur.meta.verdictGood : FALLBACK_COURT.verdictGood;
+  const vPlayful = typeof cur?.meta?.verdictPlayful === "string" ? cur.meta.verdictPlayful : FALLBACK_COURT.verdictPlayful;
+
+  const defenses = [
+    { label: "Honest self-care diplomacy, Your Honor.", verdict: vGood },
+    { label: "Objection — circumstances looked delicious!", verdict: vPlayful },
+  ];
 
   return (
     <div className="stack">
-      <p className="eyebrow">Judge Mini Mave presiding ⚖️</p>
-      <p><strong>Accusation:</strong> {c.charge}</p>
+      <p className="eyebrow">Judge Mini Mave presiding · {title}</p>
+      <p><strong>Accusation:</strong> {charge}</p>
       <div className="stack" style={{ gap: 8 }}>
-        {c.defenses.map((d) => (
+        {defenses.map((d) => (
           <button
             key={d.label}
             type="button"
@@ -162,53 +168,75 @@ export function CourtroomGame() {
         ))}
       </div>
       {verdict && <p className="callout fade-in"><strong>Verdict:</strong> {verdict}</p>}
-      <button type="button" className="btn small ghost" onClick={() => { setIdx((i) => (i + 1) % COURT_CASES.length); setVerdict(null); }}>
-        Next courtroom case
+      <button type="button" className="btn small ghost" onClick={() => { setActive(deck.drawNext()); setVerdict(null); }}>
+        Next courtroom case →
       </button>
     </div>
   );
 }
 
 // ---------------- 8. Mave.exe Has Stopped Working ----------------
-const GLITCHES = [
-  "ERROR 404: Madam's logic not found. (Just kidding 😂)",
-  "CRITICAL WARNING: Too much cuteness detected in sector 7.",
-  "SYSTEM PAUSE: Mini Mave forgot why he walked into this room.",
-  "REBOOTING: Needs 1 cup of filter coffee to continue.",
-];
-
 export function MaveExeGame() {
   const { controller } = useMave();
+  const deck = useLibraryDeck("game_variations", "mave_exe", 12);
   const [crashed, setCrashed] = useState(false);
-  const [errIdx, setErrIdx] = useState(0);
+  const [cur, setCur] = useState<LibraryEntry | null>(null);
+  const [patchApplied, setPatchApplied] = useState<string | null>(null);
 
   const trigger = () => {
     setCrashed(true);
-    setErrIdx((i) => (i + 1) % GLITCHES.length);
+    setPatchApplied(null);
+    setCur(deck.drawNext() ?? deck.current);
     controller?.playAnimation("shrug", { forMs: 3000 });
     void api.activity(TAB_SESSION, "mave_exe", "complete");
   };
+
+  const patches = Array.isArray(cur?.meta?.patchOptions)
+    ? (cur.meta.patchOptions as string[])
+    : ["Deploy Dad-Joke Hotfix", "Reboot Into Dance Mode", "Install Warm Blanket Driver"];
 
   return (
     <div className="stack">
       {!crashed ? (
         <>
-          <p className="muted small">A completely fictional, harmless little crash gag.</p>
+          <p className="muted small">A playful fictional system-glitch comedy desk.</p>
           <button type="button" className="btn primary" onClick={trigger}>Run Mave.exe</button>
         </>
       ) : (
         <div className="callout fade-in" style={{ background: "#232946", color: "#f8f3ec", borderRadius: 14, padding: 16 }}>
-          <p style={{ fontFamily: "monospace", margin: "0 0 8px" }}>:( Mave.exe has stopped working</p>
-          <p style={{ fontFamily: "monospace", fontSize: "0.95em", margin: "0 0 12px" }}>{GLITCHES[errIdx]}</p>
+          <p style={{ fontFamily: "monospace", margin: "0 0 6px" }}>:( {cur?.title ?? "KERNEL: Chai Level Low"}</p>
+          <p style={{ fontFamily: "monospace", fontSize: "0.94em", margin: "0 0 12px" }}>
+            {cur?.body ?? "Mini Mave's processor gently requested one lighthearted excuse before returning to work."}
+          </p>
+          {patchApplied ? (
+            <p className="fade-in" style={{ margin: "0 0 10px", color: "#cbe7d0" }}>Patch applied: {patchApplied}</p>
+          ) : (
+            <div className="chips" style={{ marginBottom: 12 }}>
+              {patches.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  className="chip"
+                  onClick={() => {
+                    setPatchApplied(p);
+                    controller?.playAnimation("dance_bounce", { forMs: 3500 });
+                  }}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          )}
           <button
             type="button"
             className="btn small"
             onClick={() => {
               setCrashed(false);
+              setPatchApplied(null);
               controller?.playAnimation("wave", { forMs: 3000 });
             }}
           >
-            Restart Mini Mave 🔄
+            Reboot Mini Mave
           </button>
         </div>
       )}
@@ -216,45 +244,55 @@ export function MaveExeGame() {
   );
 }
 
-// ---------------- 9. One-Minute Adventure ----------------
-const STORIES = [
-  {
-    title: "The Rainy-Day Chai Quest",
-    start: "It starts pouring outside. You and Mini Mave have one umbrella and a craving for hot samosas.",
-    choices: [
-      { label: "Dash to the corner chai stall anyway", ending: "You both arrive soaked, laughing, and get the last two hot samosas. Worth it! ☕" },
-      { label: "Stay inside and build a blanket fort", ending: "Blanket fort + rain on the window + zero chores. Best afternoon ever. 🌧️" },
-    ],
-  },
-  {
-    title: "The Mystery of the Locked Rooftop",
-    start: "You find an old brass key labeled 'For a good day' on the staircase.",
-    choices: [
-      { label: "Open the rooftop garden door", ending: "Fairy lights, cool breeze, and a tiny note that says 'Glad you came up.' ✨" },
-      { label: "Keep the key as a lucky charm", ending: "You pocket the key, and somehow the whole rest of the day feels lighter. 🗝️" },
-    ],
-  },
-];
+// ---------------- 9. One-Minute Adventure (105 interactive mini-stories backed by /api/library/mini_stories) ----------------
+interface StoryChoice {
+  label: string;
+  outcome?: string;
+  ending: string;
+}
+
+const FALLBACK_STORY = {
+  title: "The Rainy-Day Chai Quest",
+  opening: "It starts pouring softly outside. You and Mini Mave have one umbrella and a craving for warm samosas.",
+  choices: [
+    { label: "Dash to the corner chai stall anyway", outcome: "Cool rain splashes cheerfully past awnings.", ending: "You arrive laughing and catch the last two hot samosas!" },
+    { label: "Stay indoors and brew masala tea", outcome: "Cardamom fills the kitchen while drops blur glass.", ending: "Blanket fort + rain percussion + zero chores. Bliss." },
+  ] as StoryChoice[],
+};
 
 export function AdventureGame() {
   const { controller } = useMave();
-  const [storyIdx, setStoryIdx] = useState(0);
-  const [ending, setEnding] = useState<string | null>(null);
-  const s = STORIES[storyIdx];
+  const deck = useLibraryDeck("mini_stories", undefined, 16);
+  const [selected, setSelected] = useState<LibraryEntry | null>(null);
+  const [picked, setPicked] = useState<StoryChoice | null>(null);
+  const [shelfOpen, setShelfOpen] = useState(false);
+
+  const cur = selected ?? deck.current;
+  const title = cur?.title ?? FALLBACK_STORY.title;
+  const opening = cur?.body ?? FALLBACK_STORY.opening;
+  const choices: StoryChoice[] = Array.isArray(cur?.meta?.choices)
+    ? (cur.meta.choices as StoryChoice[])
+    : FALLBACK_STORY.choices;
 
   return (
     <div className="stack">
-      <strong>{s.title}</strong>
-      <p>{s.start}</p>
+      <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+        <span className="eyebrow">{cur?.category?.replace(/_/g, " ") || "Interactive Story"}</span>
+        <button type="button" className="btn ghost sm" onClick={() => setShelfOpen(true)}>
+          Story Shelf (105)
+        </button>
+      </div>
+      <strong className="serif" style={{ fontSize: "1.15rem" }}>{title}</strong>
+      <p style={{ margin: 0 }}>{opening}</p>
       <div className="stack" style={{ gap: 8 }}>
-        {s.choices.map((ch) => (
+        {choices.map((ch) => (
           <button
             key={ch.label}
             type="button"
             className="btn"
             style={{ textAlign: "left" }}
             onClick={() => {
-              setEnding(ch.ending);
+              setPicked(ch);
               controller?.playAnimation("celebrate", { forMs: 4000 });
               void api.activity(TAB_SESSION, "one_minute_adventure", "complete");
             }}
@@ -263,10 +301,34 @@ export function AdventureGame() {
           </button>
         ))}
       </div>
-      {ending && <p className="callout fade-in">{ending}</p>}
-      <button type="button" className="btn small ghost" onClick={() => { setStoryIdx((i) => (i + 1) % STORIES.length); setEnding(null); }}>
-        Try another story
+      {picked && (
+        <div className="callout fade-in">
+          {picked.outcome && <p style={{ margin: "0 0 6px" }}>{picked.outcome}</p>}
+          <p style={{ margin: 0 }}><strong>Ending:</strong> {picked.ending}</p>
+        </div>
+      )}
+      <button
+        type="button"
+        className="btn small ghost"
+        onClick={() => {
+          setSelected(deck.drawNext());
+          setPicked(null);
+        }}
+      >
+        Try another story →
       </button>
+
+      <Drawer open={shelfOpen} title="Interactive Mini-Stories (105)" onClose={() => setShelfOpen(false)}>
+        <CollectionBrowser
+          collection="mini_stories"
+          actionLabel="Open Story"
+          onAction={(item) => {
+            setShelfOpen(false);
+            setSelected(item);
+            setPicked(null);
+          }}
+        />
+      </Drawer>
     </div>
   );
 }
@@ -284,11 +346,11 @@ export function BuildDayGame() {
   const applyDay = () => {
     setBuilt(true);
     if (controller) {
-      if (acc === "Headphones") controller.setAccessory("acc_headphones", true);
-      if (acc === "Wristwatch") controller.setAccessory("acc_watch", true);
-      if (acc === "Scarf") controller.setAccessory("acc_scarf", true);
-      if (act === "Dance") controller.playAnimation("dance_happy", { forMs: 7000 });
-      else if (act === "Sing") controller.playAnimation("sing_gesture", { forMs: 7000 });
+      controller.setAccessory("acc_headphones", acc === "Headphones");
+      controller.setAccessory("acc_watch", acc === "Wristwatch");
+      if (acc === "Coffee Cup") instance?.setProp("prop_coffee_cup", true);
+      if (act === "Dance") controller.playAnimation("dance_groove", { forMs: 7000 });
+      else if (act === "Sing") controller.playAnimation("sing_sway", { forMs: 7000 });
       else controller.playAnimation("celebrate", { forMs: 5000 });
     }
     if (instance && env === "Coffee shop") instance.setProp("prop_coffee_cup", true);
@@ -300,9 +362,9 @@ export function BuildDayGame() {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 8 }}>
         <label>Mood<select value={mood} onChange={(e) => setMood(e.target.value)}><option>Cheerful</option><option>Cozy</option><option>Goofy</option></select></label>
         <label>Food<select value={food} onChange={(e) => setFood(e.target.value)}><option>Biryani &amp; Chai</option><option>Ice Cream</option><option>Filter Coffee</option></select></label>
-        <label>Environment<select value={env} onChange={(e) => setEnv(e.target.value)}><option>Coffee shop</option><option>Rainy window</option><option>Garden</option></select></label>
+        <label>Environment<select value={env} onChange={(e) => setEnv(e.target.value)}><option>Coffee shop</option><option>Rainy garden</option><option>Garden</option><option>Room</option></select></label>
         <label>Activity<select value={act} onChange={(e) => setAct(e.target.value)}><option>Dance</option><option>Sing</option><option>Relax</option></select></label>
-        <label>Accessory<select value={acc} onChange={(e) => setAcc(e.target.value)}><option>Headphones</option><option>Wristwatch</option><option>Scarf</option></select></label>
+        <label>Accessory<select value={acc} onChange={(e) => setAcc(e.target.value)}><option>Headphones</option><option>Wristwatch</option><option>Coffee Cup</option></select></label>
       </div>
       <button type="button" className="btn primary" onClick={applyDay}>Build Mini Mave's Day</button>
       {built && (
