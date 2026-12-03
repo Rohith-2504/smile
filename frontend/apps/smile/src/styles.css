@@ -2328,13 +2328,13 @@ main {
   background: radial-gradient(circle at 50% 35%, #fff5e6 0%, #f3dec8 55%, #e6c9ae 100%);
 }
 .home-stage-bg.env-rainy {
-  background: radial-gradient(circle at 50% 30%, #eef3f9 0%, #d3dfec 60%, #b8c9dc 100%);
+  background: linear-gradient(180deg, #879bb0 0%, #b1c1d1 55%, #75887c 100%);
 }
 .home-stage-bg.env-cafe {
-  background: radial-gradient(circle at 50% 35%, #fdf2e6 0%, #ead5be 60%, #d8bca0 100%);
+  background: radial-gradient(circle at 30% 25%, #fff2dc 0%, #dfc4a6 58%, #bfa081 100%);
 }
 .home-stage-bg.env-garden {
-  background: radial-gradient(circle at 50% 30%, #f4fbf1 0%, #dcefd7 60%, #c4e2be 100%);
+  background: linear-gradient(180deg, #cbe3f5 0%, #e5f1dd 60%, #bdd4b5 100%);
 }
 .home-stage-bg .stage-fullscreen {
   width: 100%;
