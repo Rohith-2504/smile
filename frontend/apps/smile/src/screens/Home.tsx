@@ -119,9 +119,20 @@ export function Home() {
   const envCls = STUDIO_ENVS.find((e) => e.id === env)?.cls ?? "env-room";
 
   return (
-    <div className="home">
-      <section className="studio-wrap" aria-label="Mini Mave Interactive Studio">
-        <div className="studio-grid">
+    <div className="home home-immersive">
+      {/* Full-screen fixed 3D background (character + selected 3D environment) */}
+      <div className={`home-stage-bg ${envCls}`}>
+        <Stage
+          framing="full"
+          environment={env}
+          className="stage-hero stage-fullscreen"
+          onPart={(p) => controller && reactToPart(p, instance, (c) => controller.playAnimation(c))}
+        />
+      </div>
+
+      <div className="home-foreground">
+        <section className="studio-wrap" aria-label="Mini Mave Interactive Studio">
+          <div className="studio-grid">
           {/* Left Panel: Mood, Outfit, Accessories, Environment */}
           <aside className="studio-panel" aria-label="Customize Mini Mave">
             <div className="studio-header">
@@ -194,22 +205,15 @@ export function Home() {
             </div>
           </aside>
 
-          {/* Center Panel: 3D Mini Mave Stage + Action Dock */}
-          <div className={`studio-center ${envCls}`}>
+          {/* Center Open Viewport: Greeting Pill + Bottom Action Dock (no container box) */}
+          <div className="studio-center studio-center-open">
             <div style={{ textAlign: "center", zIndex: 2 }}>
               <span className="pill soft">
                 {name ? `Hi ${name}! ` : ""}
                 {greeting()}
               </span>
             </div>
-            <div className="studio-stage-box">
-              <div className="studio-rug" aria-hidden="true" />
-              <Stage
-                framing="full"
-                className="stage-hero"
-                onPart={(p) => controller && reactToPart(p, instance, (c) => controller.playAnimation(c))}
-              />
-            </div>
+            <div className="studio-stage-spacer" aria-hidden="true" />
             <div className="studio-dock">
               <button
                 type="button"
@@ -295,7 +299,7 @@ export function Home() {
             </div>
           </div>
         )}
-      </section>
+        </section>
 
       {site.has("thoughts") && today.data && (
         <Reveal as="section" className="band today">
@@ -343,6 +347,7 @@ export function Home() {
           </div>
         </Reveal>
       )}
+      </div>
     </div>
   );
 }

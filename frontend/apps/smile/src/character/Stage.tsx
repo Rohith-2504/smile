@@ -7,6 +7,7 @@ import { useProfile } from "../lib/profile";
 
 export type Framing = "full" | "upper";
 export type Part = "head" | "hand" | "outfit";
+export type StageEnv = "room" | "rainy" | "cafe" | "garden";
 
 // three.js, React Three Fiber and the character engine load only when the 3D stage is actually shown
 const Stage3D = lazy(() => import("./Stage3D"));
@@ -100,7 +101,7 @@ function webglAvailable(): boolean {
  * every page). Otherwise — or while loading, or without WebGL — it shows his 2D portrait. The scene holds only Maverick,
  * his floor and whatever props the visitor turns on.
  */
-export function Stage({ framing = "full", caption, onPart, className = "" }: { framing?: Framing; caption?: string | null; onPart?: (p: Part) => void; className?: string }) {
+export function Stage({ framing = "full", environment = "room", caption, onPart, className = "" }: { framing?: Framing; environment?: StageEnv; caption?: string | null; onPart?: (p: Part) => void; className?: string }) {
   const { phase, available, instance, error, load, cancel } = useMave();
   const prefs = usePrefs();
   const { name } = useProfile();
@@ -116,7 +117,7 @@ export function Stage({ framing = "full", caption, onPart, className = "" }: { f
   else if (instance && phase === "ready")
     body = (
       <Suspense fallback={<Poster text="Maverick is getting ready…" />}>
-        <Stage3D instance={instance} framing={framing} onPart={onPart} lookEnabled={prefs.lookAtCursor && !reducedMotion(prefs)} />
+        <Stage3D instance={instance} framing={framing} environment={environment} onPart={onPart} lookEnabled={prefs.lookAtCursor && !reducedMotion(prefs)} />
       </Suspense>
     );
   else if (phase === "failed") body = <Poster text={`${error} Everything else still works.`} onRetry={load} />;

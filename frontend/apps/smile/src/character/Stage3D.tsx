@@ -1,10 +1,28 @@
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { useEffect, useRef, useState, type MutableRefObject } from "react";
-import { Box3, PMREMGenerator, PerspectiveCamera, Plane, Raycaster, Vector2, Vector3, type Bone } from "three";
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import {
+  Box3,
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  Group,
+  Mesh,
+  MeshStandardMaterial,
+  PMREMGenerator,
+  PerspectiveCamera,
+  Plane,
+  Points,
+  Raycaster,
+  Vector2,
+  Vector3,
+  type Bone,
+} from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { FOV, fitFrame, measureClipBounds, measurePads, regionBox, type CharacterInstance, type Pads, type Region } from "@smile/character-engine";
 import { track } from "../lib/analytics";
-import { Portrait, type Framing, type Part } from "./Stage";
+import { Portrait, type Framing, type Part, type StageEnv } from "./Stage";
 
 /** The 3D part of the stage (three.js + R3F). Loaded on demand, only when Maverick can actually be shown. */
 const DEG = Math.PI / 180;
@@ -145,7 +163,216 @@ function PointerLook({ look, enabled }: { look: MutableRefObject<Look>; enabled:
 }
 
 
-export default function Stage3D({ instance, framing, onPart, lookEnabled }: { instance: CharacterInstance; framing: Framing; onPart?: (p: Part) => void; lookEnabled: boolean }) {
+function GlbEnvironment({
+  url,
+  targetSize,
+  position,
+  tint,
+}: {
+  url: string;
+  targetSize: number;
+  position: [number, number, number];
+  tint: string;
+}) {
+  const [sceneObj, setSceneObj] = useState<Group | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    loader.load(
+      url,
+      (gltf) => {
+        if (cancelled) return;
+        const root = gltf.scene;
+        const box = new Box3().setFromObject(root);
+        const size = new Vector3();
+        const center = new Vector3();
+        box.getSize(size);
+        box.getCenter(center);
+        const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+        const scale = targetSize / maxDim;
+        root.scale.setScalar(scale);
+        root.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+        const tintColor = new Color(tint);
+        root.traverse((obj) => {
+          if ((obj as Mesh).isMesh) {
+            const m = obj as Mesh;
+            m.receiveShadow = true;
+            m.castShadow = true;
+            if (m.material && !Array.isArray(m.material)) {
+              const mat = m.material as MeshStandardMaterial;
+              if (!mat.map && mat.color) {
+                mat.color.lerp(tintColor, 0.45);
+              }
+              mat.roughness = Math.max(mat.roughness ?? 0.75, 0.65);
+            }
+          }
+        });
+        setSceneObj(root);
+      },
+      undefined,
+      () => {
+        if (!cancelled) setSceneObj(null);
+      },
+    );
+    return () => {
+      cancelled = true;
+      setSceneObj((prev) => {
+        prev?.traverse((o) => {
+          if ((o as Mesh).isMesh) {
+            (o as Mesh).geometry?.dispose();
+          }
+        });
+        return null;
+      });
+    };
+  }, [url, targetSize, tint]);
+
+  if (!sceneObj) return null;
+  return (
+    <group position={position}>
+      <primitive object={sceneObj} />
+    </group>
+  );
+}
+
+function CafeEnvironment() {
+  return (
+    <group position={[0, 0, -1.6]}>
+      {/* Warm wood floor */}
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0.002, 0.8]} receiveShadow>
+        <circleGeometry args={[5.5, 48]} />
+        <meshStandardMaterial color="#d8bfa4" roughness={0.85} />
+      </mesh>
+      {/* Espresso counter */}
+      <mesh position={[0, 0.55, -0.8]} castShadow receiveShadow>
+        <boxGeometry args={[3.6, 1.1, 0.7]} />
+        <meshStandardMaterial color="#9c7253" roughness={0.75} />
+      </mesh>
+      <mesh position={[0, 1.12, -0.8]} castShadow receiveShadow>
+        <boxGeometry args={[3.72, 0.06, 0.78]} />
+        <meshStandardMaterial color="#f5ebe0" roughness={0.4} />
+      </mesh>
+      {/* Espresso machine + cups */}
+      <mesh position={[-0.7, 1.38, -0.8]} castShadow>
+        <boxGeometry args={[0.55, 0.46, 0.4]} />
+        <meshStandardMaterial color="#4a423e" metalness={0.45} roughness={0.35} />
+      </mesh>
+      <mesh position={[0.45, 1.24, -0.75]} castShadow>
+        <cylinderGeometry args={[0.07, 0.06, 0.16, 16]} />
+        <meshStandardMaterial color="#fff8f2" roughness={0.3} />
+      </mesh>
+      {/* Back café wall + glowing menu board */}
+      <mesh position={[0, 1.8, -1.8]} receiveShadow>
+        <boxGeometry args={[6.4, 3.6, 0.15]} />
+        <meshStandardMaterial color="#efe1d1" roughness={0.9} />
+      </mesh>
+      <mesh position={[0, 2.2, -1.7]}>
+        <boxGeometry args={[2.1, 0.9, 0.04]} />
+        <meshStandardMaterial color="#3c3330" roughness={0.7} />
+      </mesh>
+      {/* Pendant lamps */}
+      {[-1.1, 0, 1.1].map((x) => (
+        <group key={x} position={[x, 2.55, -0.75]}>
+          <mesh>
+            <coneGeometry args={[0.16, 0.2, 20]} />
+            <meshStandardMaterial color="#e09f67" roughness={0.4} />
+          </mesh>
+          <pointLight position={[0, -0.15, 0]} intensity={0.45} distance={3.5} color="#ffd7a8" />
+        </group>
+      ))}
+      {/* Bistro side table */}
+      <group position={[-1.65, 0, 0.45]}>
+        <mesh position={[0, 0.4, 0]} castShadow>
+          <cylinderGeometry args={[0.04, 0.06, 0.8, 12]} />
+          <meshStandardMaterial color="#4a423e" roughness={0.5} />
+        </mesh>
+        <mesh position={[0, 0.8, 0]} castShadow receiveShadow>
+          <cylinderGeometry args={[0.38, 0.38, 0.04, 24]} />
+          <meshStandardMaterial color="#c9a581" roughness={0.6} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+function RainParticles() {
+  const ref = useRef<Points>(null);
+  const count = 360;
+  const geo = useMemo(() => {
+    const g = new BufferGeometry();
+    const pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 8;
+      pos[i * 3 + 1] = Math.random() * 5.5;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 6 - 0.5;
+    }
+    g.setAttribute("position", new BufferAttribute(pos, 3));
+    return g;
+  }, []);
+
+  useEffect(() => () => geo.dispose(), [geo]);
+
+  useFrame((_, dt) => {
+    const pts = ref.current;
+    if (!pts) return;
+    const attr = pts.geometry.getAttribute("position") as BufferAttribute;
+    const arr = attr.array as Float32Array;
+    const step = Math.min(dt, 0.05) * 5.4;
+    for (let i = 0; i < count; i++) {
+      arr[i * 3 + 1] -= step;
+      if (arr[i * 3 + 1] < 0) arr[i * 3 + 1] = 5.5;
+    }
+    attr.needsUpdate = true;
+  });
+
+  return (
+    <points ref={ref} geometry={geo}>
+      <pointsMaterial color="#b9d6f4" size={0.045} transparent opacity={0.68} sizeAttenuation />
+    </points>
+  );
+}
+
+function EnvironmentBackdrop({ environment }: { environment: StageEnv }) {
+  if (environment === "cafe") return <CafeEnvironment />;
+  if (environment === "garden") {
+    return (
+      <>
+        <mesh rotation-x={-Math.PI / 2} position={[0, 0.002, 0]} receiveShadow>
+          <circleGeometry args={[6, 48]} />
+          <meshStandardMaterial color="#cfe3c4" roughness={0.95} />
+        </mesh>
+        <GlbEnvironment url="/assets/environments/garden.glb" targetSize={4.2} position={[1.3, 0, -2.1]} tint="#7da36b" />
+      </>
+    );
+  }
+  return (
+    <>
+      <GlbEnvironment
+        url="/assets/environments/room.glb"
+        targetSize={5.4}
+        position={[0, 0, -1.35]}
+        tint={environment === "rainy" ? "#b7c6d8" : "#e8d7c5"}
+      />
+      {environment === "rainy" && <RainParticles />}
+    </>
+  );
+}
+
+export default function Stage3D({
+  instance,
+  framing,
+  environment = "room",
+  onPart,
+  lookEnabled,
+}: {
+  instance: CharacterInstance;
+  framing: Framing;
+  environment?: StageEnv;
+  onPart?: (p: Part) => void;
+  lookEnabled: boolean;
+}) {
   const look = useRef<Look>({ point: null });
   const [visible, setVisible] = useState(() => (typeof document === "undefined" ? true : document.visibilityState === "visible"));
   const [contextLost, setContextLost] = useState(false);
@@ -200,14 +427,15 @@ export default function Stage3D({ instance, framing, onPart, lookEnabled }: { in
           }}
           aria-label="Maverick, an animated 3D character. Click his head, hands or outfit for a reaction."
         >
-          <hemisphereLight args={["#fff6ec", "#e4d9ee", 0.65]} />
-          <directionalLight position={[2, 4, 3.4]} intensity={1.4} color="#fff0dd" castShadow shadow-mapSize={[1024, 1024]} shadow-bias={-0.0004} shadow-normalBias={0.02} shadow-camera-left={-1.6} shadow-camera-right={1.6} shadow-camera-top={2.2} shadow-camera-bottom={-1.2} />
+          <hemisphereLight args={environment === "rainy" ? ["#cddcf0", "#7f92ab", 0.7] : ["#fff6ec", "#e4d9ee", 0.65]} />
+          <directionalLight position={[2, 4, 3.4]} intensity={environment === "rainy" ? 1.05 : 1.4} color={environment === "rainy" ? "#dce8f8" : "#fff0dd"} castShadow shadow-mapSize={[1024, 1024]} shadow-bias={-0.0004} shadow-normalBias={0.02} shadow-camera-left={-1.6} shadow-camera-right={1.6} shadow-camera-top={2.2} shadow-camera-bottom={-1.2} />
           <directionalLight position={[-3, 2, 1]} intensity={0.3} color="#e6dcff" />
           <directionalLight position={[0, 3, -4]} intensity={0.8} color="#ffe3ea" />
           <mesh rotation-x={-Math.PI / 2} position-y={0.001} receiveShadow>
             <circleGeometry args={[1.6, 48]} />
             <shadowMaterial opacity={0.16} />
           </mesh>
+          <EnvironmentBackdrop environment={environment} />
           <Character instance={instance} look={look} onPart={onPart} />
           <Framer instance={instance} framing={framing} />
           <PointerLook look={look} enabled={lookEnabled} />

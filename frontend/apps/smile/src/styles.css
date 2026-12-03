@@ -2311,8 +2311,78 @@ main {
   .brand-sub { display: none; }
 }
 
+.home-immersive {
+  position: relative;
+}
+.home-stage-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: auto;
+  transition: background 0.45s ease;
+}
+.home-stage-bg.env-room {
+  background: radial-gradient(circle at 50% 35%, #fff5e6 0%, #f3dec8 55%, #e6c9ae 100%);
+}
+.home-stage-bg.env-rainy {
+  background: radial-gradient(circle at 50% 30%, #eef3f9 0%, #d3dfec 60%, #b8c9dc 100%);
+}
+.home-stage-bg.env-cafe {
+  background: radial-gradient(circle at 50% 35%, #fdf2e6 0%, #ead5be 60%, #d8bca0 100%);
+}
+.home-stage-bg.env-garden {
+  background: radial-gradient(circle at 50% 30%, #f4fbf1 0%, #dcefd7 60%, #c4e2be 100%);
+}
+.home-stage-bg .stage-fullscreen {
+  width: 100%;
+  height: 100%;
+  min-height: 100vh;
+}
+.home-foreground {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+.home-foreground .studio-panel,
+.home-foreground .studio-chat-col,
+.home-foreground .studio-dock,
+.home-foreground .pill,
+.home-foreground .band,
+.home-foreground .callout {
+  pointer-events: auto;
+}
+.home-immersive .studio-panel,
+.home-immersive .studio-chat-col {
+  background: rgba(255, 250, 244, 0.78);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+.home-immersive .band {
+  background: rgba(255, 250, 244, 0.86);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  padding: clamp(18px, 3vw, 28px);
+  margin-bottom: 24px;
+  box-shadow: var(--shadow);
+}
+.studio-center-open {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  min-height: calc(100vh - 120px);
+  pointer-events: none;
+}
+.studio-stage-spacer {
+  flex: 1;
+  min-height: 360px;
+  pointer-events: none;
+}
+
 .studio-wrap {
-  max-width: 1400px;
+  max-width: 1440px;
   margin: 0 auto;
   padding: 16px clamp(12px, 2.5vw, 28px) 32px;
 }
