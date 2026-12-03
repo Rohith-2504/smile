@@ -61,7 +61,7 @@
     }
   },
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "https://subtract-cavalier-clarity.ngrok-free.dev/api/$1" },
+    { "source": "/api/(.*)", "destination": { "service": "api" } },
     { "source": "/me", "destination": { "service": "me" } },
     { "source": "/me/(.*)", "destination": { "service": "me" } },
     { "source": "/(.*)", "destination": { "service": "smile" } }
