@@ -13,6 +13,10 @@ import {
   Plane,
   Points,
   Raycaster,
+  RepeatWrapping,
+  SRGBColorSpace,
+  Texture,
+  TextureLoader,
   Vector2,
   Vector3,
   type Bone,
@@ -166,13 +170,15 @@ function PointerLook({ look, enabled }: { look: MutableRefObject<Look>; enabled:
 function GlbEnvironment({
   url,
   targetSize,
+  groundAtZero,
   position,
   tint,
 }: {
   url: string;
-  targetSize: number;
+  targetSize: number | null;
+  groundAtZero?: boolean;
   position: [number, number, number];
-  tint: string;
+  tint?: string;
 }) {
   const [sceneObj, setSceneObj] = useState<Group | null>(null);
 
@@ -191,10 +197,12 @@ function GlbEnvironment({
         box.getSize(size);
         box.getCenter(center);
         const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-        const scale = targetSize / maxDim;
+        const scale = targetSize ? targetSize / maxDim : 1;
         root.scale.setScalar(scale);
-        root.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
-        const tintColor = new Color(tint);
+        if (targetSize) {
+          root.position.set(-center.x * scale, groundAtZero ? -box.min.y * scale : 0, -center.z * scale);
+        }
+        const tintColor = tint ? new Color(tint) : null;
         root.traverse((obj) => {
           if ((obj as Mesh).isMesh) {
             const m = obj as Mesh;
@@ -202,10 +210,14 @@ function GlbEnvironment({
             m.castShadow = true;
             if (m.material && !Array.isArray(m.material)) {
               const mat = m.material as MeshStandardMaterial;
-              if (!mat.map && mat.color) {
-                mat.color.lerp(tintColor, 0.45);
+              if (mat.map) {
+                mat.map.colorSpace = SRGBColorSpace;
+                mat.map.wrapS = RepeatWrapping;
+                mat.map.wrapT = RepeatWrapping;
+              } else if (tintColor && mat.color) {
+                mat.color.lerp(tintColor, 0.35);
               }
-              mat.roughness = Math.max(mat.roughness ?? 0.75, 0.65);
+              mat.roughness = Math.max(mat.roughness ?? 0.72, 0.55);
             }
           }
         });
@@ -227,7 +239,7 @@ function GlbEnvironment({
         return null;
       });
     };
-  }, [url, targetSize, tint]);
+  }, [url, targetSize, groundAtZero, tint]);
 
   if (!sceneObj) return null;
   return (
@@ -237,74 +249,209 @@ function GlbEnvironment({
   );
 }
 
+function useCafeTextures() {
+  const [tex, setTex] = useState<Record<string, Texture>>({});
+  useEffect(() => {
+    let cancelled = false;
+    const loader = new TextureLoader();
+    const entries: [string, string, boolean][] = [
+      ["floor", "/assets/environments/cafe_tex/floor material.png", true],
+      ["wall1", "/assets/environments/cafe_tex/wall1.png", true],
+      ["wall2", "/assets/environments/cafe_tex/wall2.png", true],
+      ["foods", "/assets/environments/cafe_tex/foods.png", false],
+      ["drinks", "/assets/environments/cafe_tex/drinks.png", false],
+      ["jars", "/assets/environments/cafe_tex/jar skins.png", false],
+      ["leather", "/assets/environments/cafe_tex/grey leather (adobe stock).jpg", true],
+    ];
+    const loaded: Record<string, Texture> = {};
+    let pending = entries.length;
+    for (const [k, url, repeat] of entries) {
+      loader.load(
+        url,
+        (t) => {
+          if (cancelled) {
+            t.dispose();
+            return;
+          }
+          t.colorSpace = SRGBColorSpace;
+          if (repeat) {
+            t.wrapS = RepeatWrapping;
+            t.wrapT = RepeatWrapping;
+            t.repeat.set(k === "floor" ? 4 : 2, k === "floor" ? 4 : 1);
+          }
+          loaded[k] = t;
+          pending -= 1;
+          if (pending === 0) setTex({ ...loaded });
+        },
+        undefined,
+        () => {
+          pending -= 1;
+          if (pending === 0 && !cancelled) setTex({ ...loaded });
+        },
+      );
+    }
+    return () => {
+      cancelled = true;
+      Object.values(loaded).forEach((t) => t.dispose());
+    };
+  }, []);
+  return tex;
+}
+
 function CafeEnvironment() {
+  const tex = useCafeTextures();
   return (
-    <group position={[0, 0, -1.6]}>
-      {/* Warm wood floor */}
-      <mesh rotation-x={-Math.PI / 2} position={[0, 0.002, 0.8]} receiveShadow>
-        <circleGeometry args={[5.5, 48]} />
-        <meshStandardMaterial color="#d8bfa4" roughness={0.85} />
+    <group position={[0, -0.02, -1.6]}>
+      {/* Textured café floor */}
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0.002, 1.0]} receiveShadow>
+        <planeGeometry args={[11, 9]} />
+        <meshStandardMaterial map={tex.floor ?? null} color={tex.floor ? "#ffffff" : "#c8a98a"} roughness={0.78} />
+      </mesh>
+      {/* Back café wall & side walls with extracted wall textures */}
+      <mesh position={[0, 2.0, -2.0]} receiveShadow>
+        <boxGeometry args={[10, 4.2, 0.16]} />
+        <meshStandardMaterial map={tex.wall1 ?? null} color={tex.wall1 ? "#f7eee5" : "#ead8c7"} roughness={0.85} />
+      </mesh>
+      <mesh position={[-3.8, 2.0, 0.5]} rotation-y={Math.PI / 2} receiveShadow>
+        <boxGeometry args={[6, 4.2, 0.16]} />
+        <meshStandardMaterial map={tex.wall2 ?? null} color={tex.wall2 ? "#f7eee5" : "#e3ceb8"} roughness={0.85} />
       </mesh>
       {/* Espresso counter */}
-      <mesh position={[0, 0.55, -0.8]} castShadow receiveShadow>
-        <boxGeometry args={[3.6, 1.1, 0.7]} />
-        <meshStandardMaterial color="#9c7253" roughness={0.75} />
+      <mesh position={[0, 0.52, -0.95]} castShadow receiveShadow>
+        <boxGeometry args={[3.9, 1.04, 0.72]} />
+        <meshStandardMaterial map={tex.leather ?? null} color={tex.leather ? "#d8c8b8" : "#785741"} roughness={0.68} />
       </mesh>
-      <mesh position={[0, 1.12, -0.8]} castShadow receiveShadow>
-        <boxGeometry args={[3.72, 0.06, 0.78]} />
-        <meshStandardMaterial color="#f5ebe0" roughness={0.4} />
+      <mesh position={[0, 1.07, -0.95]} castShadow receiveShadow>
+        <boxGeometry args={[4.05, 0.07, 0.82]} />
+        <meshStandardMaterial color="#f8f1e9" roughness={0.28} metalness={0.05} />
       </mesh>
-      {/* Espresso machine + cups */}
-      <mesh position={[-0.7, 1.38, -0.8]} castShadow>
-        <boxGeometry args={[0.55, 0.46, 0.4]} />
-        <meshStandardMaterial color="#4a423e" metalness={0.45} roughness={0.35} />
+      {/* Menu boards & display panels with real foods/drinks art */}
+      <mesh position={[-0.9, 2.25, -1.9]}>
+        <planeGeometry args={[1.5, 0.95]} />
+        <meshStandardMaterial map={tex.drinks ?? null} color={tex.drinks ? "#ffffff" : "#3a312e"} roughness={0.45} />
       </mesh>
-      <mesh position={[0.45, 1.24, -0.75]} castShadow>
-        <cylinderGeometry args={[0.07, 0.06, 0.16, 16]} />
-        <meshStandardMaterial color="#fff8f2" roughness={0.3} />
+      <mesh position={[0.9, 2.25, -1.9]}>
+        <planeGeometry args={[1.5, 0.95]} />
+        <meshStandardMaterial map={tex.foods ?? null} color={tex.foods ? "#ffffff" : "#3a312e"} roughness={0.45} />
       </mesh>
-      {/* Back café wall + glowing menu board */}
-      <mesh position={[0, 1.8, -1.8]} receiveShadow>
-        <boxGeometry args={[6.4, 3.6, 0.15]} />
-        <meshStandardMaterial color="#efe1d1" roughness={0.9} />
+      {/* Espresso machine + coffee jars on counter */}
+      <mesh position={[-0.95, 1.35, -0.95]} castShadow>
+        <boxGeometry args={[0.62, 0.5, 0.42]} />
+        <meshStandardMaterial color="#3c3532" metalness={0.55} roughness={0.3} />
       </mesh>
-      <mesh position={[0, 2.2, -1.7]}>
-        <boxGeometry args={[2.1, 0.9, 0.04]} />
-        <meshStandardMaterial color="#3c3330" roughness={0.7} />
-      </mesh>
-      {/* Pendant lamps */}
-      {[-1.1, 0, 1.1].map((x) => (
-        <group key={x} position={[x, 2.55, -0.75]}>
+      {[0.25, 0.55, 0.85].map((x, idx) => (
+        <mesh key={idx} position={[x, 1.24, -0.92]} castShadow>
+          <cylinderGeometry args={[0.085, 0.085, 0.28, 16]} />
+          <meshStandardMaterial map={tex.jars ?? null} color={tex.jars ? "#ffffff" : "#e8d6c2"} roughness={0.25} />
+        </mesh>
+      ))}
+      {/* Warm pendant lights */}
+      {[-1.2, 0, 1.2].map((x) => (
+        <group key={x} position={[x, 2.75, -0.9]}>
           <mesh>
-            <coneGeometry args={[0.16, 0.2, 20]} />
-            <meshStandardMaterial color="#e09f67" roughness={0.4} />
+            <coneGeometry args={[0.17, 0.22, 20]} />
+            <meshStandardMaterial color="#c97f4d" roughness={0.35} metalness={0.25} />
           </mesh>
-          <pointLight position={[0, -0.15, 0]} intensity={0.45} distance={3.5} color="#ffd7a8" />
+          <pointLight position={[0, -0.2, 0]} intensity={0.75} distance={5} color="#ffd7a8" />
         </group>
       ))}
-      {/* Bistro side table */}
-      <group position={[-1.65, 0, 0.45]}>
-        <mesh position={[0, 0.4, 0]} castShadow>
-          <cylinderGeometry args={[0.04, 0.06, 0.8, 12]} />
-          <meshStandardMaterial color="#4a423e" roughness={0.5} />
+      {/* Bistro side table + leather stools */}
+      <group position={[-1.75, 0, 0.4]}>
+        <mesh position={[0, 0.38, 0]} castShadow>
+          <cylinderGeometry args={[0.04, 0.06, 0.76, 12]} />
+          <meshStandardMaterial color="#3c3532" roughness={0.45} />
         </mesh>
-        <mesh position={[0, 0.8, 0]} castShadow receiveShadow>
-          <cylinderGeometry args={[0.38, 0.38, 0.04, 24]} />
-          <meshStandardMaterial color="#c9a581" roughness={0.6} />
+        <mesh position={[0, 0.77, 0]} castShadow receiveShadow>
+          <cylinderGeometry args={[0.42, 0.42, 0.04, 24]} />
+          <meshStandardMaterial color="#b98f69" roughness={0.55} />
         </mesh>
       </group>
+      {[-0.8, 0.4, 1.3].map((x) => (
+        <group key={x} position={[x, 0, -0.28]}>
+          <mesh position={[0, 0.35, 0]} castShadow>
+            <cylinderGeometry args={[0.035, 0.04, 0.7, 10]} />
+            <meshStandardMaterial color="#3c3532" />
+          </mesh>
+          <mesh position={[0, 0.71, 0]} castShadow>
+            <cylinderGeometry args={[0.18, 0.16, 0.07, 16]} />
+            <meshStandardMaterial map={tex.leather ?? null} color={tex.leather ? "#9b8c80" : "#6c5f56"} roughness={0.65} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function GardenEnvironment() {
+  return (
+    <group position={[0, -0.02, 0]}>
+      {/* Warm meadow lawn */}
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]} receiveShadow>
+        <circleGeometry args={[10, 64]} />
+        <meshStandardMaterial color="#779f5d" roughness={0.95} />
+      </mesh>
+      {/* Stone courtyard path under Maverick */}
+      {[
+        [0, 0.008, 0.35, 0.55],
+        [-0.25, 0.008, -0.55, 0.42],
+        [0.2, 0.008, -1.25, 0.4],
+        [-0.1, 0.008, -1.95, 0.38],
+      ].map(([x, y, z, r], i) => (
+        <mesh key={i} rotation-x={-Math.PI / 2} position={[x, y, z]} receiveShadow>
+          <circleGeometry args={[r, 20]} />
+          <meshStandardMaterial color="#c9c2b2" roughness={0.9} />
+        </mesh>
+      ))}
+      {/* Wooden garden bench behind left */}
+      <group position={[-1.7, 0, -2.0]} rotation-y={0.35}>
+        <mesh position={[0, 0.42, 0]} castShadow receiveShadow>
+          <boxGeometry args={[1.4, 0.08, 0.48]} />
+          <meshStandardMaterial color="#8f6343" roughness={0.8} />
+        </mesh>
+        <mesh position={[0, 0.72, -0.2]} castShadow>
+          <boxGeometry args={[1.4, 0.38, 0.06]} />
+          <meshStandardMaterial color="#7d5336" roughness={0.8} />
+        </mesh>
+        <mesh position={[-0.55, 0.21, 0]} castShadow>
+          <boxGeometry args={[0.08, 0.42, 0.42]} />
+          <meshStandardMaterial color="#3c3a37" />
+        </mesh>
+        <mesh position={[0.55, 0.21, 0]} castShadow>
+          <boxGeometry args={[0.08, 0.42, 0.42]} />
+          <meshStandardMaterial color="#3c3a37" />
+        </mesh>
+      </group>
+      {/* Japanese Walnut tree from B:\smile\character\environments\garden */}
+      <GlbEnvironment url="/assets/environments/garden.glb" targetSize={4.8} groundAtZero position={[1.55, 0, -2.35]} />
+      {/* Sunlit shrubs & flower clusters */}
+      {[
+        [-1.9, -1.2, "#598042", "#f6a5b8"],
+        [1.8, -1.1, "#4f773b", "#f8df8c"],
+        [-2.4, -2.6, "#618a49", "#d6b4f0"],
+      ].map(([x, z, bushCol, flCol], i) => (
+        <group key={i} position={[x as number, 0.22, z as number]}>
+          <mesh castShadow receiveShadow>
+            <dodecahedronGeometry args={[0.38, 1]} />
+            <meshStandardMaterial color={bushCol as string} roughness={0.9} />
+          </mesh>
+          <mesh position={[0.12, 0.22, 0.1]}>
+            <sphereGeometry args={[0.07, 10, 10]} />
+            <meshStandardMaterial color={flCol as string} roughness={0.6} />
+          </mesh>
+        </group>
+      ))}
     </group>
   );
 }
 
 function RainParticles() {
   const ref = useRef<Points>(null);
-  const count = 360;
+  const count = 420;
   const geo = useMemo(() => {
     const g = new BufferGeometry();
     const pos = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      pos[i * 3] = (Math.random() - 0.5) * 8;
+      pos[i * 3] = (Math.random() - 0.5) * 9;
       pos[i * 3 + 1] = Math.random() * 5.5;
       pos[i * 3 + 2] = (Math.random() - 0.5) * 6 - 0.5;
     }
@@ -319,7 +466,7 @@ function RainParticles() {
     if (!pts) return;
     const attr = pts.geometry.getAttribute("position") as BufferAttribute;
     const arr = attr.array as Float32Array;
-    const step = Math.min(dt, 0.05) * 5.4;
+    const step = Math.min(dt, 0.05) * 5.6;
     for (let i = 0; i < count; i++) {
       arr[i * 3 + 1] -= step;
       if (arr[i * 3 + 1] < 0) arr[i * 3 + 1] = 5.5;
@@ -329,31 +476,23 @@ function RainParticles() {
 
   return (
     <points ref={ref} geometry={geo}>
-      <pointsMaterial color="#b9d6f4" size={0.045} transparent opacity={0.68} sizeAttenuation />
+      <pointsMaterial color="#b9d6f4" size={0.045} transparent opacity={0.72} sizeAttenuation />
     </points>
   );
 }
 
 function EnvironmentBackdrop({ environment }: { environment: StageEnv }) {
   if (environment === "cafe") return <CafeEnvironment />;
-  if (environment === "garden") {
-    return (
-      <>
-        <mesh rotation-x={-Math.PI / 2} position={[0, -0.02, 0]} receiveShadow>
-          <circleGeometry args={[6, 48]} />
-          <meshStandardMaterial color="#cfe3c4" roughness={0.95} />
-        </mesh>
-        <GlbEnvironment url="/assets/environments/garden.glb" targetSize={4.4} position={[1.4, -0.02, -2.2]} tint="#7da36b" />
-      </>
-    );
-  }
+  if (environment === "garden") return <GardenEnvironment />;
   return (
     <>
+      <pointLight position={[0.15, 3.0, -1.0]} intensity={environment === "rainy" ? 1.1 : 2.2} distance={10} color={environment === "rainy" ? "#d5e4f5" : "#fff1dc"} />
+      <pointLight position={[0.0, 2.2, 1.8]} intensity={environment === "rainy" ? 0.8 : 1.4} distance={9} color="#fff7ec" />
       <GlbEnvironment
         url="/assets/environments/room.glb"
-        targetSize={6.2}
-        position={[0, -0.06, -1.8]}
-        tint={environment === "rainy" ? "#b7c6d8" : "#e8d7c5"}
+        targetSize={null}
+        position={[0.15, -0.02, -1.75]}
+        tint={environment === "rainy" ? "#b7c6d8" : undefined}
       />
       {environment === "rainy" && <RainParticles />}
     </>
