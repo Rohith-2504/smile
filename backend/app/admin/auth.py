@@ -319,10 +319,17 @@ def _th(token: str) -> str:
 _SIGNED = "s1"
 
 
+# Signed sessions (password from the hosting settings): 7 days, renewed while /me is used; at most 30 days in total.
+SIGNED_DAYS = 7
+SIGNED_MAX_DAYS = 30
+
+
 def _session_key() -> bytes:
-    # changes whenever the password changes, so a new password signs everyone out
+    """The same on every server instance (serverless runs many), and it changes when the password changes,
+    so a new password signs everyone out. Never derived from a freshly salted hash (that differs per instance)."""
     extra = os.environ.get("SMILE_SESSION_SECRET", "")
-    return hashlib.sha256(f"smile-me-session|{env_password_hash()}|{extra}".encode()).digest()
+    base = os.environ.get("SMILE_ADMIN_PASSWORD_HASH", "").strip() or os.environ.get("SMILE_ADMIN_PASSWORD", "")
+    return hashlib.sha256(f"smile-me-session|{base}|{extra}".encode()).digest()
 
 
 def _sign(payload: str) -> str:
@@ -346,12 +353,17 @@ def _signed_session(token: str) -> dict | None:
     except ValueError:
         return None
     now = int(time.time())
-    if now - created > ABSOLUTE_HOURS * 3600 or now - seen > IDLE_MINUTES * 60 or seen > now + 60:
+    if now - created > SIGNED_MAX_DAYS * 86400 or now - seen > SIGNED_DAYS * 86400 or seen > now + 60:
         return None
     c = datetime.fromtimestamp(created, timezone.utc)
     return {"id": 0, "created_at": _utc(c), "last_seen": _utc(datetime.fromtimestamp(seen, timezone.utc)),
-            "expires_at": _utc(c + timedelta(hours=ABSOLUTE_HOURS)), "ip": "", "agent": "", "signed": True,
-            "refresh": _signed_token(created, now) if now - seen > 60 else None}
+            "expires_at": _utc(datetime.fromtimestamp(min(now + SIGNED_DAYS * 86400, created + SIGNED_MAX_DAYS * 86400), timezone.utc)),
+            "ip": "", "agent": "", "signed": True,
+            "refresh": _signed_token(created, now) if now - seen > 3600 else None}  # renew at most hourly
+
+
+def cookie_max_age() -> int:
+    return SIGNED_DAYS * 86400 if env_mode() else ABSOLUTE_HOURS * 3600
 
 
 def create_session(ip: str, agent: str) -> str:

@@ -74,7 +74,7 @@ async def gate_middleware(request: Request, call_next):
     response = await call_next(request)
     fresh = getattr(request.state, "refresh_admin_session", None)
     if fresh:
-        response.set_cookie(auth.SESSION_COOKIE, fresh, max_age=auth.ABSOLUTE_HOURS * 3600, httponly=True, samesite="strict",
+        response.set_cookie(auth.SESSION_COOKIE, fresh, max_age=auth.cookie_max_age(), httponly=True, samesite="strict",
                             secure=settings.cookie_secure, path="/api/me")
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Robots-Tag"] = "noindex, nofollow"

@@ -100,7 +100,7 @@ def login(body: LoginBody, request: Request, response: Response) -> dict:
     token = auth.create_session(ip, request.headers.get("user-agent", ""))
     auth.audit(ip, "login", {"method": why})
     response.set_cookie(
-        auth.SESSION_COOKIE, token, max_age=auth.ABSOLUTE_HOURS * 3600, httponly=True, samesite="strict", secure=settings.cookie_secure, path="/api/me"
+        auth.SESSION_COOKIE, token, max_age=auth.cookie_max_age(), httponly=True, samesite="strict", secure=settings.cookie_secure, path="/api/me"
     )
     return {"ok": True, "method": why, "recoveryCodesLeft": auth.recovery_codes_left()}
 

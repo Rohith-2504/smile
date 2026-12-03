@@ -80,3 +80,26 @@ def test_without_a_password_setting_and_no_database_the_page_shows_setup(tmp_pat
     monkeypatch.setattr(db, "x", down)
     r = c().get("/api/me/boot")
     assert r.status_code == 200 and r.json()["initialised"] is False and r.json()["databaseDown"] is True
+
+
+def test_a_session_works_on_every_server_instance(env_pw):
+    """Serverless: sign-in and the next request can hit different instances (each hashes the password anew)."""
+    x = c()
+    x.post("/api/me/login", json={"password": PW}, headers=H)
+    auth._env_hash_cache.clear()  # what a fresh instance looks like: a newly salted hash
+    assert x.get("/api/me/overview", headers=H).status_code == 200
+
+
+def test_sessions_last_seven_days_and_renew(env_pw, monkeypatch):
+    import time as _t
+
+    x = c()
+    r = x.post("/api/me/login", json={"password": PW}, headers=H)
+    assert "Max-Age=604800" in r.headers["set-cookie"]
+    tok = x.cookies.get(auth.SESSION_COOKIE)
+    real = _t.time
+    monkeypatch.setattr(auth.time, "time", lambda: real() + 6 * 86400)
+    s = auth.session_for(tok)
+    assert s is not None and s["refresh"]  # still valid after 6 days, and renewed on use
+    monkeypatch.setattr(auth.time, "time", lambda: real() + 8 * 86400)
+    assert auth.session_for(tok) is None  # unused for over 7 days: signed out
