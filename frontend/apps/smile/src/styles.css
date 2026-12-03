@@ -2316,7 +2316,10 @@ main {
 }
 .home-stage-bg {
   position: fixed;
-  inset: 0;
+  top: 64px;
+  left: 0;
+  right: 0;
+  bottom: 0;
   z-index: 0;
   pointer-events: auto;
   transition: background 0.45s ease;
@@ -2336,7 +2339,7 @@ main {
 .home-stage-bg .stage-fullscreen {
   width: 100%;
   height: 100%;
-  min-height: 100vh;
+  min-height: calc(100vh - 64px);
 }
 .home-foreground {
   position: relative;
@@ -2367,12 +2370,13 @@ main {
   margin-bottom: 24px;
   box-shadow: var(--shadow);
 }
+.home-immersive .studio-center,
 .studio-center-open {
-  border: 0;
+  border: none;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  min-height: calc(100vh - 120px);
+  min-height: calc(100vh - 104px);
   pointer-events: none;
 }
 .studio-stage-spacer {

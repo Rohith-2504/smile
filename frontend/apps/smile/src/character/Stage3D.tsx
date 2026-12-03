@@ -121,7 +121,7 @@ function Framer({ instance, framing }: { instance: CharacterInstance; framing: F
       s.smooth.makeEmpty();
       return;
     }
-    const fit = fitFrame(s.smooth, dir, size.width / Math.max(1, size.height), framing === "upper" ? 0.06 : 0.1);
+    const fit = fitFrame(s.smooth, dir, size.width / Math.max(1, size.height), framing === "upper" ? 0.06 : 0.22);
     if (!Number.isFinite(fit.dist) || !Number.isFinite(fit.center.y)) return;
     const k = s.first ? 1 : 1 - Math.exp(-dt * 4);
     s.dist += (fit.dist - s.dist) * k;
@@ -339,11 +339,11 @@ function EnvironmentBackdrop({ environment }: { environment: StageEnv }) {
   if (environment === "garden") {
     return (
       <>
-        <mesh rotation-x={-Math.PI / 2} position={[0, 0.002, 0]} receiveShadow>
+        <mesh rotation-x={-Math.PI / 2} position={[0, -0.02, 0]} receiveShadow>
           <circleGeometry args={[6, 48]} />
           <meshStandardMaterial color="#cfe3c4" roughness={0.95} />
         </mesh>
-        <GlbEnvironment url="/assets/environments/garden.glb" targetSize={4.2} position={[1.3, 0, -2.1]} tint="#7da36b" />
+        <GlbEnvironment url="/assets/environments/garden.glb" targetSize={4.4} position={[1.4, -0.02, -2.2]} tint="#7da36b" />
       </>
     );
   }
@@ -351,8 +351,8 @@ function EnvironmentBackdrop({ environment }: { environment: StageEnv }) {
     <>
       <GlbEnvironment
         url="/assets/environments/room.glb"
-        targetSize={5.4}
-        position={[0, 0, -1.35]}
+        targetSize={6.2}
+        position={[0, -0.06, -1.8]}
         tint={environment === "rainy" ? "#b7c6d8" : "#e8d7c5"}
       />
       {environment === "rainy" && <RainParticles />}
