@@ -31,6 +31,7 @@ const MODES: { id: "auto" | Mode; label: string; hint: string }[] = [
   { id: "goofy", label: "Goofy", hint: "Jokes, silly questions, songs" },
   { id: "caring", label: "Caring", hint: "Calm, listening, gentle" },
   { id: "mischievous", label: "Mischievous", hint: "Teasing, comebacks, banter" },
+  { id: "chill", label: "Chill", hint: "Relaxed, brief, low-pressure" },
 ];
 const STARTERS = ["Hi Boss!", "Tell me something silly", "Give me a little thought for today", "Can you dance?", "Who are you, really?"];
 const QUICK_ACTIONS = [
@@ -77,6 +78,20 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
   const [showJump, setShowJump] = useState(false);
   const [saved, setSaved] = useState<ConversationSummary[]>([]);
   const [copied, setCopied] = useState<number | null>(null);
+  const [archiveToken] = useState<string | null>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get("archive_key");
+    } catch {
+      return null;
+    }
+  });
+  const [archiveInfo, setArchiveInfo] = useState<{
+    available: boolean;
+    sourceLabel?: string;
+    dateRange?: string;
+    visitorNotice?: string;
+    consented?: boolean;
+  } | null>(null);
   const abort = useRef<AbortController | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
@@ -106,11 +121,14 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
     track("chat_opened");
     api.health().then((h) => setOffline(h.offline)).catch(() => setOffline(null));
     api.consent().then((c) => { setMemoryOn(c.memory); setHistoryOn(c.history); }).catch(() => undefined);
+    if (archiveToken) {
+      api.archiveConsent(archiveToken).then(setArchiveInfo).catch(() => undefined);
+    }
     return () => {
       abort.current?.abort();
       controller?.listen(false);
     };
-  }, [controller]);
+  }, [controller, archiveToken]);
 
   useEffect(() => {
     session.bubbles = bubbles;
@@ -165,6 +183,7 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
         mode: prefs.chatMode,
         conversationId: session.conversationId,
         saveHistory: historyOn,
+        archiveToken: archiveInfo?.consented ? archiveToken : null,
       },
       {
         onMeta: (m) => {
@@ -191,7 +210,7 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
           const voice = prefs.voiceReplies && prefs.sound;
           if (d.action && !voice) act(d.action);
           else react(instance, d.reaction, voice);
-          if (!d.action && d.mode && !voice) controller?.setCharacterMode(d.mode);
+          if (!d.action && d.mode && !voice) controller?.setCharacterMode(d.mode === "chill" ? "caring" : d.mode);
           if (voice && instance && reply) instance.speak(reply);
         },
         onError: (e) => {
@@ -365,7 +384,7 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
                     onLink(e, "/settings#chat");
                   }}
                 >
-                  {memoryOn ? "Memory on" : "Memory off"} · {historyOn ? "Saving" : "Private"} ↗
+                  {historyOn ? "Saved with consent" : memoryOn ? "Session-only · memory on" : "Session-only (not saved)"} ↗
                 </a>
               </div>
             </div>
@@ -386,11 +405,39 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
           if (near) setShowJump(false);
         }}
       >
+        {archiveInfo?.available && archiveToken && (
+          <div className="callout" style={{ marginBottom: 10 }}>
+            <strong>Optional shared context ({archiveInfo.sourceLabel}{archiveInfo.dateRange ? ` · ${archiveInfo.dateRange}` : ""})</strong>
+            <p className="muted small" style={{ margin: "4px 0 8px" }}>
+              {archiveInfo.visitorNotice}
+            </p>
+            <div className="row tight" style={{ gap: 8 }}>
+              <button
+                type="button"
+                className={`btn small ${archiveInfo.consented ? "primary" : ""}`}
+                onClick={() => api.setArchiveConsent(archiveToken, true).then(setArchiveInfo).catch(() => undefined)}
+              >
+                {archiveInfo.consented ? "Enabled for me ✓" : "Allow curated context"}
+              </button>
+              <button
+                type="button"
+                className="btn small ghost"
+                onClick={() => api.setArchiveConsent(archiveToken, false).then(setArchiveInfo).catch(() => undefined)}
+              >
+                {archiveInfo.consented ? "Withdraw consent" : "Decline · keep public only"}
+              </button>
+            </div>
+          </div>
+        )}
         {bubbles.length === 0 && (
           <div className="chat-empty">
             <p className="serif">Say hi to Boss</p>
             <p className="muted small">
-              {historyOn ? "Saved so you can revisit anytime." : "Temporary session — resets when you close this tab."}
+              {historyOn
+                ? "Saved with consent — your history and approved inbox sharing are enabled."
+                : memoryOn
+                  ? "Session-only chat · Saved memories active."
+                  : "Session-only (not saved) — stays in this browser tab only."}
             </p>
             <div className="chips center">
               {starters.slice(0, 4).map((s) => (

@@ -54,9 +54,18 @@ class Provider:
 
 # ---------------------------------------------------------------- offline (rule-based)
 _RULES: list[tuple[str, list[str]]] = [
+    (r"\b(private|privately|secret|secretly|whisper|dm|instagram|whatsapp|audio message|voice note|recordings?|transcripts?)\b.*\b(anitha|mave|rohith|someone|others?|messages?)\b|\b(anitha)\b.*\b(private|privately|said|messages?|chats?|instagram|whatsapp|voice|audio)\b",
+     ["I can't access or share anyone's private conversations, voice notes, or personal notes. We can chat about whatever you choose to share here, though."]),
     (r"\b(who are you|are you (real|mave|boss|rohith|human|a bot|ai)|nuvvu evaru|are you a person)\b",
-     ["I'm Boss — an AI character inspired by Rohith (Mave), not the real person. Nobody's typing behind me, promise 😊",
+     ["Nope 😄 I'm Boss — an AI character inspired by Rohith (Mave), not the real person. Nobody's typing behind me!",
       "Honest answer: I'm Boss, an AI companion inspired by Rohith (Mave). No one's watching live — kani friendly ga untanu!"]),
+    (r"\b(don'?t want to talk|do not want to talk|leave it|not now|leave me alone|want some space|need space|stop talking)\b",
+     ["Sarle, no pressure at all. Take your time — I'll let things rest here."]),
+    (r"^\s*(hmm+|hm+|ok|okay|k|nothing|nope|nah|sarle|sarele|em le|em ledhu)\s*[.!😂🤣😊]*\s*$",
+     ["Sarele. No pressure — here whenever you feel like talking.",
+      "Hmm? Take it easy — zero rush here."]),
+    (r"\b(exact.*(office|work|timing|hour|address|location|schedule)|live schedule|right now.*(free|busy)|is he free|where is (mave|rohith))\b",
+     ["Weekdays are generally work days for him, though I don't have his exact office timings or live schedule so I can't guess."]),
     (r"\b(hi+|hello+|hey+|namaste|namaskaram|hii)\b",
      ["Hiii! Em chestunnav? 😊", "Hey hey! Welcome to Smile ✿ — how's your day going?", "Namaste! Nice to see you here. Em sangathulu?"]),
     (r"\b(how are you|ela unnav|ela unnaru|how r u)\b",
@@ -113,8 +122,13 @@ _FALLBACK = {
         "Arrey, plot twist! And then?",
         "Avnu avnu, I totally believe you… mostly 😏 go on.",
     ],
+    "chill": [
+        "Gotcha. Keeping it easy here.",
+        "Fair enough — no rush at all.",
+        "Sarele, take your time.",
+    ],
 }
-_GREETING = _RULES[1][0]
+_GREETING = _RULES[5][0]
 _GREET_NAMED = ["Hiii {name}! Em chestunnav? 😊", "Hey {name}! Welcome to Smile ✿ — how's your day going?", "Namaste {name}! Nice to see you here. Em sangathulu?"]
 _THOUGHT_INTROS = [
     "Wait wait, idi chudu. I liked this one:",
@@ -128,24 +142,53 @@ class OfflineProvider(Provider):
     name = "offline"
     offline = True
 
-    def reply(self, messages: list[dict], mode: str = "goofy", thought: dict | None = None, name: str | None = None) -> str:
+    def reply(
+        self,
+        messages: list[dict],
+        mode: str = "goofy",
+        thought: dict | None = None,
+        name: str | None = None,
+        rag_chunks: list[dict] | None = None,
+        pacing_kind: str | None = None,
+    ) -> str:
         last = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
         turn = sum(1 for m in messages if m["role"] == "user")
         seed = int(hashlib.sha1(f"{last}|{turn}".encode()).hexdigest(), 16)
         if thought:
             meaning = f"\n({thought['translation']})" if thought.get("translation") else ""
             return f"{_THOUGHT_INTROS[seed % len(_THOUGHT_INTROS)]}\n\n{thought['text']}{meaning}\n— {thought['credit']}"
-        if name and re.search(_GREETING, last, re.I):
-            return _GREET_NAMED[seed % len(_GREET_NAMED)].format(name=name)
         for pattern, options in _RULES:
             if re.search(pattern, last, re.I):
+                if pattern == _GREETING and name:
+                    return _GREET_NAMED[seed % len(_GREET_NAMED)].format(name=name)
+                if pattern is _RULES[0] or "who are you" in pattern or "don'?t want to talk" in pattern:
+                    return options[seed % len(options)]
+                archive_hits = [c for c in (rag_chunks or []) if c.get("namespace") == "relationship_archive"]
+                if archive_hits:
+                    top_lines = [ln.lstrip("-•* ").strip() for ln in archive_hits[0]["content"].splitlines()[1:] if ln.strip() and not ln.startswith("#")]
+                    if top_lines:
+                        return " ".join(top_lines[:2])[:280]
                 return options[seed % len(options)]
+        if pacing_kind == "simple_question" and rag_chunks:
+            # Grounded concise summary from top pre-filtered RAG chunk when offline
+            top_lines = [ln.lstrip("-•* ").strip() for ln in rag_chunks[0]["content"].splitlines()[1:] if ln.strip() and not ln.startswith("#")]
+            if top_lines:
+                return " ".join(top_lines[:2])[:280]
+        if pacing_kind == "simple_question" and not rag_chunks:
+            return "I don't have that detail confirmed in my knowledge base, so I don't want to guess."
         options = _FALLBACK.get(mode, _FALLBACK["goofy"])
         return options[seed % len(options)]
 
     async def stream(self, system: str, messages: list[dict], usage: Usage) -> AsyncIterator[str]:
         h = hints.get()
-        text = self.reply(messages, h.get("mode", "goofy"), h.get("thought"), h.get("name"))
+        text = self.reply(
+            messages,
+            h.get("mode", "goofy"),
+            h.get("thought"),
+            h.get("name"),
+            h.get("rag_chunks"),
+            h.get("pacing_kind"),
+        )
         for word in re.findall(r"\S+\s*", text):
             await asyncio.sleep(0.025)
             yield word
@@ -250,9 +293,12 @@ class GeminiProvider(Provider):
             elif "lite" not in model:
                 thinking = t.ThinkingConfig(thinking_budget=0)
         want_json = bool(hints.get().get("structured"))
+        configured_max = int(getattr(settings, "gemini_max_output_tokens", 1200) or 1200)
+        pacing_max = hints.get().get("max_tokens")
+        max_tokens = min(configured_max, int(pacing_max)) if pacing_max else configured_max
         kwargs: dict = {
             "system_instruction": system,
-            "max_output_tokens": getattr(settings, "gemini_max_output_tokens", 1200),
+            "max_output_tokens": max_tokens,
             "temperature": getattr(settings, "gemini_temperature", 0.8),
             "thinking_config": thinking,
         }

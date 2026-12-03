@@ -92,7 +92,7 @@ class PlanProposal(BaseModel):
 
 class StructuredReply(BaseModel):
     reply: str = ""
-    mode: Literal["goofy", "caring", "mischievous"] = "goofy"
+    mode: Literal["goofy", "caring", "mischievous", "chill"] = "goofy"
     emotion: str = "neutral"
     animation: str = "idle"
     gesture: str | None = None
@@ -133,12 +133,13 @@ def _strip_fences(raw: str) -> str:
 def parse_structured(raw_text: str, default_mode: str = "goofy") -> tuple[StructuredReply, bool]:
     """Parse raw model output into a validated StructuredReply. Returns (result, was_json)."""
     cleaned = _strip_fences(raw_text)
+    safe_default = default_mode if default_mode in ("goofy", "caring", "mischievous", "chill") else "goofy"
     if not cleaned.startswith("{"):
-        return StructuredReply(reply=raw_text, mode=default_mode if default_mode in ("goofy", "caring", "mischievous") else "goofy"), False
+        return StructuredReply(reply=raw_text, mode=safe_default), False
     try:
         data: Any = json.loads(cleaned)
         if not isinstance(data, dict) or "reply" not in data:
-            return StructuredReply(reply=raw_text, mode=default_mode if default_mode in ("goofy", "caring", "mischievous") else "goofy"), False
+            return StructuredReply(reply=raw_text, mode=safe_default), False
         plan_obj = None
         if isinstance(data.get("plan"), dict) and data["plan"].get("title") and data["plan"].get("activity"):
             try:

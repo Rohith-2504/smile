@@ -24,7 +24,7 @@ export interface ChatMessage {
   content: string;
 }
 export type Reaction = "happy" | "laughing" | "caring" | "mischievous" | "thinking" | "confused" | "neutral";
-export type Mode = "goofy" | "caring" | "mischievous";
+export type Mode = "goofy" | "caring" | "mischievous" | "chill";
 export type Action = "dance" | "sing" | "celebrate" | "wave" | "think";
 
 export interface Thought {
@@ -191,6 +191,15 @@ export const api = {
   site: () => cached("site", 120_000, () => call<SiteInfo>("/api/site")),
   consent: () => call<Consent>("/api/consent"),
   setConsent: (c: Partial<Pick<Consent, "analytics" | "memory" | "history">>) => call<Consent>("/api/consent", json("PUT", c)),
+  archiveConsent: (token: string) =>
+    call<{ available: boolean; sourceLabel?: string; dateRange?: string; visitorNotice?: string; consented?: boolean }>(
+      `/api/archive-consent?token=${encodeURIComponent(token)}`,
+    ),
+  setArchiveConsent: (token: string, consented: boolean) =>
+    call<{ available: boolean; sourceLabel?: string; dateRange?: string; visitorNotice?: string; consented?: boolean }>(
+      "/api/archive-consent",
+      json("PUT", { token, consented }),
+    ),
   memory: () => call<{ enabled: boolean; items: MemoryItem[] }>("/api/memory"),
   addMemory: (text: string) => call<MemoryItem>("/api/memory", json("POST", { text })),
   editMemory: (id: number, text: string) => call<MemoryItem>(`/api/memory/${id}`, json("PATCH", { text })),
@@ -354,9 +363,19 @@ export interface ChatOptions {
   mode?: "auto" | Mode;
   conversationId?: string | null;
   saveHistory?: boolean;
+  archiveToken?: string | null;
 }
 export interface ChatHandlers {
-  onMeta?: (m: { provider: string; offline: boolean; memory: boolean; mode: Mode; conversationId: string | null }) => void;
+  onMeta?: (m: {
+    provider: string;
+    offline: boolean;
+    memory: boolean;
+    mode: Mode;
+    conversationId: string | null;
+    consentState?: string;
+    archiveActive?: boolean;
+    pacing?: string;
+  }) => void;
   onSupport?: (s: { category: string; text: string }) => void;
   onDelta: (text: string) => void;
   onDone: (d: {
@@ -391,6 +410,7 @@ export async function streamChat(o: ChatOptions, h: ChatHandlers, signal: AbortS
         ...(o.mood ? { mood: o.mood } : {}),
         ...(o.conversationId ? { conversationId: o.conversationId } : {}),
         saveHistory: !!o.saveHistory,
+        ...(o.archiveToken ? { archiveToken: o.archiveToken } : {}),
       }),
       signal,
     });

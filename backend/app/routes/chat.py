@@ -22,7 +22,7 @@ from .. import db, site_config
 from ..admin import auth as admin_auth
 from ..config import settings
 from ..security import rate_limit, visitor_id
-from ..services import ai, personality, rag, safety
+from ..services import ai, archives, personality, rag, safety
 from ..services import thoughts as th
 from ..services.persona import build_system
 from ..services.reaction import reaction_for
@@ -45,9 +45,10 @@ class ChatRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1, max_length=40)
     use_memory: bool = Field(default=False, alias="useMemory")
     mood: str | None = Field(default=None, pattern=r"^[a-z_]{1,20}$")
-    mode: Literal["auto", "goofy", "caring", "mischievous"] = "auto"
+    mode: Literal["auto", "goofy", "caring", "mischievous", "chill"] = "auto"
     conversation_id: str | None = Field(default=None, alias="conversationId", pattern=r"^[A-Za-z0-9_-]{8,40}$")
     save_history: bool = Field(default=False, alias="saveHistory")
+    archive_token: str | None = Field(default=None, alias="archiveToken", max_length=120)
 
     @field_validator("messages")
     @classmethod
@@ -173,6 +174,7 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
     memories: list[str] = _safe("memories", _memories, []) if (req.use_memory and vid) else []
 
     mode = personality.choose_mode(messages, req.mood, None if req.mode == "auto" else req.mode, category)
+    pacing = personality.classify_turn(last_user, messages, category)
     wants_thought = bool(personality.THOUGHT_REQUEST.search(last_user)) and not category
     hint_cat, real_only = personality.thought_hint(last_user)
     candidates = (
@@ -180,11 +182,41 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
         if wants_thought
         else []
     )
-    rag_chunks = [] if category else _safe("knowledge", lambda: rag.retrieve(last_user, top_k=3), [])
+
+    # Pre-retrieval authorization: public knowledge always allowed; relationship archive unlocked ONLY via
+    # verified archive token + explicit visitor consent (never triggered by visitor name such as "Anitha").
+    archive_chunks, archive_meta = _safe(
+        "archive",
+        lambda: archives.resolve_authorized_chunks(vid, req.archive_token),
+        ((), None),
+    )
+    allowed_namespaces = ["public_character_knowledge"]
+    consent_scopes = ["public"]
+    if archive_chunks:
+        allowed_namespaces.append("relationship_archive")
+        consent_scopes.append("authorized_archive")
+
+    rag_chunks = (
+        []
+        if category
+        else _safe(
+            "knowledge",
+            lambda: rag.retrieve(
+                last_user,
+                top_k=3,
+                allowed_namespaces=tuple(allowed_namespaces),
+                consent_scopes=tuple(consent_scopes),
+                extra_chunks=archive_chunks,
+            ),
+            [],
+        )
+    )
     cal = _safe("personality tuning", admin_auth.get_settings, {})
     prov = ai.provider()
     structured = not prov.offline and prov.name == "gemini"
     name = _safe("name", lambda: name_of(vid), None)
+    history_vid = _safe("history", lambda: history_visitor(request), None) if req.save_history else None
+    consent_state = "saved_with_consent" if history_vid else ("session_with_memory" if memories else "session_only")
     system = build_system(
         memories,
         mode,
@@ -194,10 +226,13 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
         rag_chunks=rag_chunks,
         calibration=cal,
         structured=structured,
+        pacing=pacing,
+        consent_state=consent_state,
+        archive_active=bool(archive_chunks),
     )
-    history_vid = _safe("history", lambda: history_visitor(request), None) if req.save_history else None
     cid = _safe("history", lambda: ensure_conversation(history_vid, req.conversation_id, last_user), None) if history_vid else None
     offline_thought = th.public(candidates[0]) if candidates and prov.offline else None
+    req_id = getattr(request.state, "request_id", None)
 
     async def gen():
         t0 = time.monotonic()
@@ -205,7 +240,17 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
         raw_output = ""
         reply = ""
         extractor = ReplyStreamExtractor()
-        token = ai.hints.set({"mode": mode, "thought": offline_thought, "name": name, "structured": structured})
+        token = ai.hints.set(
+            {
+                "mode": mode,
+                "thought": offline_thought,
+                "name": name,
+                "structured": structured,
+                "rag_chunks": rag_chunks,
+                "pacing_kind": pacing.kind,
+                "max_tokens": pacing.max_tokens,
+            }
+        )
         yield _sse(
             "meta",
             {
@@ -215,6 +260,9 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
                 "mode": mode,
                 "conversationId": cid,
                 "ragCount": len(rag_chunks),
+                "consentState": consent_state,
+                "archiveActive": bool(archive_chunks),
+                "pacing": pacing.kind,
             },
         )
         if category:
@@ -289,10 +337,10 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
                 )
         except ai.ProviderError as e:
             ok, err = False, e.kind
-            log.warning("chat provider %s failed: %s %s — %s", prov.name, e.kind, e.code or "", e.reason or e.__cause__ or "")
+            log.warning("chat [req=%s] provider %s failed: %s %s — %s", req_id, prov.name, e.kind, e.code or "", e.reason or e.__cause__ or "")
             yield _sse("error", {"message": str(e), "retryable": e.kind != "auth", **({"code": e.code} if e.code else {})})
         except Exception:  # noqa: BLE001 — never leak internals to the browser
-            log.exception("chat failed")
+            log.exception("chat failed [req=%s]", req_id)
             ok, err = False, "internal"
             yield _sse("error", {"message": "Something went wrong on our side. Please try again.", "retryable": True})
         finally:

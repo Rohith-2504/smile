@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from .. import db
 from ..config import settings
 from ..security import VISITOR_COOKIE, ensure_visitor, rate_limit, visitor_id
+from ..services import archives
 
 router = APIRouter()
 
@@ -159,7 +160,7 @@ def clear_memory(request: Request) -> Response:
 
 
 def forget(vid: str, requested_by: str = "visitor") -> None:
-    """Delete everything linked to a visitor: memories, saved conversations, consent records, the visitor record,
+    """Delete everything linked to a visitor: memories, saved conversations, consent records, archive grants, the visitor record,
     and the link between their (anonymous) events and them. Logs a completed deletion request, without the id."""
     now = db.now()
     rid = db.x("INSERT INTO deletion_requests (visitor_id, requested_at) VALUES (?, ?)", (vid, now))
@@ -170,10 +171,53 @@ def forget(vid: str, requested_by: str = "visitor") -> None:
         (vid,),
     )
     db.x("DELETE FROM conversation_logs WHERE visitor_id = ?", (vid,))
+    db.x("DELETE FROM visitor_archive_grants WHERE visitor_id = ?", (vid,))
     db.x("UPDATE events SET visitor_id = NULL WHERE visitor_id = ?", (vid,))
     db.x("DELETE FROM consent_log WHERE visitor_id = ?", (vid,))
     db.x("DELETE FROM visitors WHERE id = ?", (vid,))
     db.x("UPDATE deletion_requests SET completed_at = ?, visitor_id = ? WHERE id = ?", (db.now(), f"deleted:{requested_by}", rid))
+
+
+class ArchiveConsentBody(BaseModel):
+    token: str = Field(min_length=12, max_length=120)
+    consented: bool
+
+
+@router.get("/api/archive-consent")
+def get_archive_consent(token: str, request: Request) -> dict:
+    rate_limit(request, "api", settings.api_rate_per_min)
+    arc = archives.verify_token(token)
+    if not arc:
+        return {"available": False}
+    vid = visitor_id(request)
+    return {
+        "available": True,
+        "sourceLabel": arc["source_label"],
+        "dateRange": arc["date_range"],
+        "visitorNotice": arc["visitor_notice"],
+        "consented": archives.visitor_grant_state(vid, int(arc["id"])),
+    }
+
+
+@router.put("/api/archive-consent")
+def put_archive_consent(body: ArchiveConsentBody, request: Request, response: Response) -> dict:
+    rate_limit(request, "api", settings.api_rate_per_min)
+    arc = archives.verify_token(body.token)
+    if not arc:
+        raise HTTPException(status_code=404, detail="This archive invitation is invalid, expired, or has been revoked.")
+    vid = visitor_id(request)
+    if not vid:
+        if not body.consented:
+            return {"available": True, "consented": False}
+        vid = ensure_visitor(request, response)
+    consented = archives.set_visitor_grant(vid, int(arc["id"]), body.consented)
+    return {
+        "available": True,
+        "sourceLabel": arc["source_label"],
+        "dateRange": arc["date_range"],
+        "visitorNotice": arc["visitor_notice"],
+        "consented": consented,
+    }
 
 
 def find_by_reference(ref: str) -> str | None:

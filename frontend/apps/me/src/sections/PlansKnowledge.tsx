@@ -164,24 +164,51 @@ export function KnowledgePage() {
   const s = useData(() => api.knowledge(), []);
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("general");
+  const [namespace, setNamespace] = useState<"public_character_knowledge" | "private_owner_notes">("public_character_knowledge");
+  const [confidence, setConfidence] = useState<"USER_CONFIRMED" | "USER_PREFERENCE" | "PROJECT_CONTEXT" | "VISITOR_SHARED">("USER_CONFIRMED");
   const [tags, setTags] = useState("");
   const [content, setContent] = useState("");
+  const [expiresAt, setExpiresAt] = useState("");
+
+  const [subjectKey, setSubjectKey] = useState("anitha");
+  const [sourceLabel, setSourceLabel] = useState("");
+  const [sourceType, setSourceType] = useState<"curated_summary" | "conversation_export" | "transcript">("curated_summary");
+  const [dateRange, setDateRange] = useState("");
+  const [curatedSummary, setCuratedSummary] = useState("");
+  const [visitorNotice, setVisitorNotice] = useState(
+    "A curated summary from an authorized conversation export is available for this session if you choose to enable it.",
+  );
+  const [permissionConfirmed, setPermissionConfirmed] = useState(false);
+  const [issuedLink, setIssuedLink] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
   const add = async (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !content.trim()) return;
-    await api.addKnowledge({ title: title.trim(), category, tags: tags.trim(), content: content.trim() });
+    await api.addKnowledge({
+      title: title.trim(),
+      category,
+      tags: tags.trim(),
+      content: content.trim(),
+      namespace,
+      confidence,
+      expiresAt: expiresAt.trim() || null,
+    });
     setTitle("");
     setTags("");
     setContent("");
-    setMsg("Added document and re-indexed RAG knowledge base.");
+    setExpiresAt("");
+    setMsg(
+      namespace === "private_owner_notes"
+        ? "Saved under Private Owner Notes (excluded from visitor chat)."
+        : "Added document and re-indexed RAG knowledge base.",
+    );
     s.reload();
   };
 
   const reindex = async () => {
     const r = await api.reindexKnowledge();
-    setMsg(`Re-indexed ${r.indexedChunks} knowledge chunks.`);
+    setMsg(`Re-indexed ${r.indexedChunks} public knowledge chunks.`);
     s.reload();
   };
 
@@ -191,10 +218,43 @@ export function KnowledgePage() {
     s.reload();
   };
 
+  const addArchive = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!sourceLabel.trim() || !curatedSummary.trim() || !permissionConfirmed) return;
+    const res = await api.createArchive({
+      subjectKey: subjectKey.trim().toLowerCase() || "anitha",
+      sourceLabel: sourceLabel.trim(),
+      sourceType,
+      dateRange: dateRange.trim(),
+      permissionConfirmed,
+      curatedSummary: curatedSummary.trim(),
+      visitorNotice: visitorNotice.trim(),
+    });
+    setIssuedLink(res.sharePath);
+    setSourceLabel("");
+    setDateRange("");
+    setCuratedSummary("");
+    setPermissionConfirmed(false);
+    setMsg("Authorized archive summary created. Only accessible with the share link AND explicit visitor opt-in.");
+    s.reload();
+  };
+
+  const doRevokeArchive = async (id: number) => {
+    await api.revokeArchive(id);
+    setMsg("Archive access revoked immediately.");
+    s.reload();
+  };
+
+  const doDeleteArchive = async (id: number) => {
+    await api.deleteArchive(id);
+    setMsg("Archive deleted permanently.");
+    s.reload();
+  };
+
   return (
     <Page
       title="Knowledge Base (RAG)"
-      intro="Structured knowledge retrieved by Boss during conversations. Separate from his personality prompt."
+      intro="Structured knowledge retrieved by Boss during conversations, with namespace isolation, confidence rules, and owner-controlled archives."
       actions={<Updated at={s.at} onRefresh={s.reload} loading={s.loading} />}
     >
       {msg && (
@@ -202,11 +262,19 @@ export function KnowledgePage() {
           {msg}
         </p>
       )}
+      {issuedLink && (
+        <div className="notice warn" role="status">
+          <strong>One-time authorized archive link (save now — never unlocked by name):</strong>{" "}
+          <code>{issuedLink}</code>
+        </div>
+      )}
       <Loadable state={s}>
         {(d) => (
           <>
             <div className="stats">
-              <Stat label="Indexed chunks" value={d.status.indexedChunks} />
+              <Stat label="Public chunks" value={d.status.indexedChunks} />
+              <Stat label="Private owner notes" value={d.status.namespaces?.private_owner_notes ?? 0} hint="never in visitor chat" />
+              <Stat label="Authorized archives" value={d.archives?.filter((a) => a.enabled && !a.revokedAt).length ?? 0} />
               {Object.entries(d.status.categories).map(([cat, count]) => (
                 <Stat key={cat} label={`Category: ${cat}`} value={count} />
               ))}
@@ -215,11 +283,35 @@ export function KnowledgePage() {
               <Card wide title="Add knowledge document">
                 <form className="stack" onSubmit={add}>
                   <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-                    <label style={{ flex: "2 1 220px" }}>
+                    <label style={{ flex: "2 1 200px" }}>
                       Title
                       <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Boss's favorite chai spots" required />
                     </label>
-                    <label style={{ flex: "1 1 140px" }}>
+                    <label style={{ flex: "1 1 180px" }}>
+                      Namespace
+                      <select
+                        value={namespace}
+                        onChange={(e) => setNamespace(e.target.value as "public_character_knowledge" | "private_owner_notes")}
+                      >
+                        <option value="public_character_knowledge">public_character_knowledge</option>
+                        <option value="private_owner_notes">private_owner_notes (owner only)</option>
+                      </select>
+                    </label>
+                    <label style={{ flex: "1 1 150px" }}>
+                      Confidence
+                      <select
+                        value={confidence}
+                        onChange={(e) =>
+                          setConfidence(e.target.value as "USER_CONFIRMED" | "USER_PREFERENCE" | "PROJECT_CONTEXT" | "VISITOR_SHARED")
+                        }
+                      >
+                        <option value="USER_CONFIRMED">USER_CONFIRMED</option>
+                        <option value="USER_PREFERENCE">USER_PREFERENCE</option>
+                        <option value="PROJECT_CONTEXT">PROJECT_CONTEXT</option>
+                        <option value="VISITOR_SHARED">VISITOR_SHARED</option>
+                      </select>
+                    </label>
+                    <label style={{ flex: "1 1 130px" }}>
                       Category
                       <select value={category} onChange={(e) => setCategory(e.target.value)}>
                         <option value="personality">personality</option>
@@ -230,13 +322,19 @@ export function KnowledgePage() {
                         <option value="general">general</option>
                       </select>
                     </label>
-                    <label style={{ flex: "1 1 160px" }}>
+                  </div>
+                  <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                    <label style={{ flex: "2 1 200px" }}>
                       Tags (comma-separated)
-                      <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="chai, snacks, hyderabad" />
+                      <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="chai, snacks, bengaluru" />
+                    </label>
+                    <label style={{ flex: "1 1 180px" }}>
+                      Expires at (optional ISO)
+                      <input value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} placeholder="e.g. 2027-01-01" />
                     </label>
                   </div>
                   <label>
-                    Content (use ## headings to split into chunks)
+                    Content (split sections with ## and ### headings)
                     <textarea rows={5} value={content} onChange={(e) => setContent(e.target.value)} required placeholder="Write facts, stories, or guidelines..." />
                   </label>
                   <div className="row" style={{ gap: 8 }}>
@@ -249,16 +347,22 @@ export function KnowledgePage() {
                   </div>
                 </form>
               </Card>
-              <Card wide title="Custom knowledge documents" note="Built-in markdown docs in backend/app/content/knowledge/ are always indexed too.">
+
+              <Card
+                wide
+                title="Custom & private knowledge documents"
+                note="Built-in markdown specs in backend/app/content/knowledge/ are auto-synced cleanly without duplicates. Items in private_owner_notes are never retrieved into visitor chats."
+              >
                 {d.docs.length === 0 ? (
                   <p className="muted">No custom documents added yet.</p>
                 ) : (
                   <DataTable
-                    head={["Title", "Category", "Tags", "Updated", ""]}
-                    align={["l", "l", "l", "l", "r"]}
+                    head={["Title", "Namespace", "Confidence", "Tags", "Updated", ""]}
+                    align={["l", "l", "l", "l", "l", "r"]}
                     rows={d.docs.map((doc) => [
                       doc.title,
-                      <code key="c">{doc.category}</code>,
+                      <code key="ns">{doc.namespace || "public_character_knowledge"}</code>,
+                      <code key="cf">{doc.confidence || "USER_CONFIRMED"}</code>,
                       doc.tags || "–",
                       fmtWhen(doc.updatedAt),
                       <button key="del" type="button" className="btn ghost small" onClick={() => remove(doc.id)}>
@@ -266,6 +370,91 @@ export function KnowledgePage() {
                       </button>,
                     ])}
                   />
+                )}
+              </Card>
+
+              <Card
+                wide
+                title="Authorized Archive Imports (relationship_archive)"
+                note="Typing a name like Anitha never unlocks archives. Only curated minimal summaries with confirmed participant permission, a unique access link, and visitor opt-in consent can be used."
+              >
+                <form className="stack" onSubmit={addArchive}>
+                  <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                    <label style={{ flex: "1 1 130px" }}>
+                      Subject key
+                      <input value={subjectKey} onChange={(e) => setSubjectKey(e.target.value)} placeholder="anitha" required />
+                    </label>
+                    <label style={{ flex: "2 1 200px" }}>
+                      Source label
+                      <input value={sourceLabel} onChange={(e) => setSourceLabel(e.target.value)} placeholder="e.g. Approved 2025 export summary" required />
+                    </label>
+                    <label style={{ flex: "1 1 150px" }}>
+                      Source type
+                      <select
+                        value={sourceType}
+                        onChange={(e) => setSourceType(e.target.value as "curated_summary" | "conversation_export" | "transcript")}
+                      >
+                        <option value="curated_summary">Curated summary</option>
+                        <option value="conversation_export">Conversation export</option>
+                        <option value="transcript">Transcript summary</option>
+                      </select>
+                    </label>
+                    <label style={{ flex: "1 1 140px" }}>
+                      Date range
+                      <input value={dateRange} onChange={(e) => setDateRange(e.target.value)} placeholder="e.g. Jan–Mar 2025" />
+                    </label>
+                  </div>
+                  <label>
+                    Curated minimal summary (never paste raw private logs or unapproved audio)
+                    <textarea
+                      rows={3}
+                      value={curatedSummary}
+                      onChange={(e) => setCuratedSummary(e.target.value)}
+                      required
+                      placeholder="Short factual curated points permitted for this context..."
+                    />
+                  </label>
+                  <label>
+                    Visitor notice (shown clearly before opt-in consent)
+                    <input value={visitorNotice} onChange={(e) => setVisitorNotice(e.target.value)} required />
+                  </label>
+                  <label className="check">
+                    <input type="checkbox" checked={permissionConfirmed} onChange={(e) => setPermissionConfirmed(e.target.checked)} />
+                    <span>
+                      I confirm participants whose words or transcripts are summarized here granted permission, and unrelated conversations are excluded.
+                    </span>
+                  </label>
+                  <div>
+                    <button type="submit" className="btn primary" disabled={!permissionConfirmed}>
+                      Create authorized archive &amp; issue link
+                    </button>
+                  </div>
+                </form>
+
+                {d.archives && d.archives.length > 0 && (
+                  <div className="stack" style={{ marginTop: 14 }}>
+                    <DataTable
+                      head={["Source", "Subject", "Range", "Status", "Created", ""]}
+                      align={["l", "l", "l", "l", "l", "r"]}
+                      rows={d.archives.map((a) => [
+                        a.sourceLabel,
+                        <code key="s">{a.subjectKey}</code>,
+                        a.dateRange || "–",
+                        a.revokedAt ? "Revoked" : a.enabled ? "Active (token + opt-in required)" : "Disabled",
+                        fmtWhen(a.createdAt),
+                        <div key="act" className="row end" style={{ gap: 6 }}>
+                          {!a.revokedAt && (
+                            <button type="button" className="btn ghost small" onClick={() => doRevokeArchive(a.id)}>
+                              Revoke
+                            </button>
+                          )}
+                          <button type="button" className="btn ghost small" onClick={() => doDeleteArchive(a.id)}>
+                            Delete
+                          </button>
+                        </div>,
+                      ])}
+                    />
+                  </div>
                 )}
               </Card>
             </div>

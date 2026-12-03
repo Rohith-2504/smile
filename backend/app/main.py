@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import os
 import logging
+import re
 import time
+import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -19,17 +21,18 @@ from .admin.gate import gate_middleware
 from .config import settings
 from .web import mount_website
 from .routes import chat, events, experience, history, library, plans, privacy, profile, thoughts
-from .services import ai
+from .services import ai, rag
+
+_REQ_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,32}$")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     try:
         db.connect()  # migrates and seeds first-run content
+        rag.ensure_loaded()
         maintenance.run_retention()
     except Exception:  # noqa: BLE001 — keep ASGI app alive so /api/health reports DB status instead of 500
-        import logging
-
         logging.getLogger("smile.startup").exception("startup db/maintenance failed")
     yield
 
@@ -63,15 +66,21 @@ app.middleware("http")(gate_middleware)
 
 
 @app.middleware("http")
-async def request_metrics(request: Request, call_next):  # outermost: route template, status, duration — nothing else
+async def request_metrics(request: Request, call_next):  # outermost: request ID, route template, status, duration
+    incoming_rid = request.headers.get("X-Request-Id", "").strip()
+    rid = incoming_rid if _REQ_ID_RE.match(incoming_rid) else uuid.uuid4().hex[:12]
+    request.state.request_id = rid
     path = request.scope["path"]
     if not path.startswith("/api/"):
-        return await call_next(request)
+        response = await call_next(request)
+        response.headers.setdefault("X-Request-Id", rid)
+        return response
     t0 = time.perf_counter()
     status = 500
     try:
         response = await call_next(request)
         status = response.status_code
+        response.headers.setdefault("X-Request-Id", rid)
         return response
     finally:
         route = request.scope.get("route")
@@ -80,10 +89,11 @@ async def request_metrics(request: Request, call_next):  # outermost: route temp
 
 @app.exception_handler(Exception)
 async def unhandled(request: Request, exc: Exception):  # never leak stack traces
+    rid = getattr(request.state, "request_id", None) or uuid.uuid4().hex[:12]
     if _is_connection_error(exc):
-        return JSONResponse(status_code=503, content={"detail": "The database isn't connected right now, so this can't be shown. Check DATABASE_URL in the hosting settings."})
-    logging.getLogger("smile").exception("unhandled error on %s", request.url.path)  # e.g. a query a database rejects
-    return JSONResponse(status_code=500, content={"detail": "Something went wrong on our side."})
+        return JSONResponse(status_code=503, content={"detail": "The database isn't connected right now, so this can't be shown. Check DATABASE_URL in the hosting settings.", "requestId": rid})
+    logging.getLogger("smile").exception("unhandled error [req=%s] on %s", rid, request.url.path)
+    return JSONResponse(status_code=500, content={"detail": "Something went wrong on our side.", "requestId": rid})
 
 
 # MySQL client/server errors that mean "can't reach / can't log in / connection lost" (not a bad query)

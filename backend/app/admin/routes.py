@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from ..config import settings
 from ..routes.privacy import reference as visitor_reference
 from ..security import client_ip, rate_limit
-from ..services import rag
+from ..services import archives, rag
 from .. import db, maintenance
 from . import auth, stats
 from .gate import breakglass_global, breakglass_per_ip, not_found, require_csrf, require_owner, request_ip
@@ -738,10 +738,10 @@ def admin_delete_invitation(inv_id: int, request: Request, s: dict = Owner) -> R
     return Response(status_code=204)
 
 
-# ---------------------------------------------------------------- RAG knowledge base
+# ---------------------------------------------------------------- RAG knowledge base & authorized archives
 @router.get("/knowledge")
 def admin_knowledge(s: dict = Owner) -> dict:
-    return {"status": rag.status(), "docs": rag.list_docs()}
+    return {"status": rag.status(), "docs": rag.list_docs(), "archives": archives.list_archives()}
 
 
 class KnowledgeDocBody(BaseModel):
@@ -749,12 +749,29 @@ class KnowledgeDocBody(BaseModel):
     category: str = Field(default="general", pattern=r"^[a-z_]{1,30}$")
     tags: str = Field(default="", max_length=200)
     content: str = Field(min_length=1, max_length=12000)
+    namespace: str = Field(default="public_character_knowledge", pattern=r"^(public_character_knowledge|private_owner_notes)$")
+    confidence: str = Field(default="USER_CONFIRMED", pattern=r"^(USER_CONFIRMED|USER_PREFERENCE|PROJECT_CONTEXT|VISITOR_SHARED|UNVERIFIED|NOT_AVAILABLE)$")
+    ownerOrSubject: str = Field(default="mave", max_length=80)
+    expiresAt: str | None = Field(default=None, max_length=64)
 
 
 @router.post("/knowledge", status_code=201)
 def admin_add_knowledge(body: KnowledgeDocBody, request: Request, s: dict = Owner) -> dict:
-    did = rag.add_doc(title=body.title, category=body.category, tags=body.tags, content=body.content)
-    auth.audit(_ip(request), "knowledge_added", {"id": did, "title": body.title})
+    is_private = body.namespace == "private_owner_notes"
+    did = rag.add_doc(
+        title=body.title,
+        category=body.category,
+        tags=body.tags,
+        content=body.content,
+        permission_level="admin" if is_private else "public",
+        namespace=body.namespace,
+        confidence=body.confidence,
+        owner_or_subject=body.ownerOrSubject,
+        consent_scope="owner" if is_private else "public",
+        sensitivity="private" if is_private else "public",
+        expires_at=body.expiresAt,
+    )
+    auth.audit(_ip(request), "knowledge_added", {"id": did, "title": body.title, "namespace": body.namespace})
     return {"ok": True, "id": did, "status": rag.status()}
 
 
@@ -771,3 +788,61 @@ def admin_reindex_knowledge(request: Request, s: dict = Owner) -> dict:
     n = rag.reindex()
     auth.audit(_ip(request), "knowledge_reindexed", {"chunks": n})
     return {"ok": True, "indexedChunks": n, "status": rag.status()}
+
+
+class ArchiveImportBody(BaseModel):
+    subjectKey: str = Field(default="anitha", pattern=r"^[a-z0-9_-]{2,40}$")
+    sourceLabel: str = Field(min_length=2, max_length=160)
+    sourceType: str = Field(default="curated_summary", pattern=r"^(curated_summary|conversation_export|transcript)$")
+    dateRange: str = Field(default="", max_length=80)
+    permissionConfirmed: bool = False
+    curatedSummary: str = Field(min_length=10, max_length=4000)
+    visitorNotice: str = Field(default="", max_length=400)
+    expiresAt: str | None = Field(default=None, max_length=64)
+
+
+@router.get("/archives")
+def admin_list_archives(s: dict = Owner) -> list[dict]:
+    return archives.list_archives()
+
+
+@router.post("/archives", status_code=201)
+def admin_create_archive(body: ArchiveImportBody, request: Request, s: dict = Owner) -> dict:
+    if not body.permissionConfirmed:
+        raise HTTPException(
+            status_code=422,
+            detail="Participant permission confirmation is required before storing an authorized archive summary.",
+        )
+    aid, plain_token = archives.create_archive(
+        subject_key=body.subjectKey,
+        source_label=body.sourceLabel,
+        source_type=body.sourceType,
+        date_range=body.dateRange,
+        permission_confirmed=True,
+        curated_summary=body.curatedSummary,
+        visitor_notice=body.visitorNotice,
+        expires_at=body.expiresAt,
+    )
+    auth.audit(_ip(request), "archive_created", {"id": aid, "subject": body.subjectKey, "source": body.sourceLabel})
+    return {
+        "ok": True,
+        "id": aid,
+        "accessToken": plain_token,
+        "sharePath": f"/mave/chat?archive_key={plain_token}",
+    }
+
+
+@router.post("/archives/{archive_id}/revoke")
+def admin_revoke_archive(archive_id: int, request: Request, s: dict = Owner) -> dict:
+    if not archives.revoke_archive(archive_id):
+        raise HTTPException(status_code=404, detail="Archive not found.")
+    auth.audit(_ip(request), "archive_revoked", {"id": archive_id})
+    return {"ok": True, "id": archive_id, "revoked": True}
+
+
+@router.delete("/archives/{archive_id}", status_code=204)
+def admin_delete_archive(archive_id: int, request: Request, s: dict = Owner) -> Response:
+    if not archives.delete_archive(archive_id):
+        raise HTTPException(status_code=404, detail="Archive not found.")
+    auth.audit(_ip(request), "archive_deleted", {"id": archive_id})
+    return Response(status_code=204)

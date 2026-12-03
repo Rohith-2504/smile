@@ -270,7 +270,12 @@ export const api = {
 
   knowledge: () =>
     call<{
-      status: { indexedChunks: number; categories: Record<string, number> };
+      status: {
+        indexedChunks: number;
+        categories: Record<string, number>;
+        namespaces?: Record<string, number>;
+        confidences?: Record<string, number>;
+      };
       docs: {
         id: number;
         title: string;
@@ -279,16 +284,59 @@ export const api = {
         content: string;
         source: string;
         permissionLevel: string;
+        namespace?: string;
+        confidence?: string;
+        ownerOrSubject?: string;
+        consentScope?: string;
+        sensitivity?: string;
+        expiresAt?: string | null;
         version: number;
         enabled: boolean;
         createdAt: string;
         updatedAt: string;
       }[];
+      archives?: {
+        id: number;
+        subjectKey: string;
+        sourceLabel: string;
+        sourceType: string;
+        dateRange: string;
+        permissionConfirmed: boolean;
+        curatedSummary: string;
+        visitorNotice: string;
+        consentScope: string;
+        enabled: boolean;
+        expiresAt: string | null;
+        revokedAt: string | null;
+        createdAt: string;
+        updatedAt: string;
+      }[];
     }>("/knowledge"),
-  addKnowledge: (b: { title: string; category: string; tags: string; content: string }) =>
+  addKnowledge: (b: {
+    title: string;
+    category: string;
+    tags: string;
+    content: string;
+    namespace?: "public_character_knowledge" | "private_owner_notes";
+    confidence?: "USER_CONFIRMED" | "USER_PREFERENCE" | "PROJECT_CONTEXT" | "VISITOR_SHARED";
+    ownerOrSubject?: string;
+    expiresAt?: string | null;
+  }) =>
     post<{ ok: boolean; id: number; status: { indexedChunks: number; categories: Record<string, number> } }>("/knowledge", b),
   deleteKnowledge: (id: number) => call<void>(`/knowledge/${id}`, { method: "DELETE" }),
   reindexKnowledge: () => post<{ ok: boolean; indexedChunks: number; status: { indexedChunks: number; categories: Record<string, number> } }>("/knowledge/reindex"),
+  createArchive: (b: {
+    subjectKey: string;
+    sourceLabel: string;
+    sourceType: "curated_summary" | "conversation_export" | "transcript";
+    dateRange: string;
+    permissionConfirmed: boolean;
+    curatedSummary: string;
+    visitorNotice: string;
+    expiresAt?: string | null;
+  }) => post<{ ok: boolean; id: number; accessToken: string; sharePath: string }>("/archives", b),
+  revokeArchive: (id: number) => post<{ ok: boolean; id: number; revoked: boolean }>(`/archives/${id}/revoke`),
+  deleteArchive: (id: number) => call<void>(`/archives/${id}`, { method: "DELETE" }),
   deleteVisitor: (b: StepUp & { reference: string }) => post<{ ok: true }>("/visitor-data/delete", b),
   names: () => call<VisitorNames>("/names?limit=1000"),
   removeName: (reference: string) => post<{ ok: true }>(`/names/${encodeURIComponent(reference)}/remove`),

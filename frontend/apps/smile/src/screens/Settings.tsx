@@ -201,7 +201,7 @@ function ChatSettings() {
         label="Default mode"
         value={prefs.chatMode}
         onChange={(v) => setPrefs({ chatMode: v })}
-        options={[["auto", "Auto"], ["goofy", "Goofy"], ["caring", "Caring"], ["mischievous", "Mischievous"]] as const}
+        options={[["auto", "Auto"], ["goofy", "Goofy"], ["caring", "Caring"], ["mischievous", "Mischievous"], ["chill", "Chill"]] as const}
       />
       <label className="toggle">
         <input
