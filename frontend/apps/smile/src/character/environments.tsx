@@ -377,7 +377,7 @@ export function CafeScene() {
           <meshStandardMaterial color="#68452c" roughness={0.7} />
         </mesh>
         {/* Fluted wooden slats along front apron */}
-        {Array.from({ length: 24 }, (_, i) => -1.84 + i * 0.16).map((x) => (
+        {Array.from({ length: 24 }, (_, i) => -1.84 + i * 0.16).map((x, i) => (
           <mesh key={i} position={[x, 0.5, 0.37]} castShadow>
             <boxGeometry args={[0.06, 0.96, 0.03]} />
             <meshStandardMaterial color="#83593a" roughness={0.65} />
