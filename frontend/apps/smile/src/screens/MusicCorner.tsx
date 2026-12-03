@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Stage, reactToPart } from "../character/Stage";
 import { useMave } from "../character/MaveProvider";
+import { useExperience } from "../lib/experience";
 import {
   ALL_TRACKS,
   ORIGINAL_TRACKS,
@@ -29,6 +30,7 @@ function fmtTime(sec: number): string {
 
 export function MusicCorner() {
   const { instance, controller } = useMave();
+  const { environment } = useExperience();
   const {
     current,
     playing,
@@ -347,7 +349,7 @@ export function MusicCorner() {
             <span className="pill soft">● Mini Mave's Music Corner ♡</span>
           </div>
           <div className="studio-stage-box" style={{ minHeight: 310 }}>
-            <Stage framing="full" onPart={(p) => controller && reactToPart(p, instance, (c) => controller.playAnimation(c))} />
+            <Stage framing="full" environment={environment} onPart={(p) => controller && reactToPart(p, instance, (c) => controller.playAnimation(c))} />
           </div>
           <div className="studio-dock">
             <button type="button" className="dock-pill" onClick={() => controller?.playAnimation("dance_happy", { forMs: 7000 })}>

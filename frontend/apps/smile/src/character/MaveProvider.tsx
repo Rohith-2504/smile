@@ -22,14 +22,14 @@ const Ctx = createContext<MaveState | null>(null);
 const TIMEOUT_MS = 45_000;
 const BASE = `${import.meta.env.BASE_URL}assets/character/matt/`;
 
-/** Is the character model deployed? (a missing file is a 404 — never the HTML page) */
-async function modelPresent(): Promise<boolean> {
-  try {
-    const r = await fetch(`${BASE}minimave_matt.glb`, { method: "HEAD", cache: "no-store" });
-    return r.ok && !(r.headers.get("content-type") ?? "").includes("text/html");
-  } catch {
-    return false;
-  }
+let _modelPresentPromise: Promise<boolean> | null = null;
+/** Is the character model deployed? Cached once per session (HTTP cache allowed) to eliminate repeat HEAD requests. */
+function modelPresent(): Promise<boolean> {
+  if (_modelPresentPromise) return _modelPresentPromise;
+  _modelPresentPromise = fetch(`${BASE}minimave_matt.glb`, { method: "HEAD" })
+    .then((r) => r.ok && !(r.headers.get("content-type") ?? "").includes("text/html"))
+    .catch(() => false);
+  return _modelPresentPromise;
 }
 
 /**
@@ -89,6 +89,7 @@ export function MaveProvider({ children }: { children: ReactNode }) {
         setSnapshot(inst.snapshot());
         setPhase("ready");
         track("asset_load", { ms: Math.round(performance.now() - t0), ok: true });
+        void import("./environments").then((m) => m.preloadIdleEnvironments());
         if (import.meta.env.DEV) (window as unknown as { __mave?: CharacterInstance }).__mave = inst;
       })
       .catch((e: unknown) => {

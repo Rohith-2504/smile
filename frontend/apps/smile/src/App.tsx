@@ -1,26 +1,32 @@
-import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { Suspense, useEffect, useState } from "react";
+import { motion } from "motion/react";
 import { MaveProvider, useMave } from "./character/MaveProvider";
-import { MusicProvider } from "./lib/musicContext";
+import { PersistentStageHost } from "./character/Stage";
+import { syncEnvironmentAudio } from "./lib/ambience";
+import { ExperienceProvider, useExperience } from "./lib/experience";
+import { MusicProvider, useMusic } from "./lib/musicContext";
 import { SiteProvider, useSite, type Feature } from "./lib/site";
 import { track } from "./lib/analytics";
 import { reducedMotion, usePrefs } from "./lib/prefs";
 import { useLocation } from "./lib/router";
-import { Footer, IntroLoader, Resting, TopNav } from "./ui/Chrome";
+import {
+  AboutLazy,
+  LittleWorldLazy,
+  MiniMaveLazy,
+  MomentsLazy,
+  MusicCornerLazy,
+  PlayLazy,
+  SettingsLazy,
+  SurprisesLazy,
+  ThoughtsLazy,
+  warmLikelyRoutes,
+} from "./lib/routes";
+import { BottomNav, Footer, Resting, TopNav } from "./ui/Chrome";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { MiniPlayer } from "./ui/MiniPlayer";
 import { NamePrompt } from "./ui/NamePrompt";
 import { loadProfile } from "./lib/profile";
 import { Home } from "./screens/Home";
-import { LittleWorld } from "./screens/LittleWorld";
-import { MiniMave } from "./screens/MiniMave";
-import { Moments } from "./screens/Moments";
-import { MusicCorner } from "./screens/MusicCorner";
-import { Play } from "./screens/Play";
-import { Thoughts } from "./screens/Thoughts";
-import { Surprises } from "./screens/Surprises";
-import { Settings } from "./screens/Settings";
-import { About } from "./screens/About";
 
 const TITLES: Record<string, string> = {
   home: "Smile ✿ — a little unexpected happiness",
@@ -35,26 +41,49 @@ const TITLES: Record<string, string> = {
   about: "About Maverick · Smile ✿",
 };
 
+function RouteFallback() {
+  return (
+    <div className="page route-loading" aria-busy="true" aria-label="Loading view">
+      <div className="lib-skeleton" style={{ height: 120, marginBottom: 16 }} />
+      <div className="lib-grid">
+        <div className="lib-skeleton" />
+        <div className="lib-skeleton" />
+        <div className="lib-skeleton" />
+      </div>
+    </div>
+  );
+}
+
 function Shell() {
   const loc = useLocation();
   const prefs = usePrefs();
   const { controller, available } = useMave();
+  const { environment } = useExperience();
+  const { playing: musicPlaying } = useMusic();
   const site = useSite();
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
     void loadProfile();
+    warmLikelyRoutes();
   }, []);
+
+  // Mute subtle ambient noise whenever user plays music tracks in Music Corner
+  useEffect(() => {
+    syncEnvironmentAudio(environment, prefs.sound && !musicPlaying);
+  }, [environment, prefs.sound, musicPlaying]);
+
   useEffect(() => {
     track("page_view", { section: loc.page });
     document.title = TITLES[loc.page] ?? "Smile ✿";
   }, [loc.page]);
+
   useEffect(() => {
     document.documentElement.dataset.text = prefs.textSize;
     document.documentElement.dataset.contrast = prefs.contrast ? "high" : "normal";
     document.documentElement.dataset.motion = reducedMotion(prefs) ? "reduced" : "full";
   }, [prefs]);
-  // the optional break nudge from Little Moments → Little reminders
+
   useEffect(() => {
     const on = () => {
       setToast("Time for a little break ✿ Stand up, stretch, sip some water.");
@@ -71,61 +100,60 @@ function Shell() {
     if ((need && !site.has(need)) || maveOff) return <Resting />;
     switch (loc.page) {
       case "play":
-        return <Play hash={loc.hash} />;
+        return <PlayLazy hash={loc.hash} />;
       case "mave":
-        return <MiniMave tab={loc.tab ?? "chat"} query={loc.query} />;
+        return <MiniMaveLazy tab={loc.tab ?? "chat"} query={loc.query} />;
       case "moments":
-        return <Moments hash={loc.hash} />;
+        return <MomentsLazy hash={loc.hash} />;
       case "thoughts":
-        return <Thoughts query={loc.query} />;
+        return <ThoughtsLazy query={loc.query} />;
       case "surprises":
-        return <Surprises />;
+        return <SurprisesLazy />;
       case "music":
-        return <MusicCorner />;
+        return <MusicCornerLazy />;
       case "world":
-        return <LittleWorld />;
+        return <LittleWorldLazy />;
       case "settings":
-        return <Settings />;
+        return <SettingsLazy />;
       case "about":
-        return <About />;
+        return <AboutLazy />;
       default:
         return <Home />;
     }
   })();
 
+  const isReduced = reducedMotion(prefs);
+
   return (
     <div className={`app page-${loc.page}`}>
-      <IntroLoader />
       <a className="skip" href="#main">
         Skip to content
       </a>
       <TopNav loc={loc} />
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.main
-          id="main"
-          key={loc.page}
-          tabIndex={-1}
-          initial={{ opacity: 0, y: reducedMotion(prefs) ? 0 : 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: reducedMotion(prefs) ? 0 : 0.25, ease: "easeOut" }}
+      <motion.main
+        id="main"
+        key={loc.page}
+        tabIndex={-1}
+        initial={isReduced ? false : { opacity: 0, y: 7 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: isReduced ? 0 : 0.2, ease: [0.22, 1, 0.36, 1] }}
+      >
+        <ErrorBoundary
+          kind="screen"
+          fallback={(retry) => (
+            <div className="callout page-error">
+              <p>This part of Smile hit a snag. Everything else still works.</p>
+              <button className="btn small" onClick={retry}>
+                Try again
+              </button>
+            </div>
+          )}
         >
-          <ErrorBoundary
-            kind="screen"
-            fallback={(retry) => (
-              <div className="callout page-error">
-                <p>This part of Smile hit a snag. Everything else still works.</p>
-                <button className="btn small" onClick={retry}>
-                  Try again
-                </button>
-              </div>
-            )}
-          >
-            {page}
-          </ErrorBoundary>
-        </motion.main>
-      </AnimatePresence>
+          <Suspense fallback={<RouteFallback />}>{page}</Suspense>
+        </ErrorBoundary>
+      </motion.main>
       {loc.page !== "mave" && <Footer />}
+      <BottomNav loc={loc} />
       <MiniPlayer />
       <NamePrompt
         onSaved={(n) => {
@@ -149,9 +177,13 @@ export function App() {
   return (
     <SiteProvider>
       <MaveProvider>
-        <MusicProvider>
-          <Shell />
-        </MusicProvider>
+        <ExperienceProvider>
+          <MusicProvider>
+            <PersistentStageHost>
+              <Shell />
+            </PersistentStageHost>
+          </MusicProvider>
+        </ExperienceProvider>
       </MaveProvider>
     </SiteProvider>
   );

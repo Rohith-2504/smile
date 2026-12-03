@@ -45,7 +45,7 @@ export function CollectionBrowser({
     return () => clearTimeout(t);
   }, [search]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     setError(null);
     try {
@@ -54,17 +54,21 @@ export function CollectionBrowser({
         q: debouncedQ,
         page,
         limit: initialLimit,
+        signal,
       });
-      setData(res);
+      if (!signal?.aborted) setData(res);
     } catch (e) {
+      if (signal?.aborted || (e instanceof Error && e.message === "Request cancelled.")) return;
       setError(e instanceof Error ? e.message : "Could not load this collection.");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [collection, category, debouncedQ, page, initialLimit]);
 
   useEffect(() => {
-    void load();
+    const ctrl = new AbortController();
+    void load(ctrl.signal);
+    return () => ctrl.abort();
   }, [load]);
 
   async function shuffleOne() {
@@ -162,7 +166,7 @@ export function CollectionBrowser({
       {error && (
         <div className="lib-empty">
           <p>{error}</p>
-          <button type="button" className="btn soft sm" onClick={load}>
+          <button type="button" className="btn soft sm" onClick={() => void load()}>
             Try again
           </button>
         </div>

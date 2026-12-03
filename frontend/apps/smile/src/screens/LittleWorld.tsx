@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { Mood } from "@smile/character-engine";
 import { Stage, reactToPart, type StageEnv } from "../character/Stage";
 import { useMave } from "../character/MaveProvider";
+import { useExperience } from "../lib/experience";
 import { CollectionBrowser } from "../ui/CollectionBrowser";
 import { Icon } from "../ui/Icon";
 
@@ -28,16 +29,12 @@ const VALID_MOODS: Record<string, Mood> = {
 
 export function LittleWorld() {
   const { instance, controller } = useMave();
-  const [worldId, setWorldId] = useState<StageEnv>("cafe");
+  const { environment, switchEnvironment } = useExperience();
   const [activeThemeName, setActiveThemeName] = useState<string>("Corner Cafe · Fresh Morning Roast");
-  const w = WORLDS.find((x) => x.id === worldId) ?? WORLDS[0];
-
-  useEffect(() => {
-    window.dispatchEvent(new CustomEvent("smile:set-env", { detail: worldId }));
-  }, [worldId]);
+  const w = WORLDS.find((x) => x.id === environment) ?? WORLDS[0];
 
   const enterWorld = (next: (typeof WORLDS)[number], themeLabel?: string, moodKey?: string) => {
-    setWorldId(next.id);
+    switchEnvironment(next.id);
     setActiveThemeName(themeLabel ?? next.name);
     if (controller) {
       if (moodKey && VALID_MOODS[moodKey]) controller.setMood(VALID_MOODS[moodKey]);
@@ -56,7 +53,7 @@ export function LittleWorld() {
 
       <div className="chips" style={{ marginBottom: 16 }}>
         {WORLDS.map((item) => (
-          <button key={item.id} type="button" className={item.id === worldId ? "chip on" : "chip"} onClick={() => enterWorld(item)}>
+          <button key={item.id} type="button" className={item.id === environment ? "chip on" : "chip"} onClick={() => enterWorld(item)}>
             {item.name}
           </button>
         ))}
@@ -86,7 +83,7 @@ export function LittleWorld() {
           </button>
         </div>
         <div style={{ height: 460, maxWidth: 680, margin: "0 auto", borderRadius: 20, overflow: "hidden" }}>
-          <Stage framing="full" environment={worldId} onPart={(p) => controller && reactToPart(p, instance, (c) => controller.playAnimation(c))} />
+          <Stage framing="full" environment={environment} onPart={(p) => controller && reactToPart(p, instance, (c) => controller.playAnimation(c))} />
         </div>
       </div>
 

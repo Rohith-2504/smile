@@ -206,6 +206,115 @@ function createStoneTexture(rainy: boolean): { map: CanvasTexture; bump: CanvasT
   return { map: finalizeTex(c, 1, 1, true), bump: finalizeTex(bc, 1, 1, false) };
 }
 
+const _GLB_CACHE = new Map<string, Promise<Group | null>>();
+
+function loadNormalizedGlb(url: string, targetSize: number | null, groundAtZero?: boolean): Promise<Group | null> {
+  const key = `${url}|${targetSize ?? "raw"}|${groundAtZero ? 1 : 0}`;
+  const hit = _GLB_CACHE.get(key);
+  if (hit) return hit;
+
+  const p = new Promise<Group | null>((resolve) => {
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    loader.load(
+      url,
+      (gltf) => {
+        const root = gltf.scene;
+        const box = new Box3().setFromObject(root);
+        const size = new Vector3();
+        const center = new Vector3();
+        box.getSize(size);
+        box.getCenter(center);
+        const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+        const scale = targetSize ? targetSize / maxDim : 1;
+        root.scale.setScalar(scale);
+        if (targetSize) {
+          root.position.set(-center.x * scale, groundAtZero ? -box.min.y * scale : 0, -center.z * scale);
+        }
+        root.traverse((obj) => {
+          if ((obj as Mesh).isMesh) {
+            const m = obj as Mesh;
+            m.receiveShadow = true;
+            m.castShadow = true;
+            if (m.material && !Array.isArray(m.material)) {
+              const mat = m.material as MeshStandardMaterial;
+              if (mat.map) {
+                mat.map.colorSpace = SRGBColorSpace;
+                mat.map.wrapS = RepeatWrapping;
+                mat.map.wrapT = RepeatWrapping;
+              }
+              if (mat.color) mat.userData._baseColor = mat.color.clone();
+              mat.roughness = Math.max(mat.roughness ?? 0.72, 0.58);
+            }
+          }
+        });
+        resolve(root);
+      },
+      undefined,
+      () => resolve(null),
+    );
+  });
+  _GLB_CACHE.set(key, p);
+  return p;
+}
+
+let _CAFE_CACHE: { wood: { map: CanvasTexture; bump: CanvasTexture }; brick: { map: CanvasTexture; bump: CanvasTexture }; marble: CanvasTexture; chalk: CanvasTexture } | null = null;
+function getCafeAssets() {
+  if (!_CAFE_CACHE) {
+    _CAFE_CACHE = {
+      wood: createWoodPlanks(),
+      brick: createBrickWall(),
+      marble: createMarble(),
+      chalk: createChalkboard(),
+    };
+  }
+  return _CAFE_CACHE;
+}
+
+const _GARDEN_CACHE: Record<"dry" | "rainy", { lawn: { map: CanvasTexture; bump: CanvasTexture }; stone: { map: CanvasTexture; bump: CanvasTexture }; wood: { map: CanvasTexture; bump: CanvasTexture } } | null> = {
+  dry: null,
+  rainy: null,
+};
+function getGardenAssets(rainy: boolean) {
+  const k = rainy ? "rainy" : "dry";
+  if (!_GARDEN_CACHE[k]) {
+    _GARDEN_CACHE[k] = {
+      lawn: createMeadowGround(rainy),
+      stone: createStoneTexture(rainy),
+      wood: getCafeAssets().wood,
+    };
+  }
+  return _GARDEN_CACHE[k]!;
+}
+
+/** Preloads assets for a specific environment once and keeps them warm in memory. */
+export async function preloadEnvironment(env: StageEnv): Promise<void> {
+  if (typeof window === "undefined") return;
+  if (env === "room") {
+    await loadNormalizedGlb("/assets/environments/room.glb", null, false);
+  } else if (env === "garden" || env === "rainy") {
+    getGardenAssets(env === "rainy");
+    await loadNormalizedGlb("/assets/environments/garden.glb", 5.2, true);
+  } else if (env === "cafe") {
+    getCafeAssets();
+  }
+}
+
+let _idlePreloaded = false;
+/** Gently preloads idle environment assets after main character stage is interactive. */
+export function preloadIdleEnvironments(): void {
+  if (_idlePreloaded || typeof window === "undefined") return;
+  _idlePreloaded = true;
+  const run = () => {
+    void preloadEnvironment("garden");
+    void preloadEnvironment("cafe");
+    void preloadEnvironment("room");
+  };
+  const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback;
+  if (ric) ric(run, { timeout: 2500 });
+  else window.setTimeout(run, 1200);
+}
+
 export function GlbEnvironment({
   url,
   targetSize,
@@ -222,63 +331,32 @@ export function GlbEnvironment({
   const [sceneObj, setSceneObj] = useState<Group | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
-    const loader = new GLTFLoader();
-    loader.setMeshoptDecoder(MeshoptDecoder);
-    loader.load(
-      url,
-      (gltf) => {
-        if (cancelled) return;
-        const root = gltf.scene;
-        const box = new Box3().setFromObject(root);
-        const size = new Vector3();
-        const center = new Vector3();
-        box.getSize(size);
-        box.getCenter(center);
-        const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-        const scale = targetSize ? targetSize / maxDim : 1;
-        root.scale.setScalar(scale);
-        if (targetSize) {
-          root.position.set(-center.x * scale, groundAtZero ? -box.min.y * scale : 0, -center.z * scale);
-        }
-        const tintColor = tint ? new Color(tint) : null;
-        root.traverse((obj) => {
-          if ((obj as Mesh).isMesh) {
-            const m = obj as Mesh;
-            m.receiveShadow = true;
-            m.castShadow = true;
-            if (m.material && !Array.isArray(m.material)) {
-              const mat = m.material as MeshStandardMaterial;
-              if (mat.map) {
-                mat.map.colorSpace = SRGBColorSpace;
-                mat.map.wrapS = RepeatWrapping;
-                mat.map.wrapT = RepeatWrapping;
-              } else if (tintColor && mat.color) {
-                mat.color.lerp(tintColor, 0.35);
-              }
-              mat.roughness = Math.max(mat.roughness ?? 0.72, 0.58);
-            }
-          }
-        });
-        setSceneObj(root);
-      },
-      undefined,
-      () => {
-        if (!cancelled) setSceneObj(null);
-      },
-    );
+    let live = true;
+    void loadNormalizedGlb(url, targetSize, groundAtZero).then((root) => {
+      if (live) setSceneObj(root);
+    });
     return () => {
-      cancelled = true;
-      setSceneObj((prev) => {
-        prev?.traverse((o) => {
-          if ((o as Mesh).isMesh) {
-            (o as Mesh).geometry?.dispose();
-          }
-        });
-        return null;
-      });
+      live = false;
     };
-  }, [url, targetSize, groundAtZero, tint]);
+  }, [url, targetSize, groundAtZero]);
+
+  useEffect(() => {
+    if (!sceneObj) return;
+    const tintColor = tint ? new Color(tint) : null;
+    sceneObj.traverse((obj) => {
+      if ((obj as Mesh).isMesh) {
+        const m = obj as Mesh;
+        if (m.material && !Array.isArray(m.material)) {
+          const mat = m.material as MeshStandardMaterial;
+          if (!mat.map && mat.color) {
+            const base = mat.userData._baseColor as Color | undefined;
+            if (base) mat.color.copy(base);
+            if (tintColor) mat.color.lerp(tintColor, 0.35);
+          }
+        }
+      }
+    });
+  }, [sceneObj, tint]);
 
   if (!sceneObj) return null;
   return (
@@ -288,33 +366,17 @@ export function GlbEnvironment({
   );
 }
 
-export function CafeScene() {
-  const assets = useMemo(() => {
-    const wood = createWoodPlanks();
-    const brick = createBrickWall();
-    const marble = createMarble();
-    const chalk = createChalkboard();
-    return { wood, brick, marble, chalk };
-  }, []);
-
-  useEffect(
-    () => () => {
-      assets.wood.map.dispose();
-      assets.wood.bump.dispose();
-      assets.brick.map.dispose();
-      assets.brick.bump.dispose();
-      assets.marble.dispose();
-      assets.chalk.dispose();
-    },
-    [assets],
-  );
+export function CafeScene({ active = true }: { active?: boolean }) {
+  const assets = useMemo(() => getCafeAssets(), []);
 
   return (
     <group position={[0, -0.02, -0.4]}>
-      <fog attach="fog" args={["#ead8c3", 6, 17]} />
-      {/* Sunlit window light from left */}
-      <pointLight position={[-3.2, 2.2, -0.8]} intensity={1.8} distance={9} color="#ffe7c2" />
-      <pointLight position={[0.2, 2.7, -1.2]} intensity={1.4} distance={9} color="#fff1dc" />
+      {active && (
+        <>
+          <pointLight position={[-3.2, 2.2, -0.8]} intensity={1.8} distance={9} color="#ffe7c2" />
+          <pointLight position={[0.2, 2.7, -1.2]} intensity={1.4} distance={9} color="#fff1dc" />
+        </>
+      )}
 
       {/* Warm oak plank floor */}
       <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]} receiveShadow>
@@ -437,7 +499,7 @@ export function CafeScene() {
             <sphereGeometry args={[0.14, 20, 20]} />
             <meshStandardMaterial color="#fff4df" emissive="#ffd59e" emissiveIntensity={0.95} roughness={0.2} />
           </mesh>
-          <pointLight position={[0, -0.25, 0]} intensity={0.9} distance={5} color="#ffd7a3" />
+          {active && <pointLight position={[0, -0.25, 0]} intensity={0.9} distance={5} color="#ffd7a3" />}
         </group>
       ))}
 
@@ -465,6 +527,10 @@ export function CafeScene() {
     </group>
   );
 }
+
+const _GRASS_M = new Matrix4();
+const _GRASS_R = new Matrix4();
+const _GRASS_S = new Matrix4();
 
 function GrassTufts({ rainy, animate }: { rainy: boolean; animate: boolean }) {
   const ref = useRef<InstancedMesh>(null);
@@ -498,16 +564,13 @@ function GrassTufts({ rainy, animate }: { rainy: boolean; animate: boolean }) {
   useEffect(() => {
     const mesh = ref.current;
     if (!mesh) return;
-    const dummy = new Matrix4();
-    const rot = new Matrix4();
-    const scl = new Matrix4();
     for (let i = 0; i < baseTransforms.length; i++) {
       const b = baseTransforms[i];
-      dummy.makeTranslation(b.x, 0, b.z);
-      rot.makeRotationY(b.rotY);
-      scl.makeScale(1, b.scaleY, 1);
-      dummy.multiply(rot).multiply(scl);
-      mesh.setMatrixAt(i, dummy);
+      _GRASS_M.makeTranslation(b.x, 0, b.z);
+      _GRASS_R.makeRotationY(b.rotY);
+      _GRASS_S.makeScale(1, b.scaleY, 1);
+      _GRASS_M.multiply(_GRASS_R).multiply(_GRASS_S);
+      mesh.setMatrixAt(i, _GRASS_M);
     }
     mesh.instanceMatrix.needsUpdate = true;
   }, [baseTransforms]);
@@ -519,17 +582,14 @@ function GrassTufts({ rainy, animate }: { rainy: boolean; animate: boolean }) {
     const mesh = ref.current;
     if (!mesh) return;
     const t = clock.getElapsedTime();
-    const dummy = new Matrix4();
-    const rot = new Matrix4();
-    const scl = new Matrix4();
     for (let i = 0; i < baseTransforms.length; i++) {
       const b = baseTransforms[i];
       const sway = Math.sin(t * (rainy ? 1.25 : 0.75) + b.x * 0.8 + b.z * 0.6) * (rainy ? 0.045 : 0.028);
-      dummy.makeTranslation(b.x, 0, b.z);
-      rot.makeRotationY(b.rotY + sway);
-      scl.makeScale(1, b.scaleY, 1);
-      dummy.multiply(rot).multiply(scl);
-      mesh.setMatrixAt(i, dummy);
+      _GRASS_M.makeTranslation(b.x, 0, b.z);
+      _GRASS_R.makeRotationY(b.rotY + sway);
+      _GRASS_S.makeScale(1, b.scaleY, 1);
+      _GRASS_M.multiply(_GRASS_R).multiply(_GRASS_S);
+      mesh.setMatrixAt(i, _GRASS_M);
     }
     mesh.instanceMatrix.needsUpdate = true;
   });
@@ -597,30 +657,11 @@ function RainStreaks({ animate }: { animate: boolean }) {
   );
 }
 
-export function GardenScene({ rainy, animate = true }: { rainy: boolean; animate?: boolean }) {
-  const assets = useMemo(() => {
-    const lawn = createMeadowGround(rainy);
-    const stone = createStoneTexture(rainy);
-    const wood = createWoodPlanks();
-    return { lawn, stone, wood };
-  }, [rainy]);
-
-  useEffect(
-    () => () => {
-      assets.lawn.map.dispose();
-      assets.lawn.bump.dispose();
-      assets.stone.map.dispose();
-      assets.stone.bump.dispose();
-      assets.wood.map.dispose();
-      assets.wood.bump.dispose();
-    },
-    [assets],
-  );
+export function GardenScene({ rainy, animate = true, active = true }: { rainy: boolean; animate?: boolean; active?: boolean }) {
+  const assets = useMemo(() => getGardenAssets(rainy), [rainy]);
 
   return (
     <group position={[0, -0.02, 0]}>
-      <fog attach="fog" args={[rainy ? "#9ab0c4" : "#dce8d6", rainy ? 4.5 : 7, rainy ? 14 : 19]} />
-
       {/* Textured lush meadow lawn */}
       <mesh rotation-x={-Math.PI / 2} position={[0, 0, -1]} receiveShadow>
         <circleGeometry args={[14, 64]} />
@@ -633,8 +674,8 @@ export function GardenScene({ rainy, animate = true }: { rainy: boolean; animate
         />
       </mesh>
 
-      {/* Swaying 3D grass blades */}
-      <GrassTufts rainy={rainy} animate={animate} />
+      {/* Swaying 3D grass blades (paused when offscreen or motion reduced) */}
+      <GrassTufts rainy={rainy} animate={animate && active} />
 
       {/* Natural slate flagstone courtyard path (glistening when rainy) */}
       {[
@@ -722,7 +763,7 @@ export function GardenScene({ rainy, animate = true }: { rainy: boolean; animate
           <cylinderGeometry args={[0.09, 0.07, 0.18, 6]} />
           <meshStandardMaterial color="#ffe5b4" emissive="#ffb964" emissiveIntensity={rainy ? 1.5 : 0.45} roughness={0.25} />
         </mesh>
-        <pointLight position={[0, 0.9, 0]} intensity={rainy ? 1.4 : 0.4} distance={5} color="#ffc982" />
+        {active && <pointLight position={[0, 0.9, 0]} intensity={rainy ? 1.4 : 0.4} distance={5} color="#ffc982" />}
       </group>
 
       {/* Real 3D Japanese Walnut Tree from B:\smile\character\environments\garden */}
@@ -734,19 +775,53 @@ export function GardenScene({ rainy, animate = true }: { rainy: boolean; animate
         tint={rainy ? "#4d6b47" : undefined}
       />
 
-      {rainy && <RainStreaks animate={animate} />}
+      {rainy && active && <RainStreaks animate={animate} />}
     </group>
   );
 }
 
+/** Keeps previously visited environments warm in GPU memory (`visible` toggle), preventing reloads and flicker. */
 export function EnvironmentScene({ environment, animate = true }: { environment: StageEnv; animate?: boolean }) {
-  if (environment === "cafe") return <CafeScene />;
-  if (environment === "garden" || environment === "rainy") return <GardenScene rainy={environment === "rainy"} animate={animate} />;
+  const [visited, setVisited] = useState<Set<string>>(() => new Set([environment]));
+
+  useEffect(() => {
+    const key = environment === "rainy" ? "garden" : environment;
+    setVisited((prev) => {
+      if (prev.has(key) && prev.has(environment)) return prev;
+      const next = new Set(prev);
+      next.add(key);
+      next.add(environment);
+      return next;
+    });
+  }, [environment]);
+
+  const showRoom = environment === "room";
+  const showCafe = environment === "cafe";
+  const showGarden = environment === "garden" || environment === "rainy";
+
   return (
     <>
-      <pointLight position={[0.15, 3.0, -1.0]} intensity={2.2} distance={10} color="#fff1dc" />
-      <pointLight position={[0.0, 2.2, 1.8]} intensity={1.4} distance={9} color="#fff7ec" />
-      <GlbEnvironment url="/assets/environments/room.glb" targetSize={null} position={[0.15, -0.02, -1.75]} />
+      {visited.has("room") && (
+        <group visible={showRoom}>
+          {showRoom && (
+            <>
+              <pointLight position={[0.15, 3.0, -1.0]} intensity={2.2} distance={10} color="#fff1dc" />
+              <pointLight position={[0.0, 2.2, 1.8]} intensity={1.4} distance={9} color="#fff7ec" />
+            </>
+          )}
+          <GlbEnvironment url="/assets/environments/room.glb" targetSize={null} position={[0.15, -0.02, -1.75]} />
+        </group>
+      )}
+      {(visited.has("cafe") || showCafe) && (
+        <group visible={showCafe}>
+          <CafeScene active={showCafe} />
+        </group>
+      )}
+      {(visited.has("garden") || showGarden) && (
+        <group visible={showGarden}>
+          <GardenScene rainy={environment === "rainy"} animate={animate} active={showGarden} />
+        </group>
+      )}
     </>
   );
 }

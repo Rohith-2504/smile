@@ -2525,14 +2525,6 @@ main {
   .studio-grid {
     grid-template-columns: 1fr;
   }
-  .home-immersive .studio-center,
-  .studio-center-open {
-    order: -1;
-    min-height: 50svh;
-  }
-  .studio-stage-spacer {
-    min-height: 280px;
-  }
   .chat-empty {
     margin: 6px 0 auto;
   }
@@ -3213,4 +3205,237 @@ main {
   border: 1px dashed var(--line-2);
   border-radius: 18px;
   color: var(--ink-2);
+}
+
+/* ============================================================================================
+   Persistent Single-WebGL Stage, Smooth Environment Veil & Mobile-First Composition
+   ============================================================================================ */
+.stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.stage-slot,
+.persistent-stage-layer {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.stage-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: 2;
+}
+.stage-env-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 45%, rgba(255, 250, 244, 0.34), rgba(242, 232, 222, 0.28));
+  opacity: 0;
+  transition: opacity 220ms var(--ease);
+}
+.stage-env-veil.active {
+  opacity: 1;
+}
+
+.mobile-hero-greeting,
+.mobile-env-strip,
+.bottom-nav {
+  display: none;
+}
+
+.bnav-drawer-list {
+  display: grid;
+  gap: 8px;
+}
+.bnav-drawer-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--ivory);
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 500;
+  font-size: 0.98rem;
+}
+.bnav-drawer-link.active {
+  background: var(--lavender-wash);
+  border-color: var(--lavender-deep);
+}
+
+@media (max-width: 768px) {
+  :root {
+    --bnav-h: calc(58px + env(safe-area-inset-bottom, 0px));
+  }
+  .menu-btn {
+    display: none;
+  }
+  .app {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+  .tab-chat .mave-page,
+  .mave-page.tab-chat {
+    height: calc(100dvh - var(--nav-h) - var(--bnav-h));
+    min-height: 0;
+    grid-template-rows: minmax(170px, 26svh) minmax(0, 1fr);
+    padding-top: 6px;
+    padding-bottom: 8px;
+    gap: 8px;
+    overflow: hidden;
+  }
+  .mave-page.tab-chat.stage-hidden {
+    grid-template-rows: 48px minmax(0, 1fr);
+  }
+  .tab-chat .mave-stage {
+    height: 100%;
+    min-height: 0;
+  }
+  .tab-chat .mave-panel,
+  .stage-hidden.tab-chat .mave-panel {
+    height: 100%;
+    min-height: 0;
+  }
+  .mini-player {
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 60;
+    background: rgba(255, 252, 248, 0.96);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-top: 1px solid var(--line);
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -4px 18px rgba(56, 48, 46, 0.06);
+  }
+  .bnav-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 48px;
+    border: 0;
+    background: transparent;
+    color: var(--ink-2);
+    text-decoration: none;
+    font: 500 0.7rem/1.15 var(--sans);
+    border-radius: 12px;
+    cursor: pointer;
+    padding: 4px 2px;
+  }
+  .bnav-item.active {
+    color: var(--rose-deep);
+    background: var(--rose-wash);
+    font-weight: 600;
+  }
+
+  /* Dedicated Mobile Homepage Composition: uncropped top Hero Stage + compact action strip + clean Chat */
+  .home-stage-bg {
+    position: relative !important;
+    inset: auto !important;
+    height: 50svh;
+    min-height: 310px;
+    max-height: 440px;
+    width: 100%;
+    border-bottom: 1px solid var(--line);
+    z-index: 1 !important;
+  }
+  .home-stage-bg .stage-fullscreen {
+    min-height: 0 !important;
+    height: 100% !important;
+  }
+  .mobile-hero-greeting {
+    display: flex;
+    justify-content: center;
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    right: 12px;
+    z-index: 4;
+    pointer-events: none;
+  }
+  .desktop-greeting,
+  .home-immersive .studio-panel,
+  .studio-stage-spacer {
+    display: none !important;
+  }
+  .studio-wrap {
+    padding: 10px 12px 24px;
+  }
+  .home-immersive .studio-center,
+  .studio-center-open {
+    order: -1;
+    min-height: 0 !important;
+    padding: 0;
+    pointer-events: auto !important;
+    gap: 8px;
+  }
+  .mobile-env-strip {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 2px 2px 4px;
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .mobile-env-strip::-webkit-scrollbar {
+    display: none;
+  }
+  .mobile-env-strip .chip {
+    flex: 0 0 auto;
+    min-height: 40px;
+    padding: 6px 12px;
+    font-size: 0.84rem;
+    white-space: nowrap;
+  }
+  .studio-dock {
+    justify-content: flex-start;
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    scrollbar-width: none;
+    width: 100%;
+    padding-bottom: 4px;
+  }
+  .studio-dock::-webkit-scrollbar {
+    display: none;
+  }
+  .studio-dock .dock-pill {
+    flex: 0 0 auto;
+    min-height: 42px;
+    white-space: nowrap;
+  }
+  .studio-chat-col {
+    min-height: 360px !important;
+    max-height: 70dvh;
+    padding: 12px !important;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .home-stage-bg {
+    height: 72svh;
+    min-height: 240px;
+  }
+  .mave-stage,
+  .tab-chat .mave-stage {
+    height: 46svh;
+    min-height: 170px;
+  }
+  .tab-chat .mave-panel {
+    height: auto;
+    min-height: 260px;
+  }
 }

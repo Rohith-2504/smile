@@ -116,8 +116,45 @@ export class ApiError extends Error {
   }
 }
 
+const responseCache = new Map<string, { expires: number; data: unknown }>();
+const inflight = new Map<string, Promise<unknown>>();
+
+function cached<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T> {
+  const now = Date.now();
+  const hit = responseCache.get(key);
+  if (hit && hit.expires > now) return Promise.resolve(hit.data as T);
+  const active = inflight.get(key);
+  if (active) return active as Promise<T>;
+  const p = loader()
+    .then((data) => {
+      responseCache.set(key, { expires: Date.now() + ttlMs, data });
+      inflight.delete(key);
+      return data;
+    })
+    .catch((err) => {
+      inflight.delete(key);
+      throw err;
+    });
+  inflight.set(key, p);
+  return p;
+}
+
+export function invalidateApiCache(prefix?: string): void {
+  if (!prefix) {
+    responseCache.clear();
+    return;
+  }
+  for (const k of responseCache.keys()) {
+    if (k.startsWith(prefix)) responseCache.delete(k);
+  }
+}
+
 async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 10_000): Promise<T> {
   const ctrl = new AbortController();
+  const ext = init.signal;
+  if (ext?.aborted) throw new ApiError("Request cancelled.", 0);
+  const onExtAbort = () => ctrl.abort();
+  ext?.addEventListener("abort", onExtAbort, { once: true });
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const r = await fetch(path, {
@@ -135,8 +172,14 @@ async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 10_000)
     return body as T;
   } catch (e) {
     if (e instanceof ApiError) throw e;
-    throw new ApiError(ctrl.signal.aborted ? "The server took too long to answer. Please try again." : "Can't reach Smile's server right now.", 0);
+    const msg = ext?.aborted
+      ? "Request cancelled."
+      : ctrl.signal.aborted
+        ? "The server took too long to answer. Please try again."
+        : "Can't reach Smile's server right now.";
+    throw new ApiError(msg, 0);
   } finally {
+    ext?.removeEventListener("abort", onExtAbort);
     clearTimeout(timer);
   }
 }
@@ -145,7 +188,7 @@ const json = (method: string, body?: unknown): RequestInit => ({ method, body: b
 
 export const api = {
   health: () => call<Health>("/api/health", {}, 5000),
-  site: () => call<SiteInfo>("/api/site"),
+  site: () => cached("site", 120_000, () => call<SiteInfo>("/api/site")),
   consent: () => call<Consent>("/api/consent"),
   setConsent: (c: Partial<Pick<Consent, "analytics" | "memory" | "history">>) => call<Consent>("/api/consent", json("PUT", c)),
   memory: () => call<{ enabled: boolean; items: MemoryItem[] }>("/api/memory"),
@@ -154,18 +197,25 @@ export const api = {
   deleteMemory: (id: number) => call<void>(`/api/memory/${id}`, json("DELETE")),
   clearMemory: () => call<void>("/api/memory", json("DELETE")),
   deleteAllData: () => call<void>("/api/data", json("DELETE")),
-  profile: () => call<{ name: string | null }>("/api/profile"),
-  setName: (name: string) => call<{ name: string }>("/api/profile", json("PUT", { name })),
-  removeName: () => call<void>("/api/profile/name", json("DELETE")),
+  profile: () => cached("profile", 60_000, () => call<{ name: string | null }>("/api/profile")),
+  setName: (name: string) => {
+    invalidateApiCache("profile");
+    return call<{ name: string }>("/api/profile", json("PUT", { name }));
+  },
+  removeName: () => {
+    invalidateApiCache("profile");
+    return call<void>("/api/profile/name", json("DELETE"));
+  },
 
-  activities: () => call<Activities>("/api/activities"),
+  activities: () => cached("activities", 300_000, () => call<Activities>("/api/activities")),
   activity: (sessionId: string, activity: string, phase: "start" | "complete", result?: string) =>
     call<void>(`/api/activities/${phase}`, json("POST", { sessionId, activity, ...(result ? { result } : {}) })).catch(() => undefined),
-  characterConfig: () => call<CharacterConfig>("/api/character/config"),
+  characterConfig: () => cached("characterConfig", 300_000, () => call<CharacterConfig>("/api/character/config")),
 
-  thoughtCategories: () => call<ThoughtCategory[]>("/api/thoughts/categories"),
-  thoughts: (category?: string) => call<Thought[]>(`/api/thoughts${category ? `?category=${encodeURIComponent(category)}` : ""}`),
-  thoughtToday: () => call<Thought>("/api/thoughts/today"),
+  thoughtCategories: () => cached("thoughtCategories", 300_000, () => call<ThoughtCategory[]>("/api/thoughts/categories")),
+  thoughts: (category?: string) =>
+    cached(`thoughts:${category || "all"}`, 300_000, () => call<Thought[]>(`/api/thoughts${category ? `?category=${encodeURIComponent(category)}` : ""}`)),
+  thoughtToday: () => cached("thoughtToday", 120_000, () => call<Thought>("/api/thoughts/today")),
   thoughtRandom: (opts: { category?: string; mood?: string; exclude?: number[] } = {}) => {
     const q = new URLSearchParams();
     if (opts.category) q.set("category", opts.category);
@@ -190,14 +240,16 @@ export const api = {
     confirmed: boolean;
   }) => call<PlanRecord>("/api/plans", json("POST", b)),
   plans: (sessionId: string) => call<PlanRecord[]>(`/api/plans?sessionId=${encodeURIComponent(sessionId)}`),
-  invitations: (sessionId: string) => call<Invitation[]>(`/api/invitations?sessionId=${encodeURIComponent(sessionId)}`),
-  respondInvitation: (id: number, sessionId: string, response: "accepted" | "declined" | "ignored") =>
-    call<{ ok: boolean; id: number; response: string }>(`/api/invitations/${id}/respond`, json("POST", { sessionId, response })),
+  invitations: (sessionId: string) => cached(`invitations:${sessionId}`, 60_000, () => call<Invitation[]>(`/api/invitations?sessionId=${encodeURIComponent(sessionId)}`)),
+  respondInvitation: (id: number, sessionId: string, response: "accepted" | "declined" | "ignored") => {
+    invalidateApiCache("invitations:");
+    return call<{ ok: boolean; id: number; response: string }>(`/api/invitations/${id}/respond`, json("POST", { sessionId, response }));
+  },
 
-  librarySummary: () => call<LibraryCollectionSummary[]>("/api/library/summary"),
+  librarySummary: () => cached("librarySummary", 300_000, () => call<LibraryCollectionSummary[]>("/api/library/summary")),
   libraryList: (
     collection: string,
-    opts: { category?: string; mood?: string; q?: string; page?: number; limit?: number } = {},
+    opts: { category?: string; mood?: string; q?: string; page?: number; limit?: number; signal?: AbortSignal } = {},
   ) => {
     const q = new URLSearchParams();
     if (opts.category && opts.category !== "all") q.set("category", opts.category);
@@ -206,7 +258,11 @@ export const api = {
     if (opts.page) q.set("page", String(opts.page));
     if (opts.limit) q.set("limit", String(opts.limit));
     const qs = q.toString();
-    return call<LibraryPage>(`/api/library/${encodeURIComponent(collection)}${qs ? `?${qs}` : ""}`);
+    const url = `/api/library/${encodeURIComponent(collection)}${qs ? `?${qs}` : ""}`;
+    if (!opts.q?.trim() && (!opts.category || opts.category === "all") && (opts.page ?? 1) <= 2) {
+      return cached(`libList:${url}`, 180_000, () => call<LibraryPage>(url, { signal: opts.signal }));
+    }
+    return call<LibraryPage>(url, { signal: opts.signal });
   },
   libraryRandom: (
     collection: string,

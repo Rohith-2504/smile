@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Stage, reactToPart } from "../character/Stage";
 import { useMave } from "../character/MaveProvider";
+import { useExperience } from "../lib/experience";
 import { Drawer, Reveal } from "../ui/Chrome";
 import { CollectionBrowser } from "../ui/CollectionBrowser";
 import { Icon } from "../ui/Icon";
@@ -55,6 +56,7 @@ const ARCHIVES = [
 
 export function Play({ hash }: { hash: string }) {
   const { instance, controller } = useMave();
+  const { environment } = useExperience();
   const [open, setOpen] = useState<GameId | null>(null);
   const [archiveCol, setArchiveCol] = useState<string>("mini_stories");
 
@@ -91,7 +93,7 @@ export function Play({ hash }: { hash: string }) {
 
       <section className="band" style={{ marginTop: 28 }}>
         <div style={{ maxWidth: 420, margin: "0 auto" }}>
-          <Stage framing="upper" onPart={(p) => controller && reactToPart(p, instance, (c) => controller.playAnimation(c))} />
+          <Stage framing="upper" environment={environment} onPart={(p) => controller && reactToPart(p, instance, (c) => controller.playAnimation(c))} />
         </div>
       </section>
 

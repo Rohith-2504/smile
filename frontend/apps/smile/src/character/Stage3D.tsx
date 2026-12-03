@@ -1,6 +1,6 @@
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
-import { Box3, PMREMGenerator, PerspectiveCamera, Plane, Raycaster, Vector2, Vector3, type Bone } from "three";
+import { Box3, Color, DirectionalLight, Fog, HemisphereLight, PMREMGenerator, PerspectiveCamera, Plane, Raycaster, Vector2, Vector3, type Bone } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { FOV, fitFrame, measureClipBounds, measurePads, regionBox, type CharacterInstance, type Pads, type Region } from "@smile/character-engine";
 import { track } from "../lib/analytics";
@@ -104,7 +104,9 @@ function Framer({ instance, framing }: { instance: CharacterInstance; framing: F
       s.smooth.makeEmpty();
       return;
     }
-    const fit = fitFrame(s.smooth, dir, size.width / Math.max(1, size.height), framing === "upper" ? 0.06 : 0.22);
+    const aspect = size.width / Math.max(1, size.height);
+    const margin = framing === "upper" ? 0.08 : aspect < 0.85 ? 0.25 : 0.22;
+    const fit = fitFrame(s.smooth, dir, aspect, margin);
     if (!Number.isFinite(fit.dist) || !Number.isFinite(fit.center.y)) return;
     const k = s.first ? 1 : 1 - Math.exp(-dt * 4);
     s.dist += (fit.dist - s.dist) * k;
@@ -146,6 +148,66 @@ function PointerLook({ look, enabled }: { look: MutableRefObject<Look>; enabled:
 }
 
 
+const ATMOS: Record<StageEnv, { hemiTop: Color; hemiBot: Color; hemiInt: number; keyCol: Color; keyInt: number; fogCol: Color; fogNear: number; fogFar: number }> = {
+  room: { hemiTop: new Color("#fff6ec"), hemiBot: new Color("#e4d9ee"), hemiInt: 0.68, keyCol: new Color("#fff0dd"), keyInt: 1.4, fogCol: new Color("#f6ece0"), fogNear: 12, fogFar: 28 },
+  cafe: { hemiTop: new Color("#ffe8ce"), hemiBot: new Color("#9f7c5d"), hemiInt: 0.66, keyCol: new Color("#ffe2be"), keyInt: 1.35, fogCol: new Color("#ead8c3"), fogNear: 6, fogFar: 17 },
+  garden: { hemiTop: new Color("#d8ecff"), hemiBot: new Color("#5c7d48"), hemiInt: 0.78, keyCol: new Color("#fff5de"), keyInt: 1.55, fogCol: new Color("#dce8d6"), fogNear: 7, fogFar: 19 },
+  rainy: { hemiTop: new Color("#b7cde0"), hemiBot: new Color("#4d6152"), hemiInt: 0.72, keyCol: new Color("#cfe0f2"), keyInt: 0.95, fogCol: new Color("#9ab0c4"), fogNear: 4.5, fogFar: 14 },
+};
+
+/** Smoothly interpolates scene hemisphere light, directional key light, and depth fog across environment switches. */
+function SmoothAtmosphere({ environment }: { environment: StageEnv }) {
+  const scene = useThree((s) => s.scene);
+  const hemi = useRef<HemisphereLight>(null);
+  const key = useRef<DirectionalLight>(null);
+  const fog = useRef<Fog>(new Fog("#f6ece0", 12, 28));
+
+  useEffect(() => {
+    scene.fog = fog.current;
+    return () => {
+      if (scene.fog === fog.current) scene.fog = null;
+    };
+  }, [scene]);
+
+  useFrame((_, rawDt) => {
+    const dt = Math.min(rawDt, 0.1);
+    const k = 1 - Math.exp(-dt * 8);
+    const target = ATMOS[environment];
+    if (hemi.current) {
+      hemi.current.color.lerp(target.hemiTop, k);
+      hemi.current.groundColor.lerp(target.hemiBot, k);
+      hemi.current.intensity += (target.hemiInt - hemi.current.intensity) * k;
+    }
+    if (key.current) {
+      key.current.color.lerp(target.keyCol, k);
+      key.current.intensity += (target.keyInt - key.current.intensity) * k;
+    }
+    fog.current.color.lerp(target.fogCol, k);
+    fog.current.near += (target.fogNear - fog.current.near) * k;
+    fog.current.far += (target.fogFar - fog.current.far) * k;
+  });
+
+  return (
+    <>
+      <hemisphereLight ref={hemi} args={["#fff6ec", "#e4d9ee", 0.68]} />
+      <directionalLight
+        ref={key}
+        position={[2, 4, 3.4]}
+        intensity={1.4}
+        color="#fff0dd"
+        castShadow
+        shadow-mapSize={[1024, 1024]}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.02}
+        shadow-camera-left={-1.6}
+        shadow-camera-right={1.6}
+        shadow-camera-top={2.2}
+        shadow-camera-bottom={-1.2}
+      />
+    </>
+  );
+}
+
 export default function Stage3D({
   instance,
   framing,
@@ -153,6 +215,7 @@ export default function Stage3D({
   onPart,
   lookEnabled,
   envAnimate = true,
+  active = true,
 }: {
   instance: CharacterInstance;
   framing: Framing;
@@ -160,11 +223,13 @@ export default function Stage3D({
   onPart?: (p: Part) => void;
   lookEnabled: boolean;
   envAnimate?: boolean;
+  active?: boolean;
 }) {
   const look = useRef<Look>({ point: null });
   const [visible, setVisible] = useState(() => (typeof document === "undefined" ? true : document.visibilityState === "visible"));
   const [contextLost, setContextLost] = useState(false);
   const cleanupRef = useRef<(() => void) | null>(null);
+  const isTouchDevice = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)")?.matches;
 
   useEffect(() => {
     const onVis = () => setVisible(document.visibilityState === "visible");
@@ -191,8 +256,8 @@ export default function Stage3D({
   return (
         <Canvas
           shadows
-          frameloop={visible ? "always" : "never"}
-          dpr={[1, 1.5]}
+          frameloop={visible && active ? "always" : "never"}
+          dpr={isTouchDevice ? [1, 1.35] : [1, 1.65]}
           gl={{ alpha: true, antialias: true, powerPreference: "default" }}
           camera={{ fov: FOV, near: 0.05, far: 60, position: [0.5, 1, 4.2] }}
           onCreated={({ gl: r }) => {
@@ -215,15 +280,14 @@ export default function Stage3D({
           }}
           aria-label="Maverick, an animated 3D character. Click his head, hands or outfit for a reaction."
         >
-          <hemisphereLight args={environment === "rainy" ? ["#b7cde0", "#4d6152", 0.72] : environment === "garden" ? ["#d8ecff", "#5c7d48", 0.75] : ["#fff6ec", "#e4d9ee", 0.65]} />
-          <directionalLight position={[2, 4, 3.4]} intensity={environment === "rainy" ? 0.95 : environment === "garden" ? 1.55 : 1.4} color={environment === "rainy" ? "#cfe0f2" : environment === "garden" ? "#fff5de" : "#fff0dd"} castShadow shadow-mapSize={[1024, 1024]} shadow-bias={-0.0004} shadow-normalBias={0.02} shadow-camera-left={-1.6} shadow-camera-right={1.6} shadow-camera-top={2.2} shadow-camera-bottom={-1.2} />
+          <SmoothAtmosphere environment={environment} />
           <directionalLight position={[-3, 2, 1]} intensity={0.3} color="#e6dcff" />
           <directionalLight position={[0, 3, -4]} intensity={0.8} color="#ffe3ea" />
           <mesh rotation-x={-Math.PI / 2} position-y={0.001} receiveShadow>
             <circleGeometry args={[1.6, 48]} />
             <shadowMaterial opacity={0.16} />
           </mesh>
-          <EnvironmentScene environment={environment} animate={envAnimate} />
+          <EnvironmentScene environment={environment} animate={envAnimate && active} />
           <Character instance={instance} look={look} onPart={onPart} />
           <Framer instance={instance} framing={framing} />
           <PointerLook look={look} enabled={lookEnabled} />

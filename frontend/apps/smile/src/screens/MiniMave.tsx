@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { SONGS } from "@smile/character-engine";
 import { useMave } from "../character/MaveProvider";
+import { useExperience } from "../lib/experience";
 import { useSite } from "../lib/site";
 import { reactToPart, Stage } from "../character/Stage";
 import { api, type CatalogItem, type CharacterConfig } from "../lib/api";
@@ -32,6 +33,7 @@ const niceLabel = (id: string) => id.replace(/_/g, " ").replace(/^./, (c) => c.t
 
 export function MiniMave({ tab, query }: { tab: MaveTab; query: URLSearchParams }) {
   const { instance, controller, snapshot, phase, available } = useMave();
+  const { environment } = useExperience();
   const site = useSite();
   const cfg = useAsync(() => api.characterConfig(), []);
   const has3d = available === "yes";
@@ -58,7 +60,7 @@ export function MiniMave({ tab, query }: { tab: MaveTab; query: URLSearchParams 
   return (
     <div className={`mave-page tab-${tab} ${hideStage ? "stage-hidden" : ""}`}>
       <div className="mave-stage">
-        <Stage framing={tab === "chat" ? "upper" : "full"} caption={caption} className="stage-panel" onPart={(p) => {
+        <Stage framing={tab === "chat" ? "upper" : "full"} environment={environment} caption={caption} className="stage-panel" onPart={(p) => {
           if (!controller) return;
           if (p === "outfit" && tab !== "wardrobe") navigate("/mave/wardrobe", { keepScroll: true });
           reactToPart(p, instance, (c) => controller.playAnimation(c));

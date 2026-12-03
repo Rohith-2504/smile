@@ -5,6 +5,7 @@ import { useMave } from "../character/MaveProvider";
 import { track } from "../lib/analytics";
 import { reducedMotion, setPrefs, usePrefs } from "../lib/prefs";
 import { useSite, type Feature } from "../lib/site";
+import { prefetchRoute } from "../lib/routes";
 import { navigate, onLink, type Location } from "../lib/router";
 import { Icon } from "./Icon";
 
@@ -92,7 +93,15 @@ export function TopNav({ loc }: { loc: Location }) {
         </a>
         <nav aria-label="Main" className="nav-links">
           {nav.map((n) => (
-            <a key={n.page} href={n.to} className="nav-link" aria-current={loc.page === n.page ? "page" : undefined} onClick={(e) => onLink(e, n.to)}>
+            <a
+              key={n.page}
+              href={n.to}
+              className="nav-link"
+              aria-current={loc.page === n.page ? "page" : undefined}
+              onPointerEnter={() => prefetchRoute(n.to)}
+              onFocus={() => prefetchRoute(n.to)}
+              onClick={(e) => onLink(e, n.to)}
+            >
               <Icon name={n.icon} size={15} /> {n.label}
             </a>
           ))}
@@ -129,7 +138,14 @@ export function TopNav({ loc }: { loc: Location }) {
             transition={{ duration: reducedMotion(prefs) ? 0 : 0.18 }}
           >
             {[...nav, { page: "settings" as const, label: "Settings & privacy", to: "/settings" }, { page: "about" as const, label: "About Maverick", to: "/about" }].map((n) => (
-              <a key={n.page} href={n.to} aria-current={loc.page === n.page ? "page" : undefined} onClick={(e) => onLink(e, n.to)}>
+              <a
+                key={n.page}
+                href={n.to}
+                aria-current={loc.page === n.page ? "page" : undefined}
+                onPointerEnter={() => prefetchRoute(n.to)}
+                onFocus={() => prefetchRoute(n.to)}
+                onClick={(e) => onLink(e, n.to)}
+              >
                 {n.label}
               </a>
             ))}
@@ -137,6 +153,80 @@ export function TopNav({ loc }: { loc: Location }) {
         )}
       </AnimatePresence>
     </header>
+  );
+}
+
+/** Thumb-friendly primary mobile navigation + expandable More drawer (`<= 768px`). */
+export function BottomNav({ loc }: { loc: Location }) {
+  const site = useSite();
+  const nav = useNav();
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  useEffect(() => setMoreOpen(false), [loc.path]);
+
+  const primaryIds: Location["page"][] = ["home", "play", "mave", "thoughts"];
+  const primaries = primaryIds
+    .map((id) => nav.find((n) => n.page === id))
+    .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+  const secondary = [
+    ...nav.filter((n) => !primaryIds.includes(n.page)),
+    ...(site.has("moments") ? [{ page: "moments" as const, label: "Little Moments", to: "/moments", icon: "sun" }] : []),
+    { page: "settings" as const, label: "Settings & privacy", to: "/settings", icon: "gear" },
+    { page: "about" as const, label: "About Maverick", to: "/about", icon: "smile" },
+  ];
+
+  const isSecondaryActive = secondary.some((s) => s.page === loc.page);
+
+  return (
+    <>
+      <nav className="bottom-nav" aria-label="Mobile quick navigation">
+        {primaries.map((n) => (
+          <a
+            key={n.page}
+            href={n.to}
+            className={loc.page === n.page ? "bnav-item active" : "bnav-item"}
+            aria-current={loc.page === n.page ? "page" : undefined}
+            onPointerEnter={() => prefetchRoute(n.to)}
+            onClick={(e) => onLink(e, n.to)}
+          >
+            <Icon name={n.icon} size={19} />
+            <span>{n.label === "Little Thoughts" ? "Thoughts" : n.label}</span>
+          </a>
+        ))}
+        <button
+          type="button"
+          className={isSecondaryActive || moreOpen ? "bnav-item active" : "bnav-item"}
+          aria-expanded={moreOpen}
+          aria-haspopup="dialog"
+          onClick={() => setMoreOpen(true)}
+        >
+          <Icon name="menu" size={19} />
+          <span>More</span>
+        </button>
+      </nav>
+
+      <Drawer open={moreOpen} title="Explore Smile" onClose={() => setMoreOpen(false)}>
+        <div className="bnav-drawer-list">
+          {secondary.map((s) => (
+            <a
+              key={s.page}
+              href={s.to}
+              className={loc.page === s.page ? "bnav-drawer-link active" : "bnav-drawer-link"}
+              aria-current={loc.page === s.page ? "page" : undefined}
+              onPointerEnter={() => prefetchRoute(s.to)}
+              onClick={(e) => {
+                setMoreOpen(false);
+                onLink(e, s.to);
+              }}
+            >
+              <Icon name={s.icon} size={18} />
+              <span>{s.label}</span>
+            </a>
+          ))}
+        </div>
+      </Drawer>
+    </>
   );
 }
 
