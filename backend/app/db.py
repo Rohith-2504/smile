@@ -176,7 +176,45 @@ def _connect_mysql(url: str):
         charset="utf8mb4",
         autocommit=True,
         connect_timeout=8,
+        ssl=mysql_ssl(norm),
     )
+
+
+_LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", ""}
+
+
+def mysql_ssl(url: str):
+    """TLS for MySQL. Cloud MySQL (Aiven, TiDB Cloud …) requires it; a local XAMPP doesn't use it.
+
+    The link's ssl-mode decides (as in MySQL's own tools):
+      DISABLED          plain connection
+      REQUIRED          encrypted, certificate not checked (Aiven's links say this)
+      VERIFY_CA         encrypted + certificate checked against the CA
+      VERIFY_IDENTITY   encrypted + certificate + host name checked
+    Without ssl-mode: VERIFY_IDENTITY for remote hosts (the system's trusted CAs), DISABLED for this machine.
+    The provider's CA certificate can be given as PEM text in SMILE_DB_SSL_CA (e.g. Aiven's ca.pem)."""
+    import ssl
+    from urllib.parse import parse_qs, urlparse
+
+    u = urlparse(url)
+    q = {k.lower().replace("_", "-"): v[-1] for k, v in parse_qs(u.query).items()}
+    mode = (q.get("ssl-mode") or q.get("sslmode") or "").upper().replace("-", "_")
+    if not mode and q.get("ssl", "").lower() in ("true", "1", "on", "required"):
+        mode = "REQUIRED"
+    if not mode:
+        mode = "DISABLED" if (u.hostname or "") in _LOCAL_HOSTS else "VERIFY_IDENTITY"
+    if mode in ("DISABLED", "DISABLE", "FALSE"):
+        return None
+    ca_pem = os.environ.get("SMILE_DB_SSL_CA", "").strip()
+    ctx = ssl.create_default_context(cadata=ca_pem or None)
+    if mode in ("REQUIRED", "REQUIRE", "PREFERRED", "PREFER"):
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+    elif mode == "VERIFY_CA":
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_REQUIRED
+    # VERIFY_IDENTITY: the default context already checks the certificate and the host name
+    return ctx
 
 
 def _connect_postgres(url: str):
