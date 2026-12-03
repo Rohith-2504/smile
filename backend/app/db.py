@@ -245,7 +245,7 @@ def connect(path: Path | None = None):
                             from .services.thoughts import seed_if_empty
 
                             seed_if_empty()
-                except Exception:
+                except Exception as e:
                     _failed_at = time.monotonic()
                     if _conn is not None:
                         try:
@@ -253,7 +253,8 @@ def connect(path: Path | None = None):
                         except Exception:  # noqa: BLE001
                             pass
                     _conn = None
-                    raise
+                    # one clear error type for "no database" (wrong password, unreachable host, missing driver …)
+                    raise DatabaseUnavailable(f"{type(e).__name__}: {str(e)[:200]}") from e
                 _failed_at = None
             else:
                 dialect = "sqlite"
