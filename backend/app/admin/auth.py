@@ -161,11 +161,43 @@ def use_recovery_code(code: str) -> bool:
 
 
 def recovery_codes_left() -> int:
+    if env_mode():
+        return 0
     return db.q("SELECT COUNT(*) AS n FROM admin_recovery_codes WHERE used_at IS NULL")[0]["n"]
 
 
 # ---------------------------------------------------------------- owner account
+# ---------------------------------------------------------------- password set in the hosting environment
+# SMILE_ADMIN_PASSWORD (plain, server-side only) or SMILE_ADMIN_PASSWORD_HASH (scrypt$...). When either is set, the /me
+# password is checked against it directly and sign-in sessions are signed cookies: no database, no setup command.
+_env_hash_cache: dict[str, str] = {}
+
+
+def env_password_hash() -> str | None:
+    h = os.environ.get("SMILE_ADMIN_PASSWORD_HASH", "").strip()
+    if h.startswith("scrypt$"):
+        return h
+    pw = os.environ.get("SMILE_ADMIN_PASSWORD", "")
+    if pw:
+        if pw not in _env_hash_cache:
+            _env_hash_cache.clear()
+            _env_hash_cache[pw] = hash_password(pw)
+        return _env_hash_cache[pw]
+    return None
+
+
+def env_mode() -> bool:
+    return env_password_hash() is not None
+
+
+def _env_owner() -> dict:
+    return {"id": 1, "password_hash": env_password_hash(), "totp_secret_enc": "", "totp_last_counter": 0, "failed_count": 0,
+            "locked_until": None, "created_at": None, "password_changed_at": None}
+
+
 def owner() -> dict | None:
+    if env_mode():
+        return _env_owner()
     rows = db.q("SELECT * FROM admin WHERE id = 1")
     if rows:
         return dict(rows[0])
@@ -226,6 +258,8 @@ def change_password(old: str, new: str) -> None:
 
 
 def locked_until() -> datetime | None:
+    if env_mode():
+        return None
     o = owner()
     lu = _parse(o["locked_until"]) if o else None
     return lu if lu and lu > datetime.now(timezone.utc) else None
@@ -246,6 +280,10 @@ def _record_failure() -> None:
 def check_login(password: str, code: str | None, recovery: str | None) -> tuple[bool, str]:
     """Password (+ TOTP or a recovery code when the owner set up an authenticator). Returns (ok, reason).
     Failures count toward lockout."""
+    if env_mode():
+        # checked against the password set in the hosting environment; brute force is limited by the per-address rate
+        # limit on the login endpoint, and scrypt makes every guess slow
+        return (True, "password") if verify_password(password, env_password_hash()) else (False, "bad_credentials")
     o = owner()
     if not o:
         return False, "not_initialised"
@@ -278,7 +316,48 @@ def _th(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+_SIGNED = "s1"
+
+
+def _session_key() -> bytes:
+    # changes whenever the password changes, so a new password signs everyone out
+    extra = os.environ.get("SMILE_SESSION_SECRET", "")
+    return hashlib.sha256(f"smile-me-session|{env_password_hash()}|{extra}".encode()).digest()
+
+
+def _sign(payload: str) -> str:
+    return _b64(hmac.new(_session_key(), payload.encode(), hashlib.sha256).digest()[:24])
+
+
+def _signed_token(created: int, seen: int) -> str:
+    payload = f"{_SIGNED}.{created}.{seen}"
+    return f"{payload}.{_sign(payload)}"
+
+
+def _signed_session(token: str) -> dict | None:
+    parts = token.split(".")
+    if len(parts) != 4 or parts[0] != _SIGNED or not env_mode():
+        return None
+    payload = ".".join(parts[:3])
+    if not hmac.compare_digest(parts[3], _sign(payload)):
+        return None
+    try:
+        created, seen = int(parts[1]), int(parts[2])
+    except ValueError:
+        return None
+    now = int(time.time())
+    if now - created > ABSOLUTE_HOURS * 3600 or now - seen > IDLE_MINUTES * 60 or seen > now + 60:
+        return None
+    c = datetime.fromtimestamp(created, timezone.utc)
+    return {"id": 0, "created_at": _utc(c), "last_seen": _utc(datetime.fromtimestamp(seen, timezone.utc)),
+            "expires_at": _utc(c + timedelta(hours=ABSOLUTE_HOURS)), "ip": "", "agent": "", "signed": True,
+            "refresh": _signed_token(created, now) if now - seen > 60 else None}
+
+
 def create_session(ip: str, agent: str) -> str:
+    if env_mode():
+        now = int(time.time())
+        return _signed_token(now, now)
     token = secrets.token_urlsafe(32)
     now = datetime.now(timezone.utc)
     db.x(
@@ -291,6 +370,8 @@ def create_session(ip: str, agent: str) -> str:
 def session_for(token: str | None) -> dict | None:
     if not token or len(token) > 128:
         return None
+    if token.startswith(_SIGNED + "."):
+        return _signed_session(token)
     rows = db.q("SELECT * FROM admin_sessions WHERE token_hash = ? AND revoked_at IS NULL", (_th(token),))
     if not rows:
         return None
@@ -359,7 +440,10 @@ def ip_allowed(ip: str) -> bool:
 # ---------------------------------------------------------------- audit + settings
 def audit(ip: str, action: str, detail: str | dict = "", ok: bool = True) -> None:
     d = json.dumps(detail) if isinstance(detail, dict) else str(detail)
-    db.x("INSERT INTO admin_audit (at, ip, action, detail, ok) VALUES (?,?,?,?,?)", (_utc(), ip, action, d[:500], int(ok)))
+    try:
+        db.x("INSERT INTO admin_audit (at, ip, action, detail, ok) VALUES (?,?,?,?,?)", (_utc(), ip, action, d[:500], int(ok)))
+    except Exception:  # noqa: BLE001 — the audit log is best effort; it must never block signing in
+        pass
 
 
 DEFAULT_SETTINGS = {

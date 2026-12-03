@@ -74,12 +74,12 @@ export function Login({ onSignedIn, notice }: { onSignedIn: (r: { method: string
           </div>
         ) : status && !status.initialised ? (
           <div className="setup">
-            <h1>Set up the owner account</h1>
-            <p>There's no owner account yet. From the <code>backend</code> folder (with the same <code>DATABASE_URL</code> as the site), run:</p>
+            <h1>Set your /me password</h1>
+            <p>No password is set yet. In your hosting settings (Vercel → Project → Settings → Environment Variables), add:</p>
             <pre>
-              <code>.venv\Scripts\python -m app.admin_cli init</code>
+              <code>SMILE_ADMIN_PASSWORD = your password</code>
             </pre>
-            <p className="muted">It asks you to choose a password. Then reload this page.</p>
+            <p className="muted">Then redeploy and reload this page. The password stays on the server; it's never sent to visitors' browsers.</p>
           </div>
         ) : (
           <form onSubmit={submit} aria-describedby={error ? "login-error" : undefined}>

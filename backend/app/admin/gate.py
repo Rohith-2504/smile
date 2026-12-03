@@ -72,6 +72,10 @@ async def gate_middleware(request: Request, call_next):
             _audit_denial(ip, path)
             return not_found()
     response = await call_next(request)
+    fresh = getattr(request.state, "refresh_admin_session", None)
+    if fresh:
+        response.set_cookie(auth.SESSION_COOKIE, fresh, max_age=auth.ABSOLUTE_HOURS * 3600, httponly=True, samesite="strict",
+                            secure=settings.cookie_secure, path="/api/me")
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Robots-Tag"] = "noindex, nofollow"
     if path.startswith("/me"):
@@ -98,6 +102,8 @@ def require_owner(request: Request) -> dict:
     s = auth.session_for(request.cookies.get(auth.SESSION_COOKIE))
     if not s:
         raise HTTPException(status_code=401, detail="Please sign in.")
+    if s.get("refresh"):
+        request.state.refresh_admin_session = s["refresh"]
     return s
 
 

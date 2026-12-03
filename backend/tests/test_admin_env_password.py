@@ -1,0 +1,68 @@
+"""/me with the password set in the hosting settings (SMILE_ADMIN_PASSWORD or SMILE_ADMIN_PASSWORD_HASH):
+plain password sign-in checked by the backend, no setup command, no IP check, and it works even with the database down."""
+import pytest
+from fastapi.testclient import TestClient
+
+from app import db
+from app.admin import auth
+from app.main import app
+from app.security import limiter
+
+H = {"X-Smile-Admin": "1"}
+PW = "my-owner-passphrase-2026"
+
+
+@pytest.fixture()
+def env_pw(tmp_path, monkeypatch):
+    db.reset_for_tests(tmp_path / "envpw.db")
+    limiter._b.clear()
+    monkeypatch.delenv("SMILE_ADMIN_PASSWORD_HASH", raising=False)
+    monkeypatch.setenv("SMILE_ADMIN_PASSWORD", PW)
+
+
+def c() -> TestClient:
+    return TestClient(app, client=("203.0.113.50", 1234), raise_server_exceptions=False)  # any network
+
+
+def test_password_from_settings_signs_in(env_pw):
+    x = c()
+    assert x.get("/api/me/boot").json()["initialised"] is True
+    assert x.post("/api/me/login", json={"password": "wrong"}, headers=H).status_code == 401
+    r = x.post("/api/me/login", json={"password": PW}, headers=H)
+    assert r.status_code == 200 and r.json()["method"] == "password"
+    assert x.get("/api/me/boot").json()["authenticated"] is True
+    assert x.get("/api/me/overview", headers=H).status_code == 200
+    assert x.post("/api/me/logout", headers=H).status_code == 200
+    assert x.get("/api/me/boot").json()["authenticated"] is False
+
+
+def test_hash_works_too(env_pw, monkeypatch):
+    monkeypatch.delenv("SMILE_ADMIN_PASSWORD")
+    monkeypatch.setenv("SMILE_ADMIN_PASSWORD_HASH", auth.hash_password(PW))
+    assert c().post("/api/me/login", json={"password": PW}, headers=H).status_code == 200
+
+
+def test_sign_in_works_with_the_database_down(env_pw, monkeypatch):
+    def down(*a, **k):
+        raise db.DatabaseUnavailable("database unreachable")
+
+    monkeypatch.setattr(db, "q", down)
+    monkeypatch.setattr(db, "x", down)
+    x = c()
+    assert x.get("/api/me/boot").status_code == 200
+    r = x.post("/api/me/login", json={"password": PW}, headers=H)
+    assert r.status_code == 200, r.text
+    assert x.get("/api/me/session", headers=H).status_code == 200
+    # data pages explain the database is missing instead of a mystery 500
+    r = x.get("/api/me/overview", headers=H)
+    assert r.status_code == 503 and "database" in r.json()["detail"].lower()
+
+
+def test_tampered_or_old_cookies_are_rejected(env_pw, monkeypatch):
+    x = c()
+    x.post("/api/me/login", json={"password": PW}, headers=H)
+    tok = x.cookies.get(auth.SESSION_COOKIE)
+    assert auth.session_for(tok) is not None
+    assert auth.session_for(tok[:-2] + "xx") is None
+    monkeypatch.setenv("SMILE_ADMIN_PASSWORD", "a-new-password-2027")  # changing the password signs everyone out
+    assert auth.session_for(tok) is None

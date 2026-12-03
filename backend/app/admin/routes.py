@@ -86,7 +86,7 @@ def login(body: LoginBody, request: Request, response: Response) -> dict:
     if not ok:
         auth.audit(ip, "login", {"reason": why}, ok=False)
         if why == "not_initialised":
-            raise HTTPException(status_code=409, detail="No owner account yet. Run the setup command: python -m app.admin_cli init")
+            raise HTTPException(status_code=409, detail="No /me password is set. Add SMILE_ADMIN_PASSWORD in the hosting settings (Vercel → Environment Variables) and redeploy.")
         lu = auth.locked_until()
         if lu:
             raise HTTPException(status_code=429, detail=f"Too many failed attempts. Try again after {lu.strftime('%H:%M')} UTC.")
@@ -102,7 +102,7 @@ def login(body: LoginBody, request: Request, response: Response) -> dict:
 @router.post("/logout")
 def logout(request: Request, response: Response) -> dict:
     s = auth.session_for(request.cookies.get(auth.SESSION_COOKIE))
-    if s:
+    if s and not s.get("signed"):
         auth.revoke_session(s["id"])
         auth.audit(_ip(request), "logout")
     response.delete_cookie(auth.SESSION_COOKIE, path="/api/me", httponly=True, samesite="strict", secure=settings.cookie_secure)
@@ -181,6 +181,8 @@ class PasswordChange(StepUp):
 
 @router.post("/password")
 def change_password(body: PasswordChange, request: Request, s: dict = Owner) -> dict:
+    if auth.env_mode():
+        raise HTTPException(status_code=409, detail="The password is set in the hosting settings (SMILE_ADMIN_PASSWORD). Change it there and redeploy.")
     problem = auth.password_problem(body.newPassword)
     if problem:
         raise HTTPException(status_code=422, detail=problem)
