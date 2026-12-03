@@ -62,6 +62,14 @@ def put_consent(body: ConsentUpdate, request: Request, response: Response) -> di
         db.x("INSERT INTO consent_log (visitor_id, kind, value, at) VALUES (?,?,?,?)", (vid, kind, int(value), now))
         if kind == "history" and not value:
             db.x("DELETE FROM conversations WHERE visitor_id = ?", (vid,))  # switching history off forgets saved chats
+            db.x(
+                "DELETE FROM conversation_log_messages WHERE log_id IN (SELECT id FROM conversation_logs WHERE visitor_id = ?)",
+                (vid,),
+            )
+            db.x(
+                "UPDATE conversation_logs SET consent_granted = 0, title = '', visitor_name = NULL, conversation_id = NULL, last_read_at = NULL WHERE visitor_id = ?",
+                (vid,),
+            )
     return _consent(vid)
 
 
@@ -157,6 +165,11 @@ def forget(vid: str, requested_by: str = "visitor") -> None:
     rid = db.x("INSERT INTO deletion_requests (visitor_id, requested_at) VALUES (?, ?)", (vid, now))
     db.x("DELETE FROM memories WHERE visitor_id = ?", (vid,))
     db.x("DELETE FROM conversations WHERE visitor_id = ?", (vid,))
+    db.x(
+        "DELETE FROM conversation_log_messages WHERE log_id IN (SELECT id FROM conversation_logs WHERE visitor_id = ?)",
+        (vid,),
+    )
+    db.x("DELETE FROM conversation_logs WHERE visitor_id = ?", (vid,))
     db.x("UPDATE events SET visitor_id = NULL WHERE visitor_id = ?", (vid,))
     db.x("DELETE FROM consent_log WHERE visitor_id = ?", (vid,))
     db.x("DELETE FROM visitors WHERE id = ?", (vid,))

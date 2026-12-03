@@ -34,7 +34,10 @@ _SYNONYMS: dict[str, tuple[str, ...]] = {
     "plan": ("outing", "meet", "coffee", "ice", "cream", "movie", "notify", "weekend"),
     "shayari": ("sher", "poem", "quote", "thought", "kavita", "poetry"),
     "game": ("play", "quiz", "riddle", "bored", "boring", "fun", "moments"),
-    "who": ("real", "mave", "maverick", "human", "ai", "bot", "identity", "look", "glasses", "hair"),
+    "who": ("real", "rohith", "reddy", "boss", "mave", "maverick", "human", "ai", "bot", "identity", "look", "glasses", "hair"),
+    "work": ("office", "weekday", "weekdays", "monday", "friday", "busy", "schedule", "free", "available", "timing", "timings", "intern", "internship", "gopafy", "learnersbyte", "job", "developer"),
+    "study": ("college", "acharya", "bengaluru", "education", "engineering", "computer", "tech", "projects", "echo", "habba", "vtu"),
+    "hobbies": ("cricket", "walking", "bikes", "motorcycles", "travel", "photography"),
     "privacy": ("memory", "remember", "data", "delete", "history", "consent", "save"),
     "website": ("smile", "wardrobe", "outfit", "surprises", "settings", "feature"),
 }

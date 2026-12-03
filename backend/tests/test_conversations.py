@@ -38,6 +38,12 @@ def test_rag_retrieves_relevant_knowledge_and_skips_greetings(env):
     assert hits and any(h["category"] == "identity" for h in hits)
     act_hits = rag.retrieve("let's play a mini game or dance")
     assert act_hits and any(h["category"] == "activities" for h in act_hits)
+    work_hits = rag.retrieve("is Rohith busy during weekdays at the office?")
+    assert work_hits and any("mini_mave_rag_knowledge_base.md" in h["source"] for h in work_hits)
+    hobby_hits = rag.retrieve("does he like cricket and bikes?")
+    assert hobby_hits and any("cricket" in h["content"].lower() for h in hobby_hits)
+    sys_prompt = build_system([], mode="caring", rag_chunks=work_hits)
+    assert "Boss" in sys_prompt and "Rohith Reddy" in sys_prompt and "Tele-MANAS" in sys_prompt
 
 
 def test_rag_blocks_prompt_injection_and_private_docs(env):
@@ -83,15 +89,22 @@ def test_telugish_modes_and_actions(user_msg, expected_mode, expected_action):
 
 
 def test_every_conversation_is_saved_in_me_and_readable_by_owner(env):
-    r = chat(env, "Arrey, boredom emergency aa? Let's talk!")
+    env.put("/api/consent", json={"history": True})
+    r = env.post(
+        "/api/chat",
+        json={"sessionId": "sess_consented_box", "messages": [{"role": "user", "content": "Arrey, boredom emergency aa? Let's talk!"}], "saveHistory": True},
+    )
     assert r.status_code == 200
     assert env.post("/api/me/login", json={"password": PW}, headers=H).status_code == 200
 
     logs = env.get("/api/me/conversation-logs", headers=H).json()
     assert len(logs) == 1
     assert "boredom" in logs[0]["title"].lower()
+    assert logs[0]["historyAvailable"] is True
+    assert logs[0]["unread"] is True
 
     detail = env.get(f"/api/me/conversation-logs/{logs[0]['id']}", headers=H).json()
+    assert detail["historyAvailable"] is True
     assert len(detail["messages"]) == 2
     assert detail["messages"][0]["role"] == "user"
     assert detail["messages"][1]["role"] == "assistant"

@@ -9,9 +9,9 @@ export function About() {
     <div className="page about">
       <header className="page-hero compact">
         <p className="eyebrow">About</p>
-        <h1 className="display">Who is Maverick?</h1>
+        <h1 className="display">Who is Boss?</h1>
         <p className="lede">
-          An <b>AI character</b> — an animated companion inspired by a real person, Mave. He is <b>not</b> Mave, and nobody is watching or typing behind him.
+          An <b>AI character</b> — an animated companion inspired by Rohith Reddy (Mave). He is <b>not</b> Rohith, and nobody is watching or typing behind him.
           His replies come from software.
         </p>
       </header>

@@ -31,14 +31,14 @@ import { Home } from "./screens/Home";
 const TITLES: Record<string, string> = {
   home: "Smile ✿ — a little unexpected happiness",
   play: "Play Arcade · Smile ✿",
-  mave: "Maverick · Smile ✿",
+  mave: "Boss · Smile ✿",
   moments: "Little Moments · Smile ✿",
   thoughts: "Little Thoughts · Smile ✿",
   surprises: "Surprises · Smile ✿",
   music: "Music Corner · Smile ✿",
   world: "My Little World · Smile ✿",
   settings: "Settings & privacy · Smile ✿",
-  about: "About Maverick · Smile ✿",
+  about: "About Boss · Smile ✿",
 };
 
 function RouteFallback() {

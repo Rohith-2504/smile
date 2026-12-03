@@ -96,7 +96,7 @@ export function MaveProvider({ children }: { children: ReactNode }) {
         if (my !== attempt.current) return;
         console.error(e);
         setPhase("failed");
-        setError((e as Error)?.message === "timeout" ? "Maverick is taking too long to load (slow connection?)." : "Maverick couldn't load.");
+        setError((e as Error)?.message === "timeout" ? "Boss is taking too long to load (slow connection?)." : "Boss couldn't load.");
         track("asset_load", { ms: Math.round(performance.now() - t0), ok: false });
       });
   }, [available]);

@@ -20,7 +20,7 @@ from typing import AsyncIterator
 from ..config import settings
 
 log = logging.getLogger("smile.ai")
-CHARACTER = "Maverick"
+CHARACTER = "Boss"
 
 
 @dataclass
@@ -54,9 +54,9 @@ class Provider:
 
 # ---------------------------------------------------------------- offline (rule-based)
 _RULES: list[tuple[str, list[str]]] = [
-    (r"\b(who are you|are you (real|mave|human|a bot|ai)|nuvvu evaru|are you a person)\b",
-     ["I'm Maverick — an AI character inspired by Mave, not Mave himself. Nobody's typing behind me, promise 😊",
-      "Honest answer: I'm an AI companion inspired by a real person. Not him, and no one's watching live. Kani friendly ga untanu!"]),
+    (r"\b(who are you|are you (real|mave|boss|rohith|human|a bot|ai)|nuvvu evaru|are you a person)\b",
+     ["I'm Boss — an AI character inspired by Rohith (Mave), not the real person. Nobody's typing behind me, promise 😊",
+      "Honest answer: I'm Boss, an AI companion inspired by Rohith (Mave). No one's watching live — kani friendly ga untanu!"]),
     (r"\b(hi+|hello+|hey+|namaste|namaskaram|hii)\b",
      ["Hiii! Em chestunnav? 😊", "Hey hey! Welcome to Smile ✿ — how's your day going?", "Namaste! Nice to see you here. Em sangathulu?"]),
     (r"\b(how are you|ela unnav|ela unnaru|how r u)\b",
@@ -73,7 +73,7 @@ _RULES: list[tuple[str, list[str]]] = [
      ["Work mode on! You've got this 💪 Take a small water break also, ok?",
       "Assignment aa? One step at a time — nenu cheer chestha from here!"]),
     (r"\b(music|song|sing|paata|paataa)\b",
-     ["Music ante naaku chala istam! I've got a few original songs — Maverick → Activities.",
+     ["Music ante naaku chala istam! I've got a few original songs — Music Corner or Boss → Activities.",
       "Want me to sing something? Pick a song under Activities and I'll go 🎶"]),
     (r"\b(dance|dancing|step)\b",
      ["Dance aa? Let's go! 💃 Fair warning: my moves are 90% enthusiasm, 10% rhythm.", "Ooh, I've got moves. Watch me!"]),
@@ -185,7 +185,7 @@ class ClaudeProvider(Provider):
         except a.AuthenticationError as e:
             raise ProviderError("auth", "The AI service isn't configured on the server.") from e
         except a.RateLimitError as e:
-            raise ProviderError("rate_limit", "Maverick is getting a lot of messages — try again in a moment.") from e
+            raise ProviderError("rate_limit", "Boss is getting a lot of messages — try again in a moment.") from e
         except a.APIConnectionError as e:
             raise ProviderError("connection", "Couldn't reach the AI service. Please try again.") from e
         except a.APIStatusError as e:

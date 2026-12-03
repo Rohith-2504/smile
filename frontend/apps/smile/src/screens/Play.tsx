@@ -35,14 +35,14 @@ type GameId =
 const GAMES: { id: GameId; title: string; text: string; tone: string; icon: string }[] = [
   { id: "envelope", title: "Mystery Envelope", text: "Five sealed doors opening 120 hidden notes, dares, and warm prompts.", tone: "rose", icon: "gift" },
   { id: "wheel", title: "Wheel of Chaos", text: "120 spins spanning joyful moves, chai breaks, and mini dares.", tone: "peach", icon: "shuffle" },
-  { id: "detective", title: "Detective Mave", text: "Inspect three clues across 115 mysteries and spot the culprit.", tone: "lavender", icon: "sparkles" },
-  { id: "quiz", title: "Mini Mave Quiz Arcade", text: "115 light riddles, everyday wonders, wordplay, and Telugu picks.", tone: "cream", icon: "smile" },
-  { id: "catch", title: "Catch Mini Mave", text: "Tap him before he hops away! 15-second reaction game.", tone: "peach", icon: "sun" },
+  { id: "detective", title: "Detective Boss", text: "Inspect three clues across 115 mysteries and spot the culprit.", tone: "lavender", icon: "sparkles" },
+  { id: "quiz", title: "Boss Quiz Arcade", text: "115 light riddles, everyday wonders, wordplay, and Telugu picks.", tone: "cream", icon: "smile" },
+  { id: "catch", title: "Catch Boss", text: "Tap him before he hops away! 15-second reaction game.", tone: "peach", icon: "sun" },
   { id: "memory", title: "Memory Match", text: "Flip cards across Smile, Tea & Cafe, and Garden decks.", tone: "lavender", icon: "flower" },
-  { id: "courtroom", title: "Mini Mave's Courtroom", text: "Judge Mave hears ridiculous charges. Pick your defense!", tone: "rose", icon: "chat" },
-  { id: "mave_exe", title: "Mave.exe Has Stopped", text: "Trigger playful crash gags and pick absurd hotfix patches.", tone: "night", icon: "sparkles" },
+  { id: "courtroom", title: "Boss's Courtroom", text: "Judge Boss hears ridiculous charges. Pick your defense!", tone: "rose", icon: "chat" },
+  { id: "mave_exe", title: "Boss.exe Has Stopped", text: "Trigger playful crash gags and pick absurd hotfix patches.", tone: "night", icon: "sparkles" },
   { id: "adventure", title: "One-Minute Adventure", text: "105 branching mini-stories across cafes, trains, and twilight.", tone: "cream", icon: "book" },
-  { id: "build_day", title: "Build Mini Mave's Day", text: "Style his mood, snack, accessory, and environment in live 3D.", tone: "peach", icon: "shirt" },
+  { id: "build_day", title: "Build Boss's Day", text: "Style his mood, snack, accessory, and environment in live 3D.", tone: "peach", icon: "shirt" },
 ];
 
 const ARCHIVES = [

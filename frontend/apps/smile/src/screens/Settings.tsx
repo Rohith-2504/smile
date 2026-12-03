@@ -33,7 +33,7 @@ export function Settings() {
         <p className="lede">Everything here is optional and can be changed any time.</p>
       </header>
       <nav className="settings-toc" aria-label="Sections">
-        {[["name", "Your name"], ["sound", "Sound"], ["motion", "Motion & Maverick"], ["chat", "Chat"], ["memory", "Memory"], ["privacy", "Analytics"], ["access", "Accessibility"], ["data", "Your data"]].map(([id, l]) => (
+        {[["name", "Your name"], ["sound", "Sound"], ["motion", "Motion & Boss"], ["chat", "Chat"], ["memory", "Memory"], ["privacy", "Analytics"], ["access", "Accessibility"], ["data", "Your data"]].map(([id, l]) => (
           <a key={id} href={`#${id}`} className="chip">
             {l}
           </a>
@@ -53,14 +53,14 @@ export function Settings() {
           </label>
           <label className="toggle">
             <input type="checkbox" checked={prefs.voiceReplies} onChange={(e) => setPrefs({ voiceReplies: e.target.checked })} />
-            Maverick reads chat replies aloud <span className="muted small">(your browser's voice; captions always shown)</span>
+            Boss reads chat replies aloud <span className="muted small">(your browser's voice; captions always shown)</span>
           </label>
         </section>
 
         <section id="motion" className="card">
-          <h2>Motion & Maverick</h2>
+          <h2>Motion & Boss</h2>
           <Seg label="Motion" value={prefs.motion} onChange={(v) => setPrefs({ motion: v })} options={[["system", "Follow my device"], ["reduced", "Reduced"], ["full", "Full"]] as const} />
-          <p className="muted small">Reduced motion keeps Maverick still while idle and turns off decorative effects.</p>
+          <p className="muted small">Reduced motion keeps Boss still while idle and turns off decorative effects.</p>
           <Seg label="Idle liveliness" value={prefs.liveliness} onChange={(v) => setPrefs({ liveliness: v })} options={[["lively", "Lively idle"], ["calm", "Calm idle"]] as const} />
           <label className="toggle">
             <input type="checkbox" checked={prefs.lookAtCursor} onChange={(e) => setPrefs({ lookAtCursor: e.target.checked })} />
@@ -120,7 +120,7 @@ function NameSettings() {
     setError("");
     try {
       const n = await saveName(draft);
-      setMsg(`Saved — Maverick will call you ${n}.`);
+      setMsg(`Saved — Boss will call you ${n}.`);
     } catch (err) {
       setError((err as ApiError).message);
     }
@@ -129,7 +129,7 @@ function NameSettings() {
     <section id="name" className="card">
       <h2>Your name</h2>
       <p className="muted small">
-        Optional. Maverick uses it to greet you. It's kept on Smile's server with a random ID (no account), and Mave — who runs Smile — can see the
+        Optional. Boss uses it to greet you. It's kept on Smile's server with a random ID (no account), and the site owner — who runs Smile — can see the
         names people share.
       </p>
       <form className="row" onSubmit={save}>
@@ -196,7 +196,7 @@ function ChatSettings() {
     <section id="chat" className="card">
       <h2>Chat</h2>
       {engine && <p className="small">{ENGINE_NOTE[engine] ?? ENGINE_NOTE.other}</p>}
-      <p className="muted small">Which side of Maverick leads by default. “Auto” lets him follow the conversation.</p>
+      <p className="muted small">Which side of Boss leads by default. “Auto” lets him follow the conversation.</p>
       <Seg
         label="Default mode"
         value={prefs.chatMode}
@@ -219,8 +219,9 @@ function ChatSettings() {
         Save my conversations so I can come back to them
       </label>
       <p className="muted small">
-        <b>Off by default.</b> When on, your chats are kept on Smile's server, linked to a random anonymous cookie — readable only from this browser, never
-        shown to anyone else (including the site's owner). Turning it off deletes them.
+        <b>Off by default.</b> Temporary chats stay private and are never saved or shown in the owner inbox. When on,
+        your saved chats are kept on Smile&apos;s server and available in both your history and the owner inbox. Turning
+        it off or clearing history deletes them everywhere.
       </p>
       {history && (
         <div className="row">
@@ -312,7 +313,7 @@ function MemorySettings() {
     <section id="memory" className="card">
       <h2>Memory</h2>
       <p className="muted small">
-        <b>Off by default.</b> When on, Maverick remembers only the things <i>you</i> save here (like “I love filter coffee”) and uses them in later
+        <b>Off by default.</b> When on, Boss remembers only the things <i>you</i> save here (like “I love filter coffee”) and uses them in later
         chats. He never saves things on his own, never guesses things about you, and you can see, edit or delete every item.
       </p>
       <ul className="plain small muted memory-kinds">
@@ -322,7 +323,7 @@ function MemorySettings() {
       </ul>
       <label className="toggle">
         <input type="checkbox" checked={enabled} onChange={(e) => void toggle(e.target.checked)} />
-        Let Maverick remember what I save
+        Let Boss remember what I save
       </label>
       {offerClear && (
         <div className="callout">
@@ -343,7 +344,7 @@ function MemorySettings() {
             <label className="sr-only" htmlFor="mem-new">
               Something to remember
             </label>
-            <input id="mem-new" className="input grow" maxLength={300} placeholder="Something Maverick should remember" value={draft} onChange={(e) => setDraft(e.target.value)} />
+            <input id="mem-new" className="input grow" maxLength={300} placeholder="Something Boss should remember" value={draft} onChange={(e) => setDraft(e.target.value)} />
             <button className="btn primary small" type="submit" disabled={!draft.trim()}>
               Save
             </button>
@@ -397,7 +398,7 @@ function ClearMemoryButton({ onCleared }: { onCleared: () => Promise<void> }) {
       <ConfirmDialog
         open={ask}
         title="Delete all saved memory?"
-        message="This deletes every memory item Mini Mave kept for you. This can't be undone."
+        message="This deletes every memory item Boss kept for you. This can't be undone."
         confirmLabel="Clear memory"
         danger
         onCancel={() => setAsk(false)}

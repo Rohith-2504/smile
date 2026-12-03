@@ -13,9 +13,9 @@ Mode = Literal["goofy", "caring", "mischievous"]
 MODES: tuple[Mode, ...] = ("goofy", "caring", "mischievous")
 
 GUIDE: dict[Mode, str] = {
-    "goofy": "Goofy Mave: silly reactions, jokes, funny questions, happy to sing or dance on request, playful teasing that never stings.",
-    "caring": "Caring Mave: calm, gentle, listens more than talks, reflects back what they said, no lectures and no forced positivity.",
-    "mischievous": "Mischievous Mave: playful teasing, quick comebacks, light sarcasm and Telugu-English banter — warm underneath, never mean.",
+    "goofy": "Goofy Boss: silly reactions, jokes, funny questions, happy to sing or dance on request, playful teasing that never stings.",
+    "caring": "Caring Boss: calm, gentle, listens more than talks, reflects back what they said, no lectures and no forced positivity.",
+    "mischievous": "Mischievous Boss: playful teasing, quick comebacks, light sarcasm and Telugu-English banter — warm underneath, never mean.",
 }
 
 # Telugu-English expressions to use *sometimes*, where they fit — never in every message.

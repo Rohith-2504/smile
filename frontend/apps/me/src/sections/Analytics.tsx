@@ -1,7 +1,6 @@
-import { useState } from "react";
 import { api } from "../api";
-import { BarList, Columns, DataTable, Funnel, Stat, TimeSeries } from "../charts";
-import { fmtDay, fmtDuration, fmtInt, fmtMs, fmtPct, fmtUsd, fmtWhen, pretty } from "../format";
+import { BarList, Columns, Funnel, Stat, TimeSeries } from "../charts";
+import { fmtDay, fmtDuration, fmtInt, fmtMs, fmtPct, fmtUsd, pretty } from "../format";
 import { Card, HealthBadge, Kv, Loadable, Page, Updated, useData } from "../ui";
 
 const go = (id: string) => () => (location.hash = `#/${id}`);
@@ -16,7 +15,7 @@ export function OverviewPage({ days }: { days: number }) {
             <div className="stats">
               <Stat label="Sessions" value={d.kpis.sessions.value} prev={d.kpis.sessions.prev} />
               <Stat label="Messages sent" value={d.kpis.messages.value} prev={d.kpis.messages.prev} />
-              <Stat label="Maverick replies" value={d.kpis.aiReplies.value} prev={d.kpis.aiReplies.prev} />
+              <Stat label="Boss replies" value={d.kpis.aiReplies.value} prev={d.kpis.aiReplies.prev} />
               <Stat label="Songs played" value={d.kpis.songs.value} prev={d.kpis.songs.prev} />
               <Stat label="Errors" value={d.kpis.errors.value} hint="frontend, server and AI" />
               <Stat label="Visitors who opted in" value={d.kpis.consentedVisitors.value} hint="analytics or memory" />
@@ -143,7 +142,7 @@ export function FeaturesPage({ days }: { days: number }) {
 export function CharacterPage({ days }: { days: number }) {
   const s = useData(() => api.character(days), [days]);
   return (
-    <Page title="Character & animation" intro="How Maverick is used and how quickly he loads." actions={<Updated at={s.at} onRefresh={s.reload} loading={s.loading} />}>
+    <Page title="Character & animation" intro="How Boss is used and how quickly he loads." actions={<Updated at={s.at} onRefresh={s.reload} loading={s.loading} />}>
       <Loadable state={s}>
         {(d) => (
           <>
@@ -174,7 +173,7 @@ export function CharacterPage({ days }: { days: number }) {
 export function WardrobePage({ days }: { days: number }) {
   const s = useData(() => api.character(days), [days]);
   return (
-    <Page title="Wardrobe" intro="Outfits and accessories visitors choose for Maverick." actions={<Updated at={s.at} onRefresh={s.reload} loading={s.loading} />}>
+    <Page title="Wardrobe" intro="Outfits and accessories visitors choose for Boss." actions={<Updated at={s.at} onRefresh={s.reload} loading={s.loading} />}>
       <Loadable state={s}>
         {(d) => (
           <>
@@ -230,40 +229,12 @@ export function AudioPage({ days }: { days: number }) {
 
 export function ConversationsPage({ days }: { days: number }) {
   const s = useData(() => api.conversations(days), [days]);
-  const logs = useData(() => api.conversationLogs(), []);
-  const [selected, setSelected] = useState<{
-    id: string;
-    visitorName: string | null;
-    title: string;
-    provider: string;
-    messages: { id: number; role: string; content: string; mode: string | null; emotion: string | null; animation: string | null; at: string }[];
-  } | null>(null);
-
-  const openLog = async (id: string) => {
-    const detail = await api.conversationLog(id);
-    setSelected(detail);
-  };
-
-  const removeLog = async (id: string) => {
-    await api.deleteConversationLog(id);
-    if (selected?.id === id) setSelected(null);
-    logs.reload();
-  };
 
   return (
     <Page
-      title="Conversations & AI"
-      intro="Chat metrics, timings, cost, and saved conversation logs."
-      actions={
-        <Updated
-          at={s.at}
-          onRefresh={() => {
-            s.reload();
-            logs.reload();
-          }}
-          loading={s.loading || logs.loading}
-        />
-      }
+      title="AI metrics"
+      intro="Reply speed, failures, token usage, and safety triggers. Individual consented threads live in Messages."
+      actions={<Updated at={s.at} onRefresh={s.reload} loading={s.loading} />}
     >
       <Loadable state={s}>
         {(d) => (
@@ -276,56 +247,6 @@ export function ConversationsPage({ days }: { days: number }) {
               <Stat label="Estimated cost" value={fmtUsd(d.cost.usd)} hint={`at $${d.cost.inPerMTok}/$${d.cost.outPerMTok} per M tokens`} />
             </div>
             <div className="grid">
-              <Card wide title="Saved conversations" note="All conversations saved for owner review in /me.">
-                <Loadable state={logs}>
-                  {(items) =>
-                    items.length === 0 ? (
-                      <p className="muted">No conversations saved yet.</p>
-                    ) : (
-                      <DataTable
-                        head={["Topic", "Visitor", "Engine", "Messages", "Updated", ""]}
-                        align={["l", "l", "l", "r", "l", "r"]}
-                        rows={items.map((item) => [
-                          <button key="t" type="button" className="linkish" onClick={() => openLog(item.id)}>
-                            {item.title || "(untitled)"}
-                          </button>,
-                          item.visitorName || "Guest",
-                          item.provider || "–",
-                          item.messages,
-                          fmtWhen(item.updatedAt),
-                          <button key="d" type="button" className="btn ghost small" onClick={() => removeLog(item.id)}>
-                            Delete
-                          </button>,
-                        ])}
-                      />
-                    )
-                  }
-                </Loadable>
-              </Card>
-              {selected && (
-                <Card
-                  wide
-                  title={`Conversation: ${selected.title || selected.id}`}
-                  note={`${selected.visitorName || "Guest"} · ${selected.provider}`}
-                >
-                  <div className="stack">
-                    {selected.messages.map((m) => (
-                      <div key={m.id} style={{ padding: "8px 10px", borderRadius: 8, background: m.role === "user" ? "rgba(127,127,127,0.08)" : "rgba(127,127,127,0.16)" }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.82em", opacity: 0.75, marginBottom: 4 }}>
-                          <span>
-                            <strong>{m.role === "user" ? selected.visitorName || "Visitor" : "Mini Mave"}</strong>
-                            {m.mode ? ` · ${m.mode}` : ""}
-                            {m.emotion ? ` · ${m.emotion}` : ""}
-                            {m.animation ? ` · [${m.animation}]` : ""}
-                          </span>
-                          <span>{fmtWhen(m.at)}</span>
-                        </div>
-                        <div style={{ whiteSpace: "pre-wrap" }}>{m.content}</div>
-                      </div>
-                    ))}
-                  </div>
-                </Card>
-              )}
               <Card wide>
                 <Columns
                   title="Replies per day"

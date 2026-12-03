@@ -48,7 +48,7 @@ def _public(r) -> dict:
 def create_plan(body: CreatePlanBody, request: Request) -> dict:
     rate_limit(request, "api", settings.api_rate_per_min)
     if not body.confirmed:
-        raise HTTPException(status_code=400, detail="Explicit confirmation is required before sharing a plan with Mave.")
+        raise HTTPException(status_code=400, detail="Explicit confirmation is required before sharing a plan with Boss.")
     vid = visitor_id(request)
     now = db.now()
     pid = db.x(

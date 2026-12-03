@@ -10,7 +10,7 @@ const RETENTION_FIELDS = [
 ] as const;
 
 const CALIBRATION_SLIDERS = [
-  { key: "persona_playfulness", label: "Playfulness", hint: "How often Mini Mave leads with playful energy" },
+  { key: "persona_playfulness", label: "Playfulness", hint: "How often Boss leads with playful energy" },
   { key: "persona_humor", label: "Humor & teasing", hint: "Light teasing, jokes, and witty comebacks" },
   { key: "persona_telugish_mix", label: "Telugu-English mixing", hint: "How naturally he mixes Telugu expressions into English" },
   { key: "persona_emotional_sensitivity", label: "Emotional sensitivity", hint: "How gently he responds when someone feels low" },
@@ -71,7 +71,7 @@ export function ConfigPage() {
   };
 
   return (
-    <Page title="Configuration" intro="Mini Mave personality calibration, retention, and server settings. Saving asks for your password.">
+    <Page title="Configuration" intro="Boss personality calibration, retention, and server settings. Saving asks for your password.">
       {msg && (
         <p className="notice good" role="status">
           {msg}
@@ -80,7 +80,7 @@ export function ConfigPage() {
       <Loadable state={s}>
         {(d) => (
           <div className="grid">
-            <Card wide title="Mini Mave personality calibration" note="Tune how Mini Mave sounds without rewriting the system prompt.">
+            <Card wide title="Boss personality calibration" note="Tune how Boss sounds without rewriting the system prompt.">
               <form className="stack" onSubmit={save}>
                 {CALIBRATION_SLIDERS.map((sl) => (
                   <label key={sl.key} className="field-row">

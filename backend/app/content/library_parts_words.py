@@ -56,7 +56,7 @@ _JOKE_LIST = [
 _JOKE_FORMATS = [
     ("pun", "playful", "Quick Word Groaner", "Wait for it..."),
     ("observation", "happy", "Everyday Irony", "Notice how true this feels:"),
-    ("mave_quip", "goofy", "Maverick Aside", "Mini Mave leaned in to say:"),
+    ("mave_quip", "goofy", "Boss Aside", "Boss leaned in to say:"),
     ("silly_scenario", "silly", "Tiny Imagine This", "Picture this briefly:"),
     ("chai_time", "calm", "Tea Break Chuckle", "Best paired with warm tea:"),
     ("wordplay", "curious", "Pocket Wordplay", "Light tongue teaser:"),
@@ -207,7 +207,7 @@ _STARTERS_RAW = [
     ("hypothetical", "curious", "Instant Skill Download", "If you woke up fluent tomorrow in one peaceful everyday craft—pottery, violin, botany, or pastry—which wins first?"),
     ("everyday", "happy", "Current Comfort Song", "Which song right now feels like rolling down car windows along a cool green highway at sunset?"),
     ("telugu_hi", "warm", "Favorite Rainy Food", "Cloudburst hits right outside at 5 PM—are we ordering hot mirchi bajji, crispy samosas, or thick filter coffee first?"),
-    ("playful", "goofy", "Unpopular Cozy Opinion", "What harmless everyday preference would you calmly defend in Mini Mave's courtroom? (Mine: cold pizza beats soggy warm pizza.)"),
+    ("playful", "goofy", "Unpopular Cozy Opinion", "What harmless everyday preference would you calmly defend in Boss's courtroom? (Mine: cold pizza beats soggy warm pizza.)"),
     ("thoughtful", "calm", "Underrated Kindness", "What tiny forgettable favor did someone do for you years ago that you randomly smile remembering?"),
     ("creative", "curious", "Color of Today", "If today's morning carried a specific paint-chip name instead of Tuesday, what should the label read?"),
     ("hypothetical", "happy", "Zero-Alarm Bonus Day", "Tomorrow gets magically slipped in between Thursday and Friday with zero responsibilities owed—how do those first three hours go?"),

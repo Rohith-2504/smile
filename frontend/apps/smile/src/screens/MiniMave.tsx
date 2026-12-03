@@ -65,12 +65,12 @@ export function MiniMave({ tab, query }: { tab: MaveTab; query: URLSearchParams 
           if (p === "outfit" && tab !== "wardrobe") navigate("/mave/wardrobe", { keepScroll: true });
           reactToPart(p, instance, (c) => controller.playAnimation(c));
         }} />
-        <button className="stage-toggle icon-btn" onClick={() => setHideStage((h) => !h)} aria-pressed={hideStage} aria-label={hideStage ? "Show Maverick" : "Hide Maverick to make room"}>
+        <button className="stage-toggle icon-btn" onClick={() => setHideStage((h) => !h)} aria-pressed={hideStage} aria-label={hideStage ? "Show Boss" : "Hide Boss to make room"}>
           <Icon name={hideStage ? "smile" : "close"} size={16} />
         </button>
       </div>
-      <section className="mave-panel" aria-label="Maverick controls">
-        <div className="tabs" role="tablist" aria-label="Maverick">
+      <section className="mave-panel" aria-label="Boss controls">
+        <div className="tabs" role="tablist" aria-label="Boss">
           {tabs.map((t) => (
             <a
               key={t}
@@ -94,7 +94,7 @@ export function MiniMave({ tab, query }: { tab: MaveTab; query: URLSearchParams 
           {tab === "animations" && <AnimationsPanel disabled={disabled} />}
           {tab === "activities" && <ActivitiesPanel music={site.has("music")} />}
           {tab === "bike" && <BikePanel cfg={cfg.data} />}
-          {!instance && phase !== "ready" && tab !== "chat" && <p className="muted small">Maverick is still loading — the controls work once he's here.</p>}
+          {!instance && phase !== "ready" && tab !== "chat" && <p className="muted small">Boss is still loading — the controls work once he's here.</p>}
         </div>
       </section>
     </div>
@@ -357,7 +357,7 @@ function ActivitiesPanel({ music }: { music: boolean }) {
       <hr style={{ border: 0, borderTop: "1px solid var(--line)", margin: "18px 0" }} />
       <CollectionBrowser
         collection="challenges"
-        title="Mini Mave Challenges (120)"
+        title="Boss Challenges (120)"
         subtitle="Short mindful, creative, and kindness micro-missions."
         actionLabel="Cheer Me On"
         initialLimit={6}
@@ -382,7 +382,7 @@ function BikePanel({ cfg }: { cfg: CharacterConfig | null }) {
       <ul className="plain small muted">
         <li>Bike: {bike?.status === "planned" ? "not made yet" : bike?.status}</li>
         <li>Helmet: {helmet?.status === "planned" ? "not made yet" : helmet?.status}</li>
-        <li>When a bike model is added, it can appear beside Maverick only when you choose it — with indicators, wheels and steering. Riding needs a model built to fit his skeleton.</li>
+        <li>When a bike model is added, it can appear beside Boss only when you choose it — with indicators, wheels and steering. Riding needs a model built to fit his skeleton.</li>
       </ul>
     </div>
   );

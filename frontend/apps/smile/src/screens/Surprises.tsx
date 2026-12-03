@@ -40,7 +40,7 @@ export function Surprises() {
         )}
         {hasChar && (
         <Reveal className="sp sp-mave" delay={120}>
-          <h2 className="sp-title">Ask Maverick for something</h2>
+          <h2 className="sp-title">Ask Boss for something</h2>
           <div className="chips">
             {[
               ["Do a silly dance", "dance_goofy"],

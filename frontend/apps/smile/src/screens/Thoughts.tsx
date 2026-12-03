@@ -114,7 +114,7 @@ export function Thoughts({ query }: { query: URLSearchParams }) {
       <header className="page-hero">
         <p className="eyebrow">Little Thoughts ♡ · {all.data?.length ?? 220}+ entries</p>
         <h1 className="display">Little Thoughts ♡</h1>
-        <p className="lede">Poetry, quotes, shayari and quiet reminders from Mini Mave.</p>
+        <p className="lede">Poetry, quotes, shayari and quiet reminders from Boss.</p>
       </header>
 
       <div className="chips" role="tablist" aria-label="Reading mode" style={{ marginBottom: 14 }}>
@@ -210,7 +210,7 @@ export function Thoughts({ query }: { query: URLSearchParams }) {
           ))}
           <div className="letter-promo">
             <strong className="serif" style={{ fontSize: "1.15em" }}>A Letter for You ♡</strong>
-            <p className="muted small" style={{ margin: 0 }}>A little note from Mini Mave. Open it?</p>
+            <p className="muted small" style={{ margin: 0 }}>A little note from Boss. Open it?</p>
             <a href="/surprises" className="btn small primary" onClick={(e) => onLink(e, "/surprises")}>
               Open Letter →
             </a>

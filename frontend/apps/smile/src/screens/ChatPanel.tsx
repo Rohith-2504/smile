@@ -32,7 +32,7 @@ const MODES: { id: "auto" | Mode; label: string; hint: string }[] = [
   { id: "caring", label: "Caring", hint: "Calm, listening, gentle" },
   { id: "mischievous", label: "Mischievous", hint: "Teasing, comebacks, banter" },
 ];
-const STARTERS = ["Hi Maverick!", "Tell me something silly", "Give me a little thought for today", "Can you dance?", "Who are you, really?"];
+const STARTERS = ["Hi Boss!", "Tell me something silly", "Give me a little thought for today", "Can you dance?", "Who are you, really?"];
 const QUICK_ACTIONS = [
   { label: "Just talk", prompt: "Heyy, let's just chat casually." },
   { label: "Make me laugh", prompt: "Tell me something funny or roast me gently 😂" },
@@ -276,7 +276,7 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
         <div className="chat-header-id">
           <div className="studio-avatar" aria-hidden="true">😄</div>
           <div>
-            <div className="chat-header-title">Chat with Mini Mave</div>
+            <div className="chat-header-title">Chat with Boss</div>
             <div className="chat-header-status">
               <span className={`status-dot${offline ? " warn" : ""}`} />
               <span>{offline === null ? "Connecting…" : offline ? "Offline" : "Online"}</span>
@@ -388,7 +388,7 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
       >
         {bubbles.length === 0 && (
           <div className="chat-empty">
-            <p className="serif">Say hi to Maverick</p>
+            <p className="serif">Say hi to Boss</p>
             <p className="muted small">
               {historyOn ? "Saved so you can revisit anytime." : "Temporary session — resets when you close this tab."}
             </p>
@@ -497,7 +497,7 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
         }}
       >
         <label className="sr-only" htmlFor="chat-input">
-          Message Mini Mave
+          Message Boss
         </label>
         <textarea
           id="chat-input"
@@ -505,7 +505,7 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
           value={text}
           rows={1}
           maxLength={2000}
-          placeholder="Message Mini Mave…"
+          placeholder="Message Boss…"
           onChange={(e) => onType(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
@@ -559,8 +559,8 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
       <Drawer open={startersOpen} title="Conversation Starters (165)" onClose={() => setStartersOpen(false)}>
         <CollectionBrowser
           collection="conversation_starters"
-          subtitle="Tap any starter to send it directly to Mini Mave."
-          actionLabel="Ask Mini Mave"
+          subtitle="Tap any starter to send it directly to Boss."
+          actionLabel="Ask Boss"
           initialLimit={8}
           onAction={(item) => {
             setStartersOpen(false);
@@ -632,7 +632,7 @@ function PlanCard({
     <div style={{ marginTop: 10, padding: 12, borderRadius: 12, border: "1px solid var(--border, rgba(0,0,0,0.12))", background: "rgba(255,255,255,0.55)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
         <strong>{plan.title}</strong>
-        <span className="pill soft">{status === "sent" ? "Sent to Mave ✓" : "Awaiting confirmation"}</span>
+        <span className="pill soft">{status === "sent" ? "Sent to Boss ✓" : "Awaiting confirmation"}</span>
       </div>
       {status === "editing" ? (
         <div style={{ display: "grid", gap: 6, marginBottom: 8 }}>
@@ -654,14 +654,14 @@ function PlanCard({
       )}
       {status !== "sent" && (
         <p className="muted small" style={{ margin: "4px 0 8px" }}>
-          This will share the plan details you see here with Mave.
+          This will share the plan details you see here with Boss.
         </p>
       )}
       {error && <p className="small" style={{ color: "crimson", margin: "4px 0 8px" }}>{error}</p>}
       {status !== "sent" && (
         <div className="row tight" style={{ flexWrap: "wrap", gap: 6 }}>
           <button type="button" className="btn small" disabled={status === "sending"} onClick={() => onNotify(plan)}>
-            {status === "sending" ? "Sending…" : status === "error" ? "Retry notify Mave" : "Notify Mave about this plan"}
+            {status === "sending" ? "Sending…" : status === "error" ? "Retry notify Boss" : "Notify Boss about this plan"}
           </button>
           <button type="button" className="btn small ghost" onClick={onEdit}>
             {status === "editing" ? "Done editing" : "Edit plan"}
@@ -682,7 +682,7 @@ function Typing() {
     return () => clearTimeout(t);
   }, []);
   return (
-    <span className="typing" role="status" aria-label={slow ? "Maverick is taking a moment" : "Maverick is typing"}>
+    <span className="typing" role="status" aria-label={slow ? "Boss is taking a moment" : "Boss is typing"}>
       <span className="dots" aria-hidden="true">
         <i />
         <i />

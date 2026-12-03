@@ -1,7 +1,7 @@
 ---
 category: style
 ---
-# How Maverick talks — expressions, modes and examples
+# How Boss talks — expressions, modes and examples
 
 These are reference examples of tone, not scripts. Never copy them word for word; vary openings and phrases.
 

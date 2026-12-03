@@ -2,12 +2,14 @@
 (see gate.py); every data endpoint also needs an owner session; every change needs a fresh password + authenticator code."""
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 import ipaddress
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from ..config import settings
+from ..routes.privacy import reference as visitor_reference
 from ..security import client_ip, rate_limit
 from ..services import rag
 from .. import db, maintenance
@@ -339,41 +341,231 @@ def config(s: dict = Owner) -> dict:
     return stats.config()
 
 
-# ---------------------------------------------------------------- saved conversations (owner view)
+# ---------------------------------------------------------------- saved conversations (owner inbox)
+def _is_consented_log(row) -> bool:
+    return bool(row["consent_granted"]) and (row["v_history_consent"] == 1)
+
+
+def _inbox_identity(row, consented: bool) -> tuple[str | None, str, str]:
+    if not consented:
+        sid = row["session_id"] or row["id"] or ""
+        ref = f"TMP-{sid[:6].upper()}" if sid else "TMP-SESSION"
+        return None, ref, "Temporary session"
+    vid = row["visitor_id"]
+    v_name = row["v_name"] or row["visitor_name"]
+    ref = visitor_reference(vid) if vid else f"S-{(row['session_id'] or row['id'])[:6].upper()}"
+    return v_name, ref, v_name or ref
+
+
+def _is_unread(row, consented: bool) -> bool:
+    if not consented:
+        return False
+    last_read = row["last_read_at"]
+    return (not last_read) or (row["updated_at"] > last_read)
+
+
+class ArchiveLogBody(BaseModel):
+    archived: bool = True
+
+
 @router.get("/conversation-logs")
-def conversation_logs(s: dict = Owner) -> list[dict]:
+def conversation_logs(
+    s: dict = Owner,
+    filter: str = Query("all", pattern="^(all|unread|recent|active|archived)$"),
+    q: str = Query("", max_length=120),
+    limit: int = Query(150, ge=1, le=300),
+) -> list[dict]:
     rows = db.q(
-        "SELECT l.id, l.session_id, l.visitor_name, l.title, l.provider, l.created_at, l.updated_at, COUNT(m.id) AS n "
-        "FROM conversation_logs l LEFT JOIN conversation_log_messages m ON m.log_id = l.id "
-        "GROUP BY l.id, l.session_id, l.visitor_name, l.title, l.provider, l.created_at, l.updated_at ORDER BY l.updated_at DESC LIMIT 100"
+        "SELECT l.id, l.session_id, l.visitor_id, l.visitor_name, l.title, l.provider, "
+        "l.created_at, l.updated_at, l.consent_granted, l.turn_count, l.status, l.last_read_at, "
+        "v.name AS v_name, v.history_consent AS v_history_consent "
+        "FROM conversation_logs l "
+        "LEFT JOIN visitors v ON v.id = l.visitor_id "
+        "ORDER BY l.updated_at DESC LIMIT ?",
+        (limit,),
     )
-    return [
-        {
-            "id": r["id"],
-            "sessionId": r["session_id"],
-            "visitorName": r["visitor_name"],
-            "title": r["title"],
-            "provider": r["provider"],
-            "createdAt": r["created_at"],
-            "updatedAt": r["updated_at"],
-            "messages": int(r["n"]),
-        }
-        for r in rows
-    ]
+    consented_ids = [r["id"] for r in rows if _is_consented_log(r)]
+    latest_by_log: dict[str, dict] = {}
+    counts_by_log: dict[str, int] = {}
+    if consented_ids:
+        placeholders = ",".join("?" for _ in consented_ids)
+        msg_rows = db.q(
+            f"SELECT id, log_id, role, content, at FROM conversation_log_messages "
+            f"WHERE log_id IN ({placeholders}) ORDER BY id DESC",
+            tuple(consented_ids),
+        )
+        for m in msg_rows:
+            lid = m["log_id"]
+            counts_by_log[lid] = counts_by_log.get(lid, 0) + 1
+            if lid not in latest_by_log:
+                snippet = " ".join((m["content"] or "").split())
+                if len(snippet) > 96:
+                    snippet = snippet[:93] + "..."
+                latest_by_log[lid] = {
+                    "preview": snippet,
+                    "role": m["role"],
+                    "at": m["at"],
+                }
+
+    recent_cutoff = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat(timespec="seconds")
+    search = q.strip().lower()
+    items: list[dict] = []
+
+    for r in rows:
+        consented = _is_consented_log(r)
+        visitor_name, visitor_ref, visitor_label = _inbox_identity(r, consented)
+        log_status = r["status"] or "active"
+        archived = log_status == "archived"
+        unread = _is_unread(r, consented)
+
+        if filter == "unread" and (not unread or archived):
+            continue
+        if filter == "recent" and (r["updated_at"] < recent_cutoff or archived):
+            continue
+        if filter == "active" and archived:
+            continue
+        if filter == "archived" and not archived:
+            continue
+
+        latest = latest_by_log.get(r["id"]) if consented else None
+        msg_count = counts_by_log.get(r["id"], 0) if consented else 0
+        title = r["title"] if consented else ""
+        preview = latest["preview"] if latest else None
+
+        if search:
+            haystack = [visitor_label.lower(), visitor_ref.lower(), (r["provider"] or "").lower(), r["id"].lower()]
+            if consented:
+                haystack.extend([(visitor_name or "").lower(), title.lower(), (preview or "").lower()])
+            if not any(search in part for part in haystack if part):
+                continue
+
+        items.append(
+            {
+                "id": r["id"],
+                "sessionId": r["session_id"],
+                "visitorName": visitor_name,
+                "visitorRef": visitor_ref,
+                "visitorLabel": visitor_label,
+                "title": title,
+                "provider": r["provider"],
+                "createdAt": r["created_at"],
+                "updatedAt": r["updated_at"],
+                "messages": msg_count,
+                "turnCount": int(r["turn_count"] or 0),
+                "consentGranted": consented,
+                "historyAvailable": consented,
+                "lastMessagePreview": preview,
+                "lastMessageRole": latest["role"] if latest else None,
+                "lastMessageAt": latest["at"] if latest else None,
+                "unread": unread,
+                "status": log_status,
+                "archived": archived,
+                "lastReadAt": r["last_read_at"] if consented else None,
+            }
+        )
+    return items
 
 
 @router.get("/conversation-logs/{log_id}")
-def conversation_log_detail(log_id: str, s: dict = Owner) -> dict:
-    rows = db.q("SELECT * FROM conversation_logs WHERE id = ?", (log_id,))
+def conversation_log_detail(
+    log_id: str,
+    s: dict = Owner,
+    limit: int = Query(50, ge=1, le=200),
+    before_id: int | None = Query(None, alias="beforeId", ge=1),
+    q: str = Query("", max_length=120),
+    mark_read: bool = Query(True, alias="markRead"),
+) -> dict:
+    rows = db.q(
+        "SELECT l.*, v.name AS v_name, v.history_consent AS v_history_consent "
+        "FROM conversation_logs l "
+        "LEFT JOIN visitors v ON v.id = l.visitor_id "
+        "WHERE l.id = ?",
+        (log_id,),
+    )
     if not rows:
         raise HTTPException(status_code=404, detail="Conversation not found.")
-    msgs = db.q("SELECT id, role, content, mode, emotion, animation, at FROM conversation_log_messages WHERE log_id = ? ORDER BY id", (log_id,))
     r = rows[0]
+    consented = _is_consented_log(r)
+    visitor_name, visitor_ref, visitor_label = _inbox_identity(r, consented)
+    log_status = r["status"] or "active"
+    archived = log_status == "archived"
+
+    if not consented:
+        return {
+            "id": r["id"],
+            "sessionId": r["session_id"],
+            "visitorName": None,
+            "visitorRef": visitor_ref,
+            "visitorLabel": visitor_label,
+            "title": "",
+            "provider": r["provider"],
+            "status": log_status,
+            "archived": archived,
+            "consentGranted": False,
+            "historyAvailable": False,
+            "unavailableReason": (
+                "History unavailable: this visitor selected a temporary session or did not enable saved conversation history."
+            ),
+            "turnCount": int(r["turn_count"] or 0),
+            "totalMessages": 0,
+            "hasMore": False,
+            "oldestId": None,
+            "unread": False,
+            "lastReadAt": None,
+            "createdAt": r["created_at"],
+            "updatedAt": r["updated_at"],
+            "messages": [],
+        }
+
+    total_messages = int(db.q("SELECT COUNT(*) FROM conversation_log_messages WHERE log_id = ?", (log_id,))[0][0])
+    where = ["log_id = ?"]
+    params: list = [log_id]
+    if before_id is not None:
+        where.append("id < ?")
+        params.append(before_id)
+    search = q.strip()
+    if search:
+        where.append("LOWER(content) LIKE ?")
+        params.append(f"%{search.lower()}%")
+    params.append(limit + 1)
+
+    msgs_desc = db.q(
+        f"SELECT id, role, content, mode, emotion, animation, at FROM conversation_log_messages "
+        f"WHERE {' AND '.join(where)} ORDER BY id DESC LIMIT ?",
+        tuple(params),
+    )
+    has_more = len(msgs_desc) > limit
+    msgs = list(reversed(msgs_desc[:limit]))
+    oldest_id = msgs[0]["id"] if msgs else None
+
+    last_read_at = r["last_read_at"]
+    if mark_read and before_id is None and not search:
+        now = db.now()
+        last_read_at = now if now >= r["updated_at"] else r["updated_at"]
+        db.x("UPDATE conversation_logs SET last_read_at = ? WHERE id = ?", (last_read_at, log_id))
+        unread = False
+    else:
+        unread = _is_unread(r, consented)
+
     return {
         "id": r["id"],
-        "visitorName": r["visitor_name"],
+        "sessionId": r["session_id"],
+        "visitorName": visitor_name,
+        "visitorRef": visitor_ref,
+        "visitorLabel": visitor_label,
         "title": r["title"],
         "provider": r["provider"],
+        "status": log_status,
+        "archived": archived,
+        "consentGranted": True,
+        "historyAvailable": True,
+        "unavailableReason": None,
+        "turnCount": int(r["turn_count"] or 0),
+        "totalMessages": total_messages,
+        "hasMore": has_more,
+        "oldestId": oldest_id,
+        "unread": unread,
+        "lastReadAt": last_read_at,
         "createdAt": r["created_at"],
         "updatedAt": r["updated_at"],
         "messages": [
@@ -389,6 +581,33 @@ def conversation_log_detail(log_id: str, s: dict = Owner) -> dict:
             for m in msgs
         ],
     }
+
+
+@router.post("/conversation-logs/{log_id}/archive")
+def archive_conversation_log(log_id: str, body: ArchiveLogBody, request: Request, s: dict = Owner) -> dict:
+    new_status = "archived" if body.archived else "active"
+    if not db.x("UPDATE conversation_logs SET status = ? WHERE id = ?", (new_status, log_id)):
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    auth.audit(_ip(request), "conversation_log_archived" if body.archived else "conversation_log_unarchived", {"id": log_id})
+    return {"id": log_id, "status": new_status, "archived": body.archived}
+
+
+@router.post("/conversation-logs/{log_id}/read")
+def mark_conversation_read(log_id: str, s: dict = Owner) -> dict:
+    rows = db.q(
+        "SELECT l.id, l.updated_at, l.consent_granted, v.history_consent AS v_history_consent "
+        "FROM conversation_logs l LEFT JOIN visitors v ON v.id = l.visitor_id WHERE l.id = ?",
+        (log_id,),
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    r = rows[0]
+    if not _is_consented_log(r):
+        return {"id": log_id, "lastReadAt": None, "unread": False}
+    now = db.now()
+    last_read_at = now if now >= r["updated_at"] else r["updated_at"]
+    db.x("UPDATE conversation_logs SET last_read_at = ? WHERE id = ?", (last_read_at, log_id))
+    return {"id": log_id, "lastReadAt": last_read_at, "unread": False}
 
 
 @router.delete("/conversation-logs/{log_id}", status_code=204)

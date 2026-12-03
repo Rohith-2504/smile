@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, setUnauthorizedHandler, type SessionInfo } from "./api";
 import { Login } from "./Login";
 import { AudioPage, CharacterPage, ConversationsPage, FeaturesPage, OverviewPage, VisitorsPage, WardrobePage } from "./sections/Analytics";
+import { ChatInboxPage } from "./sections/ChatInbox";
 import { ConfigPage } from "./sections/Config";
 import { DataPage, SitePage, ThoughtsPage } from "./sections/Content";
 import { ConsentPage, ErrorsPage, MemoryPage, SystemPage } from "./sections/Operations";
@@ -10,13 +11,14 @@ import { KnowledgePage, PlansPage } from "./sections/PlansKnowledge";
 import { SecurityPage } from "./sections/Security";
 import { StepUpProvider } from "./ui";
 
-type Section = { id: string; label: string; ranged?: boolean; render: (days: number) => ReactNode };
+type Section = { id: string; label: string; ranged?: boolean; fullBleed?: boolean; render: (days: number) => ReactNode };
 const GROUPS: { label: string; items: Section[] }[] = [
   {
     label: "Analytics",
     items: [
       { id: "overview", label: "Overview", ranged: true, render: (d) => <OverviewPage days={d} /> },
-      { id: "conversations", label: "Chats & AI", ranged: true, render: (d) => <ConversationsPage days={d} /> },
+      { id: "conversations", label: "Messages", fullBleed: true, render: () => <ChatInboxPage /> },
+      { id: "ai-metrics", label: "AI metrics", ranged: true, render: (d) => <ConversationsPage days={d} /> },
       { id: "visitors", label: "Visitors & sessions", ranged: true, render: (d) => <VisitorsPage days={d} /> },
       { id: "names", label: "Visitor names", render: () => <NamesPage /> },
       { id: "features", label: "Features", ranged: true, render: (d) => <FeaturesPage days={d} /> },
@@ -195,7 +197,7 @@ export function App() {
             </div>
           </div>
         </aside>
-        <main id="main" className="main" tabIndex={-1}>
+        <main id="main" className={section.fullBleed ? "main main-inbox" : "main"} tabIndex={-1}>
           {(section.ranged || banner) && (
             <div className="toolbar">
               {banner && (

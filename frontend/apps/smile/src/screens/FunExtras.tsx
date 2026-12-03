@@ -21,7 +21,7 @@ type ExtraId =
 const EXTRAS: { id: ExtraId; title: string; blurb: string; group: "blush" | "fun" }[] = [
   { id: "compliment_attack", title: "Compliment Attack", blurb: "Cute, funny, thoughtful & teasing compliments.", group: "blush" },
   { id: "blush_meter", title: "The Blush Meter", blurb: "A silly fictional meter (zero camera, pure game).", group: "blush" },
-  { id: "smile_detector", title: "Smile Detector", blurb: "Mini Mave guesses if you're smiling right now.", group: "blush" },
+  { id: "smile_detector", title: "Smile Detector", blurb: "Boss guesses if you're smiling right now.", group: "blush" },
   { id: "letter", title: "A Letter for You", blurb: "Handwritten-style notes in six moods.", group: "blush" },
   { id: "wish", title: "A Little Wish", blurb: "Pick happiness, courage, peace, or adventure.", group: "blush" },
   { id: "wrong_button", title: "The Wrong Button", blurb: "Says one thing. Does something completely else.", group: "fun" },
@@ -29,7 +29,7 @@ const EXTRAS: { id: ExtraId; title: string; blurb: string; group: "blush" | "fun
   { id: "excuse", title: "Excuse Generator", blurb: "Hilarious fictional excuses for any situation.", group: "fun" },
   { id: "fortune", title: "Fortune Teller", blurb: "Absurd fictional predictions (for laughs only).", group: "fun" },
   { id: "open_when", title: "Open When…", blurb: "Six thoughtful notes for different moments.", group: "fun" },
-  { id: "auction", title: "Compliment Auction", blurb: "Mini Mave tries to outdo his last compliment.", group: "fun" },
+  { id: "auction", title: "Compliment Auction", blurb: "Boss tries to outdo his last compliment.", group: "fun" },
 ];
 
 const COMPLIMENTS: Record<string, string[]> = {
@@ -37,14 +37,14 @@ const COMPLIMENTS: Record<string, string[]> = {
   Funny: ["Konchem normal ga undandi madammm. Too much cuteness 😂", "If good vibes were Wi-Fi, you'd be full bars everywhere."],
   Thoughtful: ["You notice the small things most people rush past. That's rare.", "Your presence makes rooms feel a little calmer."],
   Confidence: ["You've handled 100% of your tough days so far. That's an undefeated record.", "Honestly? You're way more capable than you give yourself credit for."],
-  Teasing: ["Acting all casual while clearly being the main character. Classic 😂", "Careful, you're dangerously close to making Mini Mave proud."],
+  Teasing: ["Acting all casual while clearly being the main character. Classic 😂", "Careful, you're dangerously close to making Boss proud."],
 };
 
 const LETTERS: Record<string, string> = {
-  Funny: "Dear Madammm,\n\nI just wanted to remind you that snacks taste 40% better when you didn't have to cook them. Go grab one.\n\n— Mini Mave ✿",
-  Encouragement: "Heyy,\n\nWhatever is on your plate today, you don't have to finish the whole mountain in one hour. One small step is enough.\n\n— Mini Mave",
-  Thoughtful: "Hello friend,\n\nEven quiet days count. You don't always have to be productive to deserve a good evening.\n\n— Mini Mave",
-  Compliment: "Dear You,\n\nSomehow you make ordinary conversations feel lighter. Keep being you.\n\n— Mini Mave",
+  Funny: "Dear Madammm,\n\nI just wanted to remind you that snacks taste 40% better when you didn't have to cook them. Go grab one.\n\n— Boss ✿",
+  Encouragement: "Heyy,\n\nWhatever is on your plate today, you don't have to finish the whole mountain in one hour. One small step is enough.\n\n— Boss",
+  Thoughtful: "Hello friend,\n\nEven quiet days count. You don't always have to be productive to deserve a good evening.\n\n— Boss",
+  Compliment: "Dear You,\n\nSomehow you make ordinary conversations feel lighter. Keep being you.\n\n— Boss",
   Poem: "Soft light on the windowpane,\nA cup of chai, a little rain,\nNo rush at all, no race to win,\nJust breathe and let the calm sink in.",
   Surprise: "Plot twist!\n\nThis letter has no agenda other than making you smile for two seconds. Mission accomplished? 😄",
 };
@@ -73,7 +73,7 @@ const EXCUSES: Record<string, string> = {
 };
 
 const OPEN_WHEN: { label: string; text: string }[] = [
-  { label: "Open when bored", text: "Go to Play → Wheel of Chaos right now, or ask Mini Mave to roast you gently! 😂" },
+  { label: "Open when bored", text: "Go to Play → Wheel of Chaos right now, or ask Boss to roast you gently! 😂" },
   { label: "Open when you need a laugh", text: "Remember: somewhere out there, a penguin just tripped on flat ice and pretended it meant to do that." },
   { label: "Open when your day is difficult", text: "You don't have to fix everything tonight. Drink some water, drop your shoulders, and take it one hour at a time." },
   { label: "Open when you need encouragement", text: "Small progress is still progress. You're doing better than your inner critic says." },
@@ -110,7 +110,7 @@ export function FunExtras() {
           style={{ opacity: 0.45 }}
           title="Psst..."
           onClick={() => {
-            setSecretMsg("Shhh! You found the secret button! Mini Mave sends you an extra high-five!");
+            setSecretMsg("Shhh! You found the secret button! Boss sends you an extra high-five!");
             controller?.playAnimation("celebrate", { forMs: 4000 });
           }}
         >
@@ -182,7 +182,7 @@ function BlushMeter() {
   return (
     <div className="stack">
       <p className="muted small">Purely a silly game — no camera or sensors used.</p>
-      <p>How would you react if Mini Mave randomly said "Looking extra sharp today, madammm"?</p>
+      <p>How would you react if Boss randomly said "Looking extra sharp today, madammm"?</p>
       <div className="chips">
         <button type="button" className="chip" onClick={() => pick(25)}>Eye roll 🙄</button>
         <button type="button" className="chip" onClick={() => pick(55)}>Tiny smile 🙂</button>
@@ -207,7 +207,7 @@ function SmileDetector() {
   ];
   return (
     <div className="stack">
-      <p className="muted small">Just Mini Mave guessing for fun (no camera or microphone).</p>
+      <p className="muted small">Just Boss guessing for fun (no camera or microphone).</p>
       <button type="button" className="btn primary" onClick={() => setGuess(GUESSES[Math.floor(Math.random() * GUESSES.length)])}>
         Scan my vibe (fictional!)
       </button>
@@ -257,7 +257,7 @@ function WrongButton() {
   const REACTIONS = [
     "Arrey! Adhi enti madammm? 😂 That button was supposed to make coffee!",
     "Oops! You pressed the 'release 1000 imaginary confetti' button instead! 🎉",
-    "Why did you press that?! Even Mini Mave doesn't know what it does! 😆",
+    "Why did you press that?! Even Boss doesn't know what it does! 😆",
   ];
   return (
     <div className="stack">

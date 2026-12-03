@@ -15,7 +15,17 @@ export function setUnauthorizedHandler(fn: () => void) {
 
 async function call<T>(path: string, init: RequestInit = {}, quiet401 = false): Promise<T> {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 15_000);
+  const extSignal = init.signal;
+  if (extSignal?.aborted) {
+    throw new DOMException("Aborted", "AbortError");
+  }
+  const onExtAbort = () => ctrl.abort();
+  extSignal?.addEventListener("abort", onExtAbort, { once: true });
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    ctrl.abort();
+  }, 15_000);
   let r: Response;
   try {
     r = await fetch(`/api/me${path}`, {
@@ -25,10 +35,14 @@ async function call<T>(path: string, init: RequestInit = {}, quiet401 = false): 
       headers: { "Content-Type": "application/json", "X-Smile-Admin": "1", "ngrok-skip-browser-warning": "1", ...(init.headers ?? {}) },
       signal: ctrl.signal,
     });
-  } catch {
+  } catch (err) {
+    if (extSignal?.aborted && !timedOut) {
+      throw err instanceof Error ? err : new DOMException("Aborted", "AbortError");
+    }
     throw new ApiError(ctrl.signal.aborted ? "The server took too long to answer." : "Can't reach the server.", 0);
   } finally {
     clearTimeout(timer);
+    extSignal?.removeEventListener("abort", onExtAbort);
   }
   const body = await r.json().catch(() => ({}));
   if (!r.ok) {
@@ -41,6 +55,65 @@ async function call<T>(path: string, init: RequestInit = {}, quiet401 = false): 
 
 const post = <T>(path: string, body?: unknown, quiet401 = false) =>
   call<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) }, quiet401);
+
+export type InboxFilter = "all" | "unread" | "recent" | "active" | "archived";
+
+export interface InboxConversationSummary {
+  id: string;
+  sessionId: string;
+  visitorName: string | null;
+  visitorRef: string;
+  visitorLabel: string;
+  title: string;
+  provider: string;
+  createdAt: string;
+  updatedAt: string;
+  messages: number;
+  turnCount: number;
+  consentGranted: boolean;
+  historyAvailable: boolean;
+  lastMessagePreview: string | null;
+  lastMessageRole: "user" | "assistant" | null;
+  lastMessageAt: string | null;
+  unread: boolean;
+  status: "active" | "archived";
+  archived: boolean;
+  lastReadAt: string | null;
+}
+
+export interface InboxMessage {
+  id: number;
+  role: "user" | "assistant";
+  content: string;
+  mode: string | null;
+  emotion: string | null;
+  animation: string | null;
+  at: string;
+}
+
+export interface InboxConversationDetail {
+  id: string;
+  sessionId: string;
+  visitorName: string | null;
+  visitorRef: string;
+  visitorLabel: string;
+  title: string;
+  provider: string;
+  status: "active" | "archived";
+  archived: boolean;
+  consentGranted: boolean;
+  historyAvailable: boolean;
+  unavailableReason: string | null;
+  turnCount: number;
+  totalMessages: number;
+  hasMore: boolean;
+  oldestId: number | null;
+  unread: boolean;
+  lastReadAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  messages: InboxMessage[];
+}
 
 export interface ThoughtInput {
   category: string;
@@ -120,21 +193,30 @@ export const api = {
     call<SiteInfo>("/site", { method: "PUT", body: JSON.stringify(b) }),
   health: () => call<HealthInfo>("/health"),
 
-  conversationLogs: () =>
-    call<{ id: string; sessionId: string; visitorName: string | null; title: string; provider: string; createdAt: string; updatedAt: string; messages: number }[]>(
-      "/conversation-logs",
-    ),
-  conversationLog: (id: string) =>
-    call<{
-      id: string;
-      visitorName: string | null;
-      title: string;
-      provider: string;
-      createdAt: string;
-      updatedAt: string;
-      messages: { id: number; role: string; content: string; mode: string | null; emotion: string | null; animation: string | null; at: string }[];
-    }>(`/conversation-logs/${id}`),
-  deleteConversationLog: (id: string) => call<void>(`/conversation-logs/${id}`, { method: "DELETE" }),
+  conversationLogs: (opts?: { filter?: InboxFilter; q?: string; signal?: AbortSignal }) => {
+    const params = new URLSearchParams();
+    if (opts?.filter) params.set("filter", opts.filter);
+    if (opts?.q?.trim()) params.set("q", opts.q.trim());
+    const qs = params.toString();
+    return call<InboxConversationSummary[]>(`/conversation-logs${qs ? `?${qs}` : ""}`, { signal: opts?.signal });
+  },
+  conversationLog: (
+    id: string,
+    opts?: { limit?: number; beforeId?: number; q?: string; markRead?: boolean; signal?: AbortSignal },
+  ) => {
+    const params = new URLSearchParams();
+    if (opts?.limit != null) params.set("limit", String(opts.limit));
+    if (opts?.beforeId != null) params.set("beforeId", String(opts.beforeId));
+    if (opts?.q?.trim()) params.set("q", opts.q.trim());
+    if (opts?.markRead === false) params.set("markRead", "false");
+    const qs = params.toString();
+    return call<InboxConversationDetail>(`/conversation-logs/${encodeURIComponent(id)}${qs ? `?${qs}` : ""}`, { signal: opts?.signal });
+  },
+  archiveConversationLog: (id: string, archived: boolean) =>
+    post<{ id: string; status: "active" | "archived"; archived: boolean }>(`/conversation-logs/${encodeURIComponent(id)}/archive`, { archived }),
+  markConversationRead: (id: string) =>
+    post<{ id: string; lastReadAt: string | null; unread: boolean }>(`/conversation-logs/${encodeURIComponent(id)}/read`),
+  deleteConversationLog: (id: string) => call<void>(`/conversation-logs/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
   plans: () =>
     call<

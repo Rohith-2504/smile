@@ -14,7 +14,7 @@ export type AudioCategory =
   | "Peaceful & Acoustic"
   | "Happy & Feel-Good"
   | "Late Night Telugu"
-  | "Mini Mave Original";
+  | "Boss Original";
 
 export type TeluguCategory = AudioCategory;
 
@@ -148,10 +148,10 @@ export const ORIGINAL_TRACKS: LocalTrack[] = [
     id: "bangaladumpa-boogie",
     source: "original",
     title: "Bangaladumpa Boogie",
-    subtitle: "Mini Mave Original",
-    artist: "Mini Mave",
+    subtitle: "Boss Original",
+    artist: "Boss",
     language: "en",
-    category: "Mini Mave Original",
+    category: "Boss Original",
     mood: "Funny & Bouncy",
     durationSec: 28.0,
     duration: fmtDuration(28.0),
@@ -163,10 +163,10 @@ export const ORIGINAL_TRACKS: LocalTrack[] = [
     id: "chinna-cloud",
     source: "original",
     title: "Chinna Cloud",
-    subtitle: "Mini Mave Original",
-    artist: "Mini Mave",
+    subtitle: "Boss Original",
+    artist: "Boss",
     language: "en",
-    category: "Mini Mave Original",
+    category: "Boss Original",
     mood: "Cheer-Up",
     durationSec: 30.0,
     duration: fmtDuration(30.0),
@@ -178,10 +178,10 @@ export const ORIGINAL_TRACKS: LocalTrack[] = [
     id: "padukko-lullaby",
     source: "original",
     title: "Padukko Lullaby",
-    subtitle: "Mini Mave Original",
-    artist: "Mini Mave",
+    subtitle: "Boss Original",
+    artist: "Boss",
     language: "en",
-    category: "Mini Mave Original",
+    category: "Boss Original",
     mood: "Sleep & Calm",
     durationSec: 33.3,
     duration: fmtDuration(33.3),
@@ -193,10 +193,10 @@ export const ORIGINAL_TRACKS: LocalTrack[] = [
     id: "chai-ready",
     source: "original",
     title: "Chai Ready",
-    subtitle: "Mini Mave Original",
-    artist: "Mini Mave",
+    subtitle: "Boss Original",
+    artist: "Boss",
     language: "en",
-    category: "Mini Mave Original",
+    category: "Boss Original",
     mood: "Happy Morning",
     durationSec: 30.0,
     duration: fmtDuration(30.0),

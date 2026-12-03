@@ -398,7 +398,7 @@ export function SitePage() {
     ]);
 
   return (
-    <Page title="Site & character" intro="What visitors see: the greeting, which features are on, and which outfits, props and animations Maverick offers.">
+    <Page title="Site & character" intro="What visitors see: the greeting, which features are on, and which outfits, props and animations Boss offers.">
       {msg && (
         <p className="notice good" role="status">
           {msg}

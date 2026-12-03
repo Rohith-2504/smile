@@ -60,7 +60,7 @@ export function NamePrompt({ onSaved }: { onSaved?: (name: string) => void }) {
         onSubmit={submit}
         onKeyDown={(e) => e.key === "Escape" && skip()}
       >
-        <p className="eyebrow">Hi! I'm Maverick ✿</p>
+        <p className="eyebrow">Hi! I'm Boss ✿</p>
         <h2 id="name-title" className="section-title">
           What should I call you?
         </h2>
@@ -93,7 +93,7 @@ export function NamePrompt({ onSaved }: { onSaved?: (name: string) => void }) {
           </button>
         </div>
         <p id="name-note" className="muted small">
-          Optional. It's saved on Smile's server with a random ID (no account) so I can greet you, and Mave — who runs Smile — can see the names
+          Optional. It's saved on Smile's server with a random ID (no account) so I can greet you, and the site owner — who runs Smile — can see the names
           people share. Change or remove yours anytime in Settings.
         </p>
       </form>

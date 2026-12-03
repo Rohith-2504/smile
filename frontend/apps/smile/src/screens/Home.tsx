@@ -41,10 +41,10 @@ const STUDIO_ACCESSORIES = [
 ] as const;
 
 const EXPLORE: { to: string; title: string; text: string; tone: string; size: string; icon: string; needs: Feature[] }[] = [
-  { to: "/play", title: "Play Arcade", text: "Mystery Envelopes, Wheel of Chaos, Detective Mave & 7 more games.", tone: "rose", size: "tall", icon: "sparkles", needs: ["games"] },
+  { to: "/play", title: "Play Arcade", text: "Mystery Envelopes, Wheel of Chaos, Detective Boss & 7 more games.", tone: "rose", size: "tall", icon: "sparkles", needs: ["games"] },
   { to: "/moments#questions", title: "Fun questions", text: "If your chai could talk, what would it complain about?", tone: "lavender", size: "wide", icon: "chat", needs: ["moments"] },
   { to: "/thoughts", title: "Little Thoughts", text: "Shayari, Telugu lines, and quotes that stay with you.", tone: "cream", size: "", icon: "book", needs: ["thoughts"] },
-  { to: "/music", title: "Music Corner", text: "Original songs, silly jingles & Mini Mave singing.", tone: "peach", size: "", icon: "music", needs: ["music"] },
+  { to: "/music", title: "Music Corner", text: "Original songs, silly jingles & Boss singing.", tone: "peach", size: "", icon: "music", needs: ["music"] },
   { to: "/world", title: "My Little World", text: "Switch cozy rooms, rainy windows, and coffee shops.", tone: "cream", size: "", icon: "flower", needs: ["character"] },
   { to: "/surprises", title: "Surprises & Notes", text: "Blush Meter, Letters, Open When… & hidden flowers.", tone: "lavender", size: "", icon: "gift", needs: ["surprises"] },
 ];
@@ -99,7 +99,7 @@ export function Home() {
     { text: "Mystery Envelope is waiting in Play! 💌", route: "/play" },
     { text: "Let's spin the Wheel of Chaos!", route: "/play#wheel" },
     { text: "A tiny flower & hidden note in Surprises ✿", route: "/surprises" },
-    { text: "Mini Mave has a song for you in Music Corner 🎶", route: "/music" },
+    { text: "Boss has a song for you in Music Corner 🎶", route: "/music" },
   ];
 
   const triggerSurprise = () => {
@@ -203,14 +203,14 @@ export function Home() {
       </div>
 
       <div className="home-foreground">
-        <section className="studio-wrap" aria-label="Mini Mave Interactive Studio">
+        <section className="studio-wrap" aria-label="Boss Interactive Studio">
           <div className="studio-grid">
             {/* Desktop & Tablet Left Panel: Mood, Outfit, Accessories, Environment */}
-            <aside className="studio-panel" aria-label="Customize Mini Mave">
+            <aside className="studio-panel" aria-label="Customize Boss">
               <div className="studio-header">
                 <div className="studio-avatar">😄</div>
                 <div>
-                  <div style={{ fontWeight: 600 }}>Mini Mave ♡</div>
+                  <div style={{ fontWeight: 600 }}>Boss ♡</div>
                   <div className="muted" style={{ fontSize: "0.78rem" }}>
                     <span className="status-dot" />
                     Online · Ready to have fun!
@@ -294,8 +294,8 @@ export function Home() {
               </div>
             </div>
 
-            {/* Right / Below Mobile Hero: Live Chat with Mini Mave */}
-            <aside className="studio-chat-col" aria-label="Chat with Mini Mave">
+            {/* Right / Below Mobile Hero: Live Chat with Boss */}
+            <aside className="studio-chat-col" aria-label="Chat with Boss">
               <ChatPanel disabledClips={cfg.data?.disabledClips ?? []} />
             </aside>
           </div>
@@ -397,7 +397,7 @@ export function Home() {
       </div>
 
       {/* Mobile Customize Bottom Sheet */}
-      <Drawer open={customSheetOpen} title="Customize Mini Mave" onClose={() => setCustomSheetOpen(false)}>
+      <Drawer open={customSheetOpen} title="Customize Boss" onClose={() => setCustomSheetOpen(false)}>
         <div className="stack" style={{ gap: 16 }}>
           {customizerContent}
         </div>

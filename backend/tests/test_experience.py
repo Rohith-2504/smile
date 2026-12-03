@@ -107,7 +107,7 @@ def test_model_gets_verbatim_thoughts_and_mode_in_prompt(env):
     finally:
         ai.set_provider(ai.OfflineProvider())
     assert "Thoughts you may share" in seen["system"] and "Never invent a quotation" in seen["system"]
-    assert 'picked the mood "tired"' in seen["system"] and "Caring Mave" in seen["system"]
+    assert 'picked the mood "tired"' in seen["system"] and "Caring Boss" in seen["system"]
 
 
 # ---------------------------------------------------------------- opt-in conversation history

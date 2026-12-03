@@ -47,7 +47,7 @@ export function LittleWorld() {
     <div className="page world">
       <header className="page-hero">
         <p className="eyebrow">My Little World</p>
-        <h1 className="display">Pick a cozy corner for Mini Mave.</h1>
+        <h1 className="display">Pick a cozy corner for Boss.</h1>
         <p className="lede">Switch among realistic spaces and explore 110+ mood-matched atmosphere themes.</p>
       </header>
 

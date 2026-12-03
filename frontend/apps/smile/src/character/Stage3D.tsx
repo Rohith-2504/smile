@@ -243,7 +243,7 @@ export default function Stage3D({
 
   if (contextLost) {
     return (
-      <div className="poster" role="img" aria-label="Maverick 2D fallback while 3D context restores.">
+      <div className="poster" role="img" aria-label="Boss 2D fallback while 3D context restores.">
         <Portrait className="poster-art" />
         <p>3D stage paused — restoring view…</p>
         <button type="button" className="btn small" onClick={() => setContextLost(false)}>
@@ -278,7 +278,7 @@ export default function Stage3D({
               el.removeEventListener("webglcontextrestored", onRestored);
             };
           }}
-          aria-label="Maverick, an animated 3D character. Click his head, hands or outfit for a reaction."
+          aria-label="Boss, an animated 3D character. Click his head, hands or outfit for a reaction."
         >
           <SmoothAtmosphere environment={environment} />
           <directionalLight position={[-3, 2, 1]} intensity={0.3} color="#e6dcff" />

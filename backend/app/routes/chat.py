@@ -86,30 +86,60 @@ def _log_owner_turn(
     mode: str,
     emotion: str,
     animation: str,
+    *,
+    history_consented: bool = False,
+    cid: str | None = None,
 ) -> None:
     try:
         now = db.now()
-        existing = db.q("SELECT id FROM conversation_logs WHERE id = ?", (session_id,))
+        existing = db.q("SELECT id, consent_granted, title FROM conversation_logs WHERE id = ?", (session_id,))
+        safe_title = " ".join(user_text.split())[:60] if history_consented else ""
         if not existing:
-            title = " ".join(user_text.split())[:60]
             db.x(
-                "INSERT INTO conversation_logs (id, session_id, visitor_id, visitor_name, title, provider, created_at, updated_at) "
-                "VALUES (?,?,?,?,?,?,?,?)",
-                (session_id, session_id, vid, name, title, provider, now, now),
+                "INSERT INTO conversation_logs "
+                "(id, session_id, visitor_id, visitor_name, title, provider, created_at, updated_at, "
+                "consent_granted, turn_count, status, conversation_id) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    session_id,
+                    session_id,
+                    vid,
+                    name if history_consented else None,
+                    safe_title,
+                    provider,
+                    now,
+                    now,
+                    int(history_consented),
+                    1,
+                    "active",
+                    cid if history_consented else None,
+                ),
+            )
+        elif history_consented:
+            db.x(
+                "UPDATE conversation_logs SET updated_at = ?, visitor_id = COALESCE(?, visitor_id), "
+                "visitor_name = COALESCE(?, visitor_name), "
+                "title = CASE WHEN title = '' THEN ? ELSE title END, "
+                "provider = ?, consent_granted = 1, turn_count = turn_count + 1, status = 'active', "
+                "last_read_at = NULL, conversation_id = COALESCE(?, conversation_id) "
+                "WHERE id = ?",
+                (now, vid, name, safe_title, provider, cid, session_id),
             )
         else:
             db.x(
-                "UPDATE conversation_logs SET updated_at = ?, visitor_name = COALESCE(?, visitor_name), provider = ? WHERE id = ?",
-                (now, name, provider, session_id),
+                "UPDATE conversation_logs SET updated_at = ?, visitor_id = COALESCE(?, visitor_id), "
+                "provider = ?, turn_count = turn_count + 1 WHERE id = ?",
+                (now, vid, provider, session_id),
             )
-        db.x(
-            "INSERT INTO conversation_log_messages (log_id, role, content, mode, emotion, animation, at) VALUES (?,?,?,?,?,?,?)",
-            (session_id, "user", user_text[:4000], None, None, None, now),
-        )
-        db.x(
-            "INSERT INTO conversation_log_messages (log_id, role, content, mode, emotion, animation, at) VALUES (?,?,?,?,?,?,?)",
-            (session_id, "assistant", reply_text[:4000], mode, emotion, animation, now),
-        )
+        if history_consented:
+            db.x(
+                "INSERT INTO conversation_log_messages (log_id, role, content, mode, emotion, animation, at) VALUES (?,?,?,?,?,?,?)",
+                (session_id, "user", user_text[:4000], None, None, None, now),
+            )
+            db.x(
+                "INSERT INTO conversation_log_messages (log_id, role, content, mode, emotion, animation, at) VALUES (?,?,?,?,?,?,?)",
+                (session_id, "assistant", reply_text[:4000], mode, emotion, animation, now),
+            )
     except Exception:  # noqa: BLE001 — never fail a visitor chat if logging fails
         log.exception("failed to save conversation log")
 
@@ -127,7 +157,7 @@ def _safe(what: str, fn, default):
 async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
     rate_limit(request, "chat", settings.chat_rate_per_min)
     if "chat" in _safe("site settings", lambda: site_config.get_site()["disabledFeatures"], []):
-        raise HTTPException(status_code=503, detail="Chat with Maverick is resting right now. Please come back a little later.")
+        raise HTTPException(status_code=503, detail="Chat with Boss is resting right now. Please come back a little later.")
     messages = _normalise(req.messages)
     last_user = messages[-1]["content"]
     category = safety.classify(last_user)
@@ -212,7 +242,7 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
             elif not was_json:
                 reply = raw_output
             if not reply.strip() and not usage.refused:
-                raise ai.ProviderError("api", "Mini Mave paused for a second — please try again.", "empty")
+                raise ai.ProviderError("api", "Boss paused for a second — please try again.", "empty")
 
             ok, err = True, None
             final_mode = parsed.mode if was_json and not category else mode
@@ -244,7 +274,19 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
             if reply.strip():
                 if cid:
                     _safe("history", lambda: (add_message(cid, "user", last_user), add_message(cid, "assistant", reply, final_mode, final_reaction)), None)
-                _log_owner_turn(req.session_id, vid, name, prov.name, last_user, reply, final_mode, final_emotion, final_anim)
+                _log_owner_turn(
+                    req.session_id,
+                    vid,
+                    name,
+                    prov.name,
+                    last_user,
+                    reply,
+                    final_mode,
+                    final_emotion,
+                    final_anim,
+                    history_consented=bool(history_vid),
+                    cid=cid,
+                )
         except ai.ProviderError as e:
             ok, err = False, e.kind
             log.warning("chat provider %s failed: %s %s — %s", prov.name, e.kind, e.code or "", e.reason or e.__cause__ or "")

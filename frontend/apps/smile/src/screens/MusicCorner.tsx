@@ -18,7 +18,7 @@ const PLAYLISTS = [
   { id: "rainy", title: "Rainy Chai & Melodies", mood: "Calm & Melodic", cats: ["Telugu Melodies", "Peaceful & Acoustic"] },
   { id: "hype", title: "Feel-Good & Festive", mood: "Upbeat", cats: ["Happy & Feel-Good"] },
   { id: "midnight", title: "Late Night & Sleep", mood: "Quiet & Soft", cats: ["Late Night Telugu"] },
-  { id: "originals", title: "Mini Mave Originals", mood: "Smile Studio", cats: ["Mini Mave Original"] },
+  { id: "originals", title: "Boss Originals", mood: "Smile Studio", cats: ["Boss Original"] },
 ];
 
 function fmtTime(sec: number): string {
@@ -110,9 +110,9 @@ export function MusicCorner() {
     <div className="page music">
       <header className="page-hero">
         <p className="eyebrow">Music Corner ♫</p>
-        <h1 className="display">Telugu-inspired melodies &amp; Mini Mave originals.</h1>
+        <h1 className="display">Telugu-inspired melodies &amp; Boss originals.</h1>
         <p className="lede">
-          100% locally hosted Smile Studio tracks — instant playback with zero ads, zero external embeds, and Mini Mave dance sync.
+          100% locally hosted Smile Studio tracks — instant playback with zero ads, zero external embeds, and Boss dance sync.
         </p>
       </header>
 
@@ -193,10 +193,10 @@ export function MusicCorner() {
           ))}
           <button
             type="button"
-            className={category === "Mini Mave Original" ? "chip on" : "chip"}
-            onClick={() => setCategory("Mini Mave Original")}
+            className={category === "Boss Original" ? "chip on" : "chip"}
+            onClick={() => setCategory("Boss Original")}
           >
-            Mini Mave Originals
+            Boss Originals
           </button>
         </div>
       )}
@@ -335,18 +335,18 @@ export function MusicCorner() {
               </label>
             </>
           ) : (
-            <p className="muted small">Select any Telugu-inspired melody or Mini Mave original from the library.</p>
+            <p className="muted small">Select any Telugu-inspired melody or Boss original from the library.</p>
           )}
           <label className="toggle small">
             <input type="checkbox" checked={danceSync} onChange={toggleDanceSync} />
-            Sync Mini Mave dance/singing reactions
+            Sync Boss dance/singing reactions
           </label>
         </div>
 
-        {/* Center: Live Mini Mave Stage */}
+        {/* Center: Live Boss Stage */}
         <div className="studio-center env-cafe" style={{ minHeight: 400 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", zIndex: 2 }}>
-            <span className="pill soft">● Mini Mave's Music Corner ♡</span>
+            <span className="pill soft">● Boss&apos;s Music Corner ♡</span>
           </div>
           <div className="studio-stage-box" style={{ minHeight: 310 }}>
             <Stage framing="full" environment={environment} onPart={(p) => controller && reactToPart(p, instance, (c) => controller.playAnimation(c))} />
@@ -404,7 +404,7 @@ export function MusicCorner() {
                   ))
                 )}
               </div>
-              <div style={{ fontWeight: 600, marginTop: 10 }}>🎶 Mini Mave Originals &amp; Instrumentals</div>
+              <div style={{ fontWeight: 600, marginTop: 10 }}>🎶 Boss Originals &amp; Instrumentals</div>
               <div className="stack" style={{ gap: 8 }}>
                 {originalList.length === 0 ? (
                   <p className="muted small">No matching original tracks.</p>

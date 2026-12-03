@@ -48,7 +48,7 @@ export function PlansPage() {
   return (
     <Page
       title="Plans"
-      intro="Plans visitors explicitly chose to share via 'Notify Mave about this plan'."
+      intro="Plans visitors explicitly chose to share via 'Notify Boss about this plan'."
       actions={<Updated at={s.at} onRefresh={s.reload} loading={s.loading} />}
     >
       {msg && (
@@ -117,7 +117,7 @@ export function PlansPage() {
                     <option value="/world">Destination: /world</option>
                   </select>
                 </div>
-                <input value={invMsg} onChange={(e) => setInvMsg(e.target.value)} placeholder="Message (e.g. Oiii madammm! Mave has planned something for you 👀)" />
+                <input value={invMsg} onChange={(e) => setInvMsg(e.target.value)} placeholder="Message (e.g. Oiii madammm! Boss has planned something for you 👀)" />
                 <input value={invDesc} onChange={(e) => setInvDesc(e.target.value)} placeholder="Short description (optional)" />
                 <div>
                   <button type="submit" className="btn primary small">Publish invitation</button>
@@ -194,7 +194,7 @@ export function KnowledgePage() {
   return (
     <Page
       title="Knowledge Base (RAG)"
-      intro="Structured knowledge retrieved by Mini Mave during conversations. Separate from his personality prompt."
+      intro="Structured knowledge retrieved by Boss during conversations. Separate from his personality prompt."
       actions={<Updated at={s.at} onRefresh={s.reload} loading={s.loading} />}
     >
       {msg && (
@@ -217,7 +217,7 @@ export function KnowledgePage() {
                   <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
                     <label style={{ flex: "2 1 220px" }}>
                       Title
-                      <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Mave's favorite chai spots" required />
+                      <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Boss's favorite chai spots" required />
                     </label>
                     <label style={{ flex: "1 1 140px" }}>
                       Category

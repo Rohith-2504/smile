@@ -88,7 +88,7 @@ export function Portrait({ className = "" }: { className?: string }) {
 
 function Poster({ text, onRetry, onCancel }: { text: string; onRetry?: () => void; onCancel?: () => void }) {
   return (
-    <div className="poster" role="img" aria-label={`Maverick. ${text}`}>
+    <div className="poster" role="img" aria-label={`Boss. ${text}`}>
       <Portrait className="poster-art" />
       <p>{text}</p>
       {(onRetry || onCancel) && (
@@ -268,9 +268,9 @@ export function Stage({
   let fallback = null;
   if (!ready3D) {
     if (available === "no") fallback = <Poster text={`Hi${name ? ` ${name}` : ""}! My 3D self is still getting ready — chat with me meanwhile ✿`} />;
-    else if (!glOk) fallback = <Poster text="Your browser can't show 3D right now, so here's Maverick in 2D. Everything else works." />;
+    else if (!glOk) fallback = <Poster text="Your browser can't show 3D right now, so here's Boss in 2D. Everything else works." />;
     else if (phase === "failed") fallback = <Poster text={`${error} Everything else still works.`} onRetry={load} />;
-    else fallback = <Poster text="Maverick is getting ready…" onCancel={phase === "loading" ? cancel : undefined} />;
+    else fallback = <Poster text="Boss is getting ready…" onCancel={phase === "loading" ? cancel : undefined} />;
   }
 
   return (

@@ -395,14 +395,14 @@ export async function streamChat(o: ChatOptions, h: ChatHandlers, signal: AbortS
       signal,
     });
   } catch {
-    if (!signal.aborted) h.onError({ message: "Can't reach Maverick right now. Check your connection and try again.", retryable: true });
+    if (!signal.aborted) h.onError({ message: "Can't reach Boss right now. Check your connection and try again.", retryable: true });
     return;
   }
   if (!r.ok || !r.body) {
     const body = await r.json().catch(() => ({}));
     const msg =
       r.status === 429
-        ? "Maverick needs a tiny breather — try again in a moment."
+        ? "Boss needs a tiny breather — try again in a moment."
         : r.status === 422
           ? "That message couldn't be sent (it may be too long). Try a shorter one, or start a new chat."
           : typeof body?.detail === "string"

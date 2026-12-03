@@ -77,4 +77,5 @@ def delete_name(request: Request) -> Response:
     vid = visitor_id(request)
     if vid:
         db.x("UPDATE visitors SET name = NULL, name_updated_at = NULL WHERE id = ?", (vid,))
+        db.x("UPDATE conversation_logs SET visitor_name = NULL WHERE visitor_id = ?", (vid,))
     return Response(status_code=204)

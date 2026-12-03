@@ -14,7 +14,7 @@ export function NamesPage() {
   return (
     <Page
       title="Visitor names"
-      intro="Names visitors chose to share when Maverick asked on their first visit. It's optional, they were told you can see it, and they can change or remove it any time. Remove a name here if it's inappropriate."
+      intro="Names visitors chose to share when Boss asked on their first visit. It's optional, they were told you can see it, and they can change or remove it any time. Remove a name here if it's inappropriate."
       actions={<Updated at={s.at} onRefresh={s.reload} loading={s.loading} />}
     >
       <Loadable state={s}>

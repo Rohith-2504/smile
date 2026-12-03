@@ -16,7 +16,7 @@ type Id =
 
 const CARDS: { id: Id; title: string; text: string; tone: string; size?: string; icon: string; section: "everyday" | "games" }[] = [
   { id: "happiness", title: "Random happiness", text: "One tiny, doable happy thing for right now.", tone: "peach", size: "tall", icon: "sun", section: "everyday" },
-  { id: "moods", title: "Mood corner", text: "Pick how today feels. Maverick goes along with it — no fixing required.", tone: "lavender", size: "wide", icon: "smile", section: "everyday" },
+  { id: "moods", title: "Mood corner", text: "Pick how today feels. Boss goes along with it — no fixing required.", tone: "lavender", size: "wide", icon: "smile", section: "everyday" },
   { id: "questions", title: "Fun questions", text: "Silly questions with no wrong answers.", tone: "cream", icon: "chat", section: "everyday" },
   { id: "compliments", title: "Unexpected compliments", text: "Nice things, said plainly.", tone: "rose", icon: "heart", section: "everyday" },
   { id: "challenges", title: "Tiny challenges", text: "Thirty-second missions. Optional, always.", tone: "cream", size: "wide", icon: "sparkles", section: "everyday" },
@@ -27,7 +27,7 @@ const CARDS: { id: Id; title: string; text: string; tone: string; size?: string;
   { id: "would_you_rather", title: "Would you rather", text: "Two choices, both slightly ridiculous.", tone: "cream", icon: "shuffle", section: "games" },
   { id: "emoji_riddles", title: "Emoji riddles", text: "Guess the thing from the emojis.", tone: "peach", icon: "sparkles", section: "games" },
   { id: "petal_catch", title: "Catch the petals", text: "Tap the petals before they land. Twenty seconds.", tone: "lavender", size: "wide", icon: "flower", section: "games" },
-  { id: "mave_says", title: "Mave says", text: "Watch the flowers light up, then repeat the pattern.", tone: "cream", icon: "flower", section: "games" },
+  { id: "mave_says", title: "Boss says", text: "Watch the flowers light up, then repeat the pattern.", tone: "cream", icon: "flower", section: "games" },
 ];
 
 const MOOD_TO_THOUGHT: Record<string, string> = { happy: "happy", calm: "calm", tired: "tired", meh: "bored", stressed: "overwhelmed", low: "overwhelmed", playful: "playful" };
@@ -110,7 +110,7 @@ export function Moments({ hash }: { hash: string }) {
               <div className="stack">
                 <Challenges data={acts.data} />
                 <hr style={{ border: 0, borderTop: "1px solid var(--line)" }} />
-                <CollectionBrowser collection="challenges" title="All 120 Mini Mave Challenges" initialLimit={6} />
+                <CollectionBrowser collection="challenges" title="All 120 Boss Challenges" initialLimit={6} />
               </div>
             )}
             {open === "quiz" && <Quiz data={acts.data} />}
@@ -187,7 +187,7 @@ function MoodCorner({ data }: { data: Activities }) {
   };
   return (
     <div>
-      <p className="muted small">Totally optional. It only lasts for this visit, and Maverick won't read more into it than you said.</p>
+      <p className="muted small">Totally optional. It only lasts for this visit, and Boss won't read more into it than you said.</p>
       <div className="mood-grid">
         {data.moods.map((m) => (
           <button key={m.id} className={pick === m.id ? "mood on" : "mood"} aria-pressed={pick === m.id} onClick={() => choose(m.id)}>
@@ -203,7 +203,7 @@ function MoodCorner({ data }: { data: Activities }) {
           <p className="serif">{mood.reply}</p>
           <div className="row">
             <a className="btn primary small" href="/mave/chat" onClick={(e) => onLink(e, "/mave/chat")}>
-              Talk to Maverick
+              Talk to Boss
             </a>
             <button className="btn small" onClick={() => api.thoughtRandom({ mood: MOOD_TO_THOUGHT[mood.id] }).then(setThought).catch(() => undefined)}>
               A little thought for this
@@ -239,7 +239,7 @@ function Challenges({ data }: { data: Activities }) {
           <div className="row tight">
             {c.clip && hasChar && (
               <a className="btn small ghost" href={`/mave/animations?play=${c.clip}`} onClick={(e) => onLink(e, `/mave/animations?play=${c.clip}`)}>
-                With Mave
+                With Boss
               </a>
             )}
             <button
@@ -290,7 +290,7 @@ function Quiz({ data }: { data: Activities }) {
           </button>
           {hasChar && (
             <a className="btn ghost" href="/mave/animations?play=celebrate" onClick={(e) => onLink(e, "/mave/animations?play=celebrate")}>
-              Celebrate with Mave
+              Celebrate with Boss
             </a>
           )}
         </div>
@@ -521,7 +521,7 @@ function MaveSays() {
   return (
     <div className="says">
       <p className="muted small" aria-live="polite">
-        {phase === "show" ? "Watch…" : phase === "input" ? `Your turn — ${pos + 1} of ${seq.length}` : phase === "over" ? `Oops! You remembered ${seq.length - 1}.` : "Mave lights up the flowers. Repeat the pattern."}
+        {phase === "show" ? "Watch…" : phase === "input" ? `Your turn — ${pos + 1} of ${seq.length}` : phase === "over" ? `Oops! You remembered ${seq.length - 1}.` : "Boss lights up the flowers. Repeat the pattern."}
       </p>
       <div className="says-grid">
         {SAYS_COLORS.map((c, i) => (

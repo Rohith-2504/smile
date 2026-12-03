@@ -12,7 +12,7 @@ import { Icon } from "./Icon";
 const NAV: { page: Location["page"]; label: string; to: string; icon: string; feature?: Feature }[] = [
   { page: "home", label: "Home", to: "/", icon: "sun" },
   { page: "play", label: "Play", to: "/play", icon: "sparkles", feature: "games" },
-  { page: "mave", label: "Mini Mave", to: "/mave", icon: "smile" },
+  { page: "mave", label: "Boss", to: "/mave", icon: "smile" },
   { page: "surprises", label: "Surprises", to: "/surprises", icon: "gift", feature: "surprises" },
   { page: "thoughts", label: "Little Thoughts", to: "/thoughts", icon: "book", feature: "thoughts" },
   { page: "music", label: "Music Corner", to: "/music", icon: "music", feature: "music" },
@@ -137,7 +137,7 @@ export function TopNav({ loc }: { loc: Location }) {
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: reducedMotion(prefs) ? 0 : 0.18 }}
           >
-            {[...nav, { page: "settings" as const, label: "Settings & privacy", to: "/settings" }, { page: "about" as const, label: "About Maverick", to: "/about" }].map((n) => (
+            {[...nav, { page: "settings" as const, label: "Settings & privacy", to: "/settings" }, { page: "about" as const, label: "About Boss", to: "/about" }].map((n) => (
               <a
                 key={n.page}
                 href={n.to}
@@ -173,7 +173,7 @@ export function BottomNav({ loc }: { loc: Location }) {
     ...nav.filter((n) => !primaryIds.includes(n.page)),
     ...(site.has("moments") ? [{ page: "moments" as const, label: "Little Moments", to: "/moments", icon: "sun" }] : []),
     { page: "settings" as const, label: "Settings & privacy", to: "/settings", icon: "gear" },
-    { page: "about" as const, label: "About Maverick", to: "/about", icon: "smile" },
+    { page: "about" as const, label: "About Boss", to: "/about", icon: "smile" },
   ];
 
   const isSecondaryActive = secondary.some((s) => s.page === loc.page);
@@ -240,7 +240,7 @@ export function Footer() {
         </div>
         <nav aria-label="Footer" className="footer-links">
           <a href="/about" onClick={(e) => onLink(e, "/about")}>
-            About Maverick
+            About Boss
           </a>
           <a href="/settings" onClick={(e) => onLink(e, "/settings")}>
             Settings & privacy
@@ -250,7 +250,7 @@ export function Footer() {
           </a>
         </nav>
         <p className="footer-fine">
-          Maverick is an AI character inspired by a real person — not that person, and no one is reading along live. Thoughts are credited to their
+          Boss is an AI character inspired by Rohith Reddy (Mave) — not him, and no one is reading along live. Thoughts are credited to their
           real authors, or marked as original.
         </p>
       </div>
