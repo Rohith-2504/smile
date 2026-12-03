@@ -123,7 +123,7 @@ async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 10_000)
     const r = await fetch(path, {
       ...init,
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json", ...(init.headers ?? {}) },
+      headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "1", ...(init.headers ?? {}) },
       signal: ctrl.signal,
     });
     if (r.status === 204) return undefined as T;
@@ -261,7 +261,7 @@ export async function streamChat(o: ChatOptions, h: ChatHandlers, signal: AbortS
     r = await fetch("/api/chat", {
       method: "POST",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "1" },
       body: JSON.stringify({
         sessionId: o.sessionId,
         messages: o.messages,

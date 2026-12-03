@@ -22,7 +22,7 @@ async function call<T>(path: string, init: RequestInit = {}, quiet401 = false): 
       ...init,
       credentials: "same-origin",
       cache: "no-store",
-      headers: { "Content-Type": "application/json", "X-Smile-Admin": "1", ...(init.headers ?? {}) },
+      headers: { "Content-Type": "application/json", "X-Smile-Admin": "1", "ngrok-skip-browser-warning": "1", ...(init.headers ?? {}) },
       signal: ctrl.signal,
     });
   } catch {

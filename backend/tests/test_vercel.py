@@ -55,7 +55,10 @@ def test_vercel_json_is_consistent():
         assert (ROOT / svc["root"]).is_dir(), name
     for forbidden in ("functions", "installCommand", "buildCommand", "devCommand", "ignoreCommand", "outputDirectory", "framework"):
         assert forbidden not in conf, forbidden
-    assert all(r["destination"]["service"] in services for r in rewrites)
+    # /api goes to the backend: either the api service, or the owner's PC through the ngrok tunnel (local XAMPP MySQL)
+    for r in rewrites:
+        d = r["destination"]
+        assert (isinstance(d, dict) and d["service"] in services) or (r["source"] == "/api/(.*)" and d.startswith("https://") and d.endswith("/api/$1"))
     assert rewrites[0]["source"] == "/api/(.*)" and rewrites[-1]["source"] == "/(.*)"  # most specific first, catch-all last
     # the /me service is built with base "/me/" so its files live under /me
     vite = (ROOT / services["me"]["root"] / "vite.config.ts").read_text(encoding="utf-8")

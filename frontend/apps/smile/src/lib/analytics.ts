@@ -20,11 +20,14 @@ export function blocked(): boolean {
 function flush(beacon = false): void {
   if (!queue.length) return;
   const body = JSON.stringify({ sessionId: SESSION, events: queue.splice(0, 20) });
-  if (beacon && navigator.sendBeacon) {
-    navigator.sendBeacon("/api/events", new Blob([body], { type: "application/json" }));
-    return;
-  }
-  fetch("/api/events", { method: "POST", headers: { "Content-Type": "application/json" }, body, credentials: "same-origin", keepalive: true }).catch(() => {
+  void beacon; // fetch with keepalive also survives page unload, and (unlike sendBeacon) can send the tunnel header
+  fetch("/api/events", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "1" },
+    body,
+    credentials: "same-origin",
+    keepalive: true,
+  }).catch(() => {
     /* analytics must never break the experience */
   });
 }
