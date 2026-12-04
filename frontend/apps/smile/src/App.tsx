@@ -11,6 +11,7 @@ import { reducedMotion, usePrefs } from "./lib/prefs";
 import { useLocation } from "./lib/router";
 import {
   AboutLazy,
+  BookRohithLazy,
   LittleWorldLazy,
   MiniMaveLazy,
   MomentsLazy,
@@ -39,6 +40,7 @@ const TITLES: Record<string, string> = {
   world: "My Little World · Smile ✿",
   settings: "Settings & privacy · Smile ✿",
   about: "About Boss · Smile ✿",
+  "book-rohith": "Book Rohith for a Day · Smile ✿",
 };
 
 function RouteFallback() {
@@ -117,6 +119,8 @@ function Shell() {
         return <SettingsLazy />;
       case "about":
         return <AboutLazy />;
+      case "book-rohith":
+        return <BookRohithLazy />;
       default:
         return <Home />;
     }

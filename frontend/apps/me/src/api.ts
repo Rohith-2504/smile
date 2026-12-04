@@ -158,7 +158,67 @@ export interface SessionInfo {
   passwordChangedAt: string | null;
 }
 
+export interface BookingSettings {
+  enabled: boolean;
+  restricted: boolean;
+  authorizedName: string;
+  restrictedMessage: string;
+  unavailableMessage: string;
+  updatedAt: string | null;
+  defaults?: { authorizedName: string; restrictedMessage: string; unavailableMessage: string };
+}
+export interface EmailSettings {
+  host: string;
+  port: number;
+  username: string;
+  encryption: "starttls" | "ssl" | "none";
+  senderEmail: string;
+  senderName: string;
+  passwordSet: boolean;
+  configured: boolean;
+  lastTestOkAt: string | null;
+  lastError: string | null;
+  updatedAt: string | null;
+  recipient: string;
+}
+export interface Booking {
+  id: number;
+  reference: string;
+  name: string;
+  email: string;
+  contact: string;
+  subject: string;
+  description: string;
+  category: string;
+  preferredDate: string;
+  preferredTime: string;
+  location: string;
+  submissionStatus: "sending" | "sent" | "failed";
+  ownerStatus: "new" | "reviewed" | "accepted" | "declined";
+  ownerNote: string;
+  emailError: string | null;
+  createdAt: string;
+  sentAt: string | null;
+  attachments: { id?: number; filename: string; contentType: string; size: number }[];
+}
+export interface BookingList {
+  counts: { total: number; new: number; pending: number; reviewed: number; accepted: number; declined: number };
+  items: Booking[];
+}
+
 export const api = {
+  bookingSettings: () => call<BookingSettings>("/settings/booking"),
+  saveBookingSettings: (b: Pick<BookingSettings, "enabled" | "restricted" | "authorizedName" | "restrictedMessage" | "unavailableMessage">) =>
+    call<BookingSettings>("/settings/booking", { method: "PUT", body: JSON.stringify(b) }),
+  emailSettings: () => call<EmailSettings>("/settings/email"),
+  saveEmailSettings: (b: Omit<EmailSettings, "passwordSet" | "configured" | "lastTestOkAt" | "lastError" | "updatedAt" | "recipient"> & { password: string }) =>
+    call<EmailSettings>("/settings/email", { method: "PUT", body: JSON.stringify(b) }),
+  testEmailConnection: () => post<EmailSettings & { ok: true }>("/settings/email/test-connection"),
+  sendTestEmail: () => post<EmailSettings & { ok: true; sentTo: string }>("/settings/email/send-test"),
+  bookings: (status = "") => call<BookingList>(`/bookings${status ? `?status=${status}` : ""}`),
+  booking: (id: number) => call<Booking>(`/bookings/${id}`),
+  updateBooking: (id: number, b: { ownerStatus?: Booking["ownerStatus"]; ownerNote?: string }) => post<Booking>(`/bookings/${id}`, b),
+  resendBooking: (id: number) => post<Booking>(`/bookings/${id}/resend`),
   boot: () => call<OwnerStatus & { authenticated: boolean }>("/boot", {}, true),
   status: () => call<OwnerStatus>("/status", {}, true),
   login: (b: { password: string; code?: string; recoveryCode?: string }) =>

@@ -1897,3 +1897,21 @@ fieldset.attrib legend {
     opacity: 0.78;
   }
 }
+
+/* ---- bookings */
+.booking-list { display: grid; gap: 12px; }
+.booking-head { all: unset; cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; width: 100%; }
+.booking-head:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 8px; }
+.booking-title { font-weight: 650; flex: 1 1 220px; }
+.booking-detail { display: grid; gap: 14px; margin-top: 14px; }
+.booking-desc { white-space: pre-wrap; line-height: 1.55; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, currentColor 5%, transparent); margin: 0; }
+.booking-files { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.booking-files figure { margin: 0; }
+.booking-files img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; display: block; }
+.booking-files figcaption { font-size: 12px; opacity: 0.75; margin-top: 4px; word-break: break-all; }
+.pill.status-new { background: #fde7c7; color: #6b4300; }
+.pill.status-reviewed { background: #e3e8ff; color: #2c3a8c; }
+.pill.status-accepted { background: #d8f3e1; color: #19603a; }
+.pill.status-declined { background: #f6dede; color: #7c2323; }
+.small.good { color: #19603a; }
+.small.bad { color: #a12b2b; }

@@ -11,8 +11,8 @@ from pathlib import Path
 
 def _load_dotenv() -> None:
     """Load backend/.env if present (skipped under pytest so tests run isolated)."""
-    if os.environ.get("PYTEST_CURRENT_TEST") or "pytest" in sys.modules:
-        return
+    if os.environ.get("PYTEST_CURRENT_TEST") or "pytest" in sys.modules or os.environ.get("SMILE_SKIP_DOTENV"):
+        return  # tests and the browser tests run isolated from the developer's .env
     env_file = Path(__file__).resolve().parents[1] / ".env"
     if not env_file.is_file():
         return

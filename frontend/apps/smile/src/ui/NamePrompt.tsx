@@ -14,7 +14,8 @@ export function NamePrompt({ onSaved }: { onSaved?: (name: string) => void }) {
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!profile.loaded || profile.name || wasAsked()) return;
+    // the booking desk asks for a name itself — never ask twice there
+    if (!profile.loaded || profile.name || wasAsked() || location.pathname.startsWith("/book-rohith")) return;
     const t = setTimeout(() => setOpen(true), 900); // let the page settle first
     return () => clearTimeout(t);
   }, [profile.loaded, profile.name]);

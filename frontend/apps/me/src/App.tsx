@@ -9,10 +9,19 @@ import { ConsentPage, ErrorsPage, MemoryPage, SystemPage } from "./sections/Oper
 import { NamesPage } from "./sections/Names";
 import { KnowledgePage, PlansPage } from "./sections/PlansKnowledge";
 import { SecurityPage } from "./sections/Security";
+import { BookingSettingsPage, BookingsPage, EmailSettingsPage } from "./sections/Bookings";
 import { StepUpProvider } from "./ui";
 
 type Section = { id: string; label: string; ranged?: boolean; fullBleed?: boolean; render: (days: number) => ReactNode };
 const GROUPS: { label: string; items: Section[] }[] = [
+  {
+    label: "Bookings",
+    items: [
+      { id: "bookings", label: "Booking requests", render: () => <BookingsPage /> },
+      { id: "settings/booking", label: "Booking settings", render: () => <BookingSettingsPage /> },
+      { id: "settings/email", label: "Email (SMTP)", render: () => <EmailSettingsPage /> },
+    ],
+  },
   {
     label: "Analytics",
     items: [
@@ -60,6 +69,12 @@ const GROUPS: { label: string; items: Section[] }[] = [
   },
 ];
 const ALL = GROUPS.flatMap((g) => g.items);
+
+// /me/settings/booking and /me/settings/email open the matching sections (the dashboard uses #/ routes)
+{
+  const m = location.pathname.match(/^\/me\/(settings\/(?:booking|email)|bookings)\/?$/);
+  if (m) history.replaceState(null, "", `/me/#/${m[1]}`);
+}
 const RANGES = [7, 30, 90];
 
 function store(key: string, value?: string): string | null {

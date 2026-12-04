@@ -17,6 +17,7 @@ const NAV: { page: Location["page"]; label: string; to: string; icon: string; fe
   { page: "thoughts", label: "Little Thoughts", to: "/thoughts", icon: "book", feature: "thoughts" },
   { page: "music", label: "Music Corner", to: "/music", icon: "music", feature: "music" },
   { page: "world", label: "My Little World", to: "/world", icon: "flower", feature: "character" },
+  { page: "book-rohith", label: "Book the Boss", to: "/book-rohith", icon: "mail" },
 ];
 
 /** Nav entries for the features that are switched on (Maverick shows if chat or his 3D self is available). */

@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import db, maintenance
@@ -20,7 +20,7 @@ from .admin import routes as admin_routes
 from .admin.gate import gate_middleware
 from .config import settings
 from .web import mount_website
-from .routes import chat, events, experience, history, library, plans, privacy, profile, thoughts
+from .routes import bookings, chat, events, experience, history, library, plans, privacy, profile, thoughts
 from .services import ai, rag
 
 _REQ_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,32}$")
@@ -154,12 +154,20 @@ app.include_router(thoughts.router)
 app.include_router(library.router)
 app.include_router(privacy.router)
 app.include_router(profile.router)
+app.include_router(bookings.router)
+app.include_router(bookings.owner)
 app.include_router(events.router)
 app.include_router(admin_routes.router)
 app.include_router(admin_manage.router)
 
 # The built owner dashboard (frontend/apps/me) is served here, behind the same IP gate.
 if settings.admin_static_dir.is_dir():
+    # deep links into the dashboard (/me/settings/booking, /me/settings/email, /me/bookings) open its page
+    @app.get("/me/settings/{section}", include_in_schema=False)
+    @app.get("/me/bookings", include_in_schema=False)
+    def me_deep_link(section: str = "") -> FileResponse:
+        return FileResponse(settings.admin_static_dir / "index.html", media_type="text/html")
+
     app.mount("/me", StaticFiles(directory=settings.admin_static_dir, html=True), name="me")
 
 # The built visitor website (frontend/apps/smile/dist) at / — registered last so /api and /me take precedence.

@@ -3439,3 +3439,59 @@ main {
     min-height: 260px;
   }
 }
+
+/* ---------------------------------------------------------------- Book Rohith / Boss for a Day */
+.book { max-width: 860px; margin: 0 auto; padding-bottom: 48px; }
+.book-hero { text-align: center; padding: 28px 8px 8px; }
+.book-hero .display { margin: 6px 0 10px; letter-spacing: -0.01em; }
+.book-wink { color: var(--rose-deep); font-weight: 600; margin: 8px 0 0; }
+.book-ideas { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 18px 0 22px; }
+.book-idea { background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: 0.9rem; box-shadow: var(--shadow); }
+.book-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-lift); padding: 26px; }
+.book-skeleton { min-height: 220px; background: linear-gradient(100deg, var(--card) 40%, var(--line) 50%, var(--card) 60%) 0 0 / 200% 100%; animation: book-shimmer 1.4s linear infinite; }
+@keyframes book-shimmer { to { background-position: -200% 0; } }
+.book-emoji { font-size: 2.2rem; line-height: 1; }
+.book-emoji.big { font-size: 3.4rem; }
+.book-gate, .book-closed, .book-done { max-width: 480px; margin: 0 auto; display: grid; gap: 14px; text-align: center; justify-items: center; }
+.book-gate .book-field { width: 100%; text-align: left; }
+.book-nope { background: var(--peach-wash); color: var(--ink); border-radius: var(--radius-sm); padding: 10px 14px; margin: 0; font-weight: 600; }
+.book-form { display: grid; gap: 18px; }
+.book-form fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 12px; }
+.book-form legend { font-family: var(--font-serif, inherit); font-size: 1.15rem; font-weight: 650; margin-bottom: 6px; padding: 0; }
+.book-hello { margin: 0; }
+.book-field { display: grid; gap: 6px; font-size: 0.95rem; }
+.book-field > span { font-weight: 600; }
+.book-field .input { width: 100%; transition: border-color 0.15s, box-shadow 0.15s; }
+.book-field .input:focus-visible { box-shadow: 0 0 0 3px var(--lavender-wash); }
+.book-field [aria-invalid="true"] { border-color: var(--rose-deep); }
+.book-field textarea.input { resize: vertical; min-height: 120px; }
+.book-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.book-grid.three { grid-template-columns: 1fr 1fr 1.4fr; }
+.book-cats { display: flex; flex-wrap: wrap; gap: 8px; }
+.book-drop { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border: 2px dashed var(--line-2); border-radius: var(--radius); padding: 14px; background: var(--bg, transparent); }
+.book-drop input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.book-drop:focus-within { border-color: var(--lavender-deep); }
+.book-thumbs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.book-thumbs li { position: relative; display: grid; gap: 2px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px; }
+.book-thumbs img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; }
+.book-thumbs .small { word-break: break-all; }
+.book-thumbs .icon-btn { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; background: rgba(255, 255, 255, 0.92); }
+.book-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.book-privacy { margin: 0; }
+.book-warn { background: var(--peach-wash); border-radius: var(--radius-sm); padding: 10px 14px; margin: 0; }
+.book-progress { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.book-progress span { display: block; height: 100%; background: linear-gradient(90deg, var(--rose), var(--lavender)); transition: width 0.2s; }
+.book-submit { justify-self: start; }
+.book-receipt { display: grid; gap: 8px; width: 100%; margin: 4px 0; text-align: left; background: var(--rose-wash); border-radius: var(--radius); padding: 14px 16px; }
+.book-receipt div { display: grid; grid-template-columns: 96px 1fr; gap: 10px; }
+.book-receipt dt { color: var(--ink-2); font-size: 0.9rem; }
+.book-receipt dd { margin: 0; }
+@media (max-width: 640px) {
+  .book-card { padding: 18px 16px; border-radius: var(--radius); }
+  .book-grid, .book-grid.three { grid-template-columns: 1fr; }
+  .book-submit { justify-self: stretch; }
+  .book-ideas { justify-content: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .book-skeleton { animation: none; }
+}
