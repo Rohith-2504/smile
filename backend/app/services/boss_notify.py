@@ -114,6 +114,59 @@ def send_notification(name: str, messages: list[dict]) -> None:
     bk._put({_cooldown_key(name): datetime.now(timezone.utc).isoformat(timespec="seconds")})
 
 
+PLAN_COOLDOWN = timedelta(seconds=60)
+
+
+def plan_email(name: str, plan: dict) -> EmailMessage:
+    """'Notify Boss about this plan' — the plan the visitor reviewed and confirmed in the chat."""
+    owner = _cfg()["ownerName"]
+    e = html.escape
+    when = datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%a, %d %b %Y · %I:%M %p IST")
+    rows = [("Plan", plan.get("title")), ("Activity", plan.get("activity")), ("Date", plan.get("proposedDate")),
+            ("Time", plan.get("proposedTime")), ("Where", plan.get("location")), ("Notes", plan.get("notes")),
+            ("Their message", plan.get("visitorMessage")), ("Sent", when)]
+    rows = [(k, bk._one_line(v or "", 300)) for k, v in rows if (v or "").strip()]
+    site = bk._site_url()
+    msg = EmailMessage()
+    msg["Subject"] = f"[Smile] {bk._one_line(name, 60)} has a plan for you: {bk._one_line(plan.get('title') or '', 80)}"
+    text = [f"Hey {owner}!", "", f"{name} made a plan with the bunny on Smile and asked me to let you know.", ""]
+    text += [f"{k}: {v}" for k, v in rows]
+    if site:
+        text += ["", f"Open your dashboard: {site}/me"]
+    msg.set_content("\n".join(text))
+    cells = "".join(f'<div style="font-size:13px;color:{bk._MUTED};margin-top:8px">{e(k)}</div><div style="font-weight:700">{e(v)}</div>' for k, v in rows)
+    button = (f'<p style="margin:22px 0 4px"><a href="{e(site, quote=True)}/me" style="display:inline-block;background:{bk._BROWN};color:#fff;'
+              f'text-decoration:none;font-weight:700;padding:12px 26px;border-radius:999px">Open your dashboard</a></p>' if site else "")
+    msg.add_alternative(f"""<!doctype html><html><body style="margin:0;padding:24px 12px;background:{bk._CREAM}">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center">
+<table role="presentation" width="560" cellspacing="0" cellpadding="0" style="max-width:560px;width:100%;background:{bk._PAPER};border-radius:18px;border:1px solid #ecd9c4">
+<tr><td style="padding:26px 30px;font-family:{bk._SANS};color:{bk._INK};font-size:15.5px;line-height:1.6">
+  <div style="font-family:{bk._HAND};font-size:30px;color:{bk._INK}">Smile <span style="color:{bk._ORANGE}">♡</span></div>
+  <p style="font-size:20px;font-weight:800;margin:14px 0 6px">Hey {e(owner)}! 👋</p>
+  <p style="margin:0 0 14px"><b>{e(name)}</b> made a plan with the bunny and asked me to let you know.</p>
+  <table role="presentation" cellspacing="0" cellpadding="0" style="width:100%;background:#f8e3cf;border-radius:12px"><tr><td style="padding:6px 16px 14px">{cells}</td></tr></table>
+  {button}
+</td></tr></table></td></tr></table></body></html>""", subtype="html")
+    return msg
+
+
+def send_plan(name: str, plan: dict) -> None:
+    """Email a confirmed plan to the owner. Raises booking.EmailError."""
+    bk.send(plan_email(name, plan))
+
+
+def plan_recently_sent(name: str) -> bool:
+    last = bk._get_many("plannotify.").get("plannotify." + _cooldown_key(name).split(".", 1)[1])
+    try:
+        return bool(last) and datetime.now(timezone.utc) - datetime.fromisoformat(last) < PLAN_COOLDOWN
+    except ValueError:
+        return False
+
+
+def mark_plan_sent(name: str) -> None:
+    bk._put({"plannotify." + _cooldown_key(name).split(".", 1)[1]: datetime.now(timezone.utc).isoformat(timespec="seconds")})
+
+
 def reply_for(name: str | None, messages: list[dict]) -> tuple[str, str, list[str]] | None:
     """Decide whether this turn is part of the notify flow (without sending anything yet).
 

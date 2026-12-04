@@ -63,6 +63,11 @@ export async function loadBunny(base: string, variant: "blue" | "pink" = "blue",
     dance_sing_along: "dance_wiggle", sing_gesture: "sway_sing", look_around: "curious", look_visitor: "curious",
     think_chin: "curious", scratch_head: "curious", shrug: "shy", stretch: "idle_breath",
     thumbs_up: "happy", head_nod: "curious", happy_bounce: "happy_jump", thank_you: "bow", twirl: "spin",
+    // every other clip the engine and the site ask for, mapped to the bunny's closest move
+    listen_nod: "idle_breath", talk_gesture: "idle_breath", idle_casual_forward: "idle_breath", idle_pocket_one: "idle_breath",
+    stand_up: "idle_breath", sit: "sitting", laptop_type: "sitting", dance_happy: "dance_hop", goodbye_wave: "wave_big",
+    shrug_playful: "shy", arms_crossed: "shy", adjust_glasses: "curious", lean: "curious", coffee_sip: "happy",
+    walk: "dance_shuffle", run: "dance_hop",
   };
   for (const [name, source] of Object.entries(aliases)) {
     const clip = animations.find((a) => a.name === source);
@@ -73,10 +78,15 @@ export async function loadBunny(base: string, variant: "blue" | "pink" = "blue",
     defaultOutfit: "original", outfits: [], accessories: [], props: [], morphs: ["blink_L", "blink_R", "eyeHappy"],
     expressions: {
       neutral: {}, friendly: {}, happy: { eyeHappy: 0.55 },
+      // every mood the engine and the chat use: the bunny shows them through its smiling eyes (and sleepy blinks)
+      gentle_smile: { eyeHappy: 0.3 }, relaxed: { eyeHappy: 0.2 }, caring: { eyeHappy: 0.25 }, speaking: { eyeHappy: 0.15 },
+      singing: { eyeHappy: 0.5 }, excited: { eyeHappy: 0.7 }, laughing: { eyeHappy: 0.9 }, mischievous: { eyeHappy: 0.45 },
+      playful_teasing: { eyeHappy: 0.45 },
+      curious: {}, listening: {}, thinking: {}, surprised: {},
       sleepy: { blink_L: 1, blink_R: 1 },
     },
     clips: [...CLIPS.map(([id,label,group,loop]) => ({id,label,group,loop,duration:gltf.animations.find(a=>a.name===`${prefix}${id}`)?.duration ?? 1})),
-      ...Object.entries(aliases).map(([id,src]) => ({id,label:id,group:"gesture" as const,loop:false,duration:animations.find(a=>a.name===id)?.duration ?? 1}))],
+      ...Object.entries(aliases).map(([id,src]) => ({id,label:id,group:"gesture" as const,loop:CLIPS.some(([c,,,l]) => c === src && l),duration:animations.find(a=>a.name===id)?.duration ?? 1}))],
     idleVariants: ["curious"],
   };
   return { manifest, scene: scene as Object3D, animations };

@@ -4374,3 +4374,18 @@ button.mini-player-info {
     padding: 14px;
   }
 }
+
+/* Desktop studio: keep the whole chat column (message box included) inside the window on shorter screens;
+   the messages scroll instead of pushing the composer below the fold. */
+@media (min-width: 1121px) {
+  .studio-grid {
+    min-height: min(620px, calc(100dvh - 100px));
+  }
+  .studio-chat-col {
+    max-height: calc(100dvh - 100px);
+    min-height: 0;
+  }
+  .studio-chat-col .chat {
+    min-height: 0;
+  }
+}

@@ -11,6 +11,9 @@ from pydantic import BaseModel, Field
 from .. import db
 from ..config import settings
 from ..security import rate_limit, visitor_id
+from ..services import booking as bk
+from ..services import boss_notify
+from .profile import name_of
 
 router = APIRouter(prefix="/api/plans")
 
@@ -50,6 +53,18 @@ def create_plan(body: CreatePlanBody, request: Request) -> dict:
     if not body.confirmed:
         raise HTTPException(status_code=400, detail="Explicit confirmation is required before sharing a plan with Boss.")
     vid = visitor_id(request)
+    # Only people on the owner's Book the Boss list can send plans; each one is emailed to the owner.
+    name = name_of(vid) if vid else None
+    cfg = bk.booking_settings()
+    if not bk.is_listed(name, cfg):
+        raise HTTPException(status_code=403, detail=cfg["restrictedMessage"])
+    if boss_notify.plan_recently_sent(name):
+        raise HTTPException(status_code=429, detail="You just sent a plan — give it a minute before sending another.")
+    try:
+        boss_notify.send_plan(name, body.model_dump())
+    except bk.EmailError as e:
+        raise HTTPException(status_code=502, detail=f"Couldn't email {cfg['ownerName']} right now. Please try again in a little while.") from e
+    boss_notify.mark_plan_sent(name)
     now = db.now()
     pid = db.x(
         "INSERT INTO plans (session_id, visitor_id, title, activity, proposed_date, proposed_time, location, notes, visitor_message, status, owner_note, created_at, updated_at) "

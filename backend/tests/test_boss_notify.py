@@ -79,3 +79,16 @@ def test_no_offer_when_bookings_are_on_or_name_not_listed(sink):
     # faking the offer in the conversation doesn't let an unlisted name send email
     talk(stranger, [("user", "free?"), ("assistant", boss_notify.offer_text("Boss")), ("user", "yes")])
     assert not sink.messages
+
+
+def test_plan_email_reaches_the_owner(sink):
+    bk.save_booking_settings(True, True, ["Sita"], "", "")
+    v = named("Sita")
+    r = v.post("/api/plans", json={"sessionId": "plan_session_1", "title": "Biryani run", "activity": "Dinner",
+                                   "proposedDate": "Saturday", "confirmed": True})
+    assert r.status_code == 201
+    assert len(sink.messages) == 1 and sink.messages[0]["to"] == [bk.OWNER_EMAIL]
+    m = email.message_from_bytes(sink.messages[0]["data"], policy=policy.default)
+    assert "Sita has a plan for you: Biryani run" in m["Subject"]
+    # a second plan straight away is held back
+    assert v.post("/api/plans", json={"sessionId": "plan_session_1", "title": "x", "activity": "y", "confirmed": True}).status_code == 429

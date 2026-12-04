@@ -341,7 +341,11 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
             final_action = None if category else (frontend_action(parsed.animation, rule_action) if was_json else rule_action)
             final_anim = "idle" if category else (parsed.animation if was_json else (rule_action or "idle"))
             final_emotion = "caring" if category else (parsed.emotion if was_json else final_reaction)
-            plan_payload = parsed.plan.model_dump() if (was_json and parsed.plan and not category) else None
+            plan_payload = (
+                parsed.plan.model_dump()
+                if (was_json and parsed.plan and not category and _safe("plan list", lambda: bk.is_listed(name), False))
+                else None
+            )  # the "Notify Boss about this plan" card is only for people on the Book the Boss list
 
             yield _sse(
                 "done",

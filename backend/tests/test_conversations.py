@@ -136,6 +136,9 @@ def test_structured_reply_streams_text_and_validates_animation_and_plan(env):
     p, _ = gemini(reply(*chunks))
     ai.set_provider(p)
 
+    assert sse(chat(env, "Let's go for ice cream this weekend", sessionId="plan_sess_12345").text)[-1][1].get("plan") is None  # no name: no plan card
+    env.put("/api/profile", json={"name": "Anitha"})  # the plan card is only for names on the Book the Boss list
+    ai.set_provider(gemini(reply(*chunks))[0])
     events = sse(chat(env, "Let's go for ice cream this weekend", sessionId="plan_sess_12345").text)
     streamed_text = "".join(d["text"] for k, d in events if k == "delta")
     done = next(d for k, d in events if k == "done")
@@ -156,9 +159,17 @@ def test_unknown_animation_falls_back_to_idle():
 
 
 # ---------------------------------------------------------------- Plans confirmation & /me management
-def test_plan_requires_explicit_confirmation_and_owner_can_manage(env):
+def test_plan_requires_explicit_confirmation_and_owner_can_manage(env, monkeypatch):
+    from app.services import boss_notify
+
+    sent = []
+    monkeypatch.setattr(boss_notify, "send_plan", lambda name, plan: sent.append((name, plan["title"])))
     bad = env.post("/api/plans", json={"sessionId": "sess_plan_1234", "title": "Coffee", "activity": "Coffee", "confirmed": False})
     assert bad.status_code == 400
+    # only people on the Book the Boss list can send plans
+    env.put("/api/profile", json={"name": "Vikram"})
+    assert env.post("/api/plans", json={"sessionId": "sess_plan_1234", "title": "Coffee", "activity": "Coffee", "confirmed": True}).status_code == 403
+    env.put("/api/profile", json={"name": "Anitha"})  # the default authorized name
 
     ok = env.post(
         "/api/plans",
@@ -172,6 +183,7 @@ def test_plan_requires_explicit_confirmation_and_owner_can_manage(env):
         },
     )
     assert ok.status_code == 201
+    assert sent == [("Anitha", "Ice Cream Plan")]  # the owner is emailed
     pid = ok.json()["id"]
     assert ok.json()["status"] == "proposed"
 
