@@ -31,6 +31,7 @@ const STUDIO_ENVS: { id: StageEnv; label: string; icon: IconName; cls: string }[
   { id: "rainy", label: "Rainy", icon: "rain", cls: "env-rainy" },
   { id: "cafe", label: "Cafe", icon: "coffee", cls: "env-cafe" },
   { id: "garden", label: "Garden", icon: "garden", cls: "env-garden" },
+  { id: "picnic", label: "Picnic", icon: "backpack", cls: "env-garden" },
 ];
 
 const STUDIO_OUTFIT_STYLES: (OutfitStyleSpec & { label: string; scarf?: boolean })[] = [
@@ -249,7 +250,7 @@ export function Home() {
           <Icon name="flower" size={14} />
           <span>Environment</span>
         </div>
-        <div className="env-row-4">
+        <div className="env-row-5">
           {STUDIO_ENVS.map((e) => (
             <button
               key={e.id}

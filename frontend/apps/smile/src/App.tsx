@@ -164,7 +164,7 @@ function Shell() {
           </motion.div>
         </AnimatePresence>
       </main>
-      {loc.page !== "mave" && <Footer />}
+      {loc.page !== "mave" && loc.page !== "world" && <Footer />}
       <BottomNav loc={loc} />
       <MiniPlayer />
       <NamePrompt

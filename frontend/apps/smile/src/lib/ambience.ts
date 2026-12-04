@@ -45,6 +45,7 @@ const ENV_AUDIO: Record<StageEnv, { gain: number; freq: number; type: BiquadFilt
   cafe: { gain: 0.022, freq: 520, type: "lowpass" },
   garden: { gain: 0.024, freq: 720, type: "bandpass" },
   rainy: { gain: 0.055, freq: 1450, type: "bandpass" },
+  picnic: { gain: 0.025, freq: 820, type: "bandpass" },
 };
 
 export function syncEnvironmentAudio(env: StageEnv, enabled: boolean) {

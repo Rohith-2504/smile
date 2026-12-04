@@ -10,6 +10,7 @@ import {
   ORIGINAL_TRACKS,
   TELUGU_CATEGORIES,
   TELUGU_TRACKS,
+  FEATURED_SONGS,
   useMusic,
   type LocalTrack,
 } from "../lib/musicContext";
@@ -123,9 +124,9 @@ export function MusicCorner() {
     <div className="page music">
       <header className="page-hero">
         <p className="eyebrow">Music Corner</p>
-        <h1 className="display">Telugu-inspired melodies &amp; Boss originals.</h1>
+        <h1 className="display">Songs across Telugu, Kannada &amp; Hindi.</h1>
         <p className="lede">
-          100% locally hosted Smile Studio tracks — instant playback with zero ads, zero external embeds, and Boss dance &amp; singing sync.
+          Enjoy verified regional favorites alongside Smile Studio tracks, with Boss dance &amp; singing sync.
         </p>
       </header>
 
@@ -189,6 +190,32 @@ export function MusicCorner() {
           aria-label="Search local music library"
         />
       </div>
+
+      <section className="music-added-section" aria-labelledby="music-added-title">
+        <div className="music-added-heading">
+          <div><p className="eyebrow">New in the library</p><h2 id="music-added-title" className="serif">Songs we love</h2></div>
+          <span className="muted small">7 songs · verified versions</span>
+        </div>
+        <div className="music-song-grid">
+          {FEATURED_SONGS.map((song) => {
+            const unavailable = song.availability === "awaiting-audio";
+            const active = current?.id === song.id;
+            return (
+            <article className="music-song-card" key={song.id}>
+              <div className="music-song-art" style={{ background: song.accent }} aria-hidden="true">
+                <Icon name="music" size={25} /><span className="music-song-language">{song.language.toUpperCase()}</span>
+              </div>
+              <div className="music-song-info"><h3>{song.title}</h3><p>{song.artist}</p><span className="muted small">{song.subtitle}</span></div>
+              <div className="music-song-footer"><span className="music-awaiting">{unavailable ? `Awaiting audio · ${song.durationSec > 0 ? song.duration : "duration unverified"}` : active && playing ? "Now playing" : song.duration}</span>
+                <button type="button" className="btn small" disabled={unavailable} onClick={() => active ? togglePlay() : start(song)} aria-label={`${active && playing ? "Pause" : "Play"} ${song.title}`}>
+                  <Icon name={active && playing ? "pause" : "play"} size={14} /> {active && playing ? "Pause" : "Play"}
+                </button>
+              </div>
+            </article>
+            );
+          })}
+        </div>
+      </section>
 
       {viewMode === "browse" && !activePlaylist && (
         <div className="chips music-cats" role="group" aria-label="Filter by music category">
@@ -396,7 +423,7 @@ export function MusicCorner() {
             <>
               <div className="music-list-heading">
                 <Icon name="music" size={15} />
-                <span>Telugu-Inspired Melodies (Local)</span>
+                <span>Songs &amp; Melodies</span>
               </div>
               <div className="stack-tight">
                 {teluguList.length === 0 ? (
@@ -479,14 +506,17 @@ function TrackRow({
   onPlay: () => void;
   onFav: () => void;
 }) {
+  const unavailable = t.availability === "awaiting-audio";
   return (
     <div className={active ? "music-track-row active" : "music-track-row"}>
-      <button type="button" onClick={onPlay} className="music-track-btn">
+      <button type="button" onClick={onPlay} className="music-track-btn" disabled={unavailable}>
         <strong className="music-track-title">{t.title}</strong>
         <span className="muted small music-track-sub ui-num">
-          {t.mood} · {t.duration}
+          {t.artist} · {t.duration === "0:00" ? "Duration pending" : t.duration}
         </span>
       </button>
+      {unavailable && <span className="music-awaiting">Audio pending</span>}
+      {!unavailable && active && <span className="pill soft">Now playing</span>}
       <button type="button" className={fav ? "icon-btn on" : "icon-btn"} onClick={onFav} aria-label="Toggle favorite" aria-pressed={fav}>
         <Icon name="heart" size={14} filled={fav} />
       </button>

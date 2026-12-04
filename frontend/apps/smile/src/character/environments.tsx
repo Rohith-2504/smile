@@ -20,6 +20,7 @@ import {
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { StageEnv } from "./Stage";
+import { PicnicBackdrop, PicnicRealism, preloadPicnicBackdrop } from "./picnicRealism";
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement("canvas");
@@ -339,6 +340,8 @@ export async function preloadEnvironment(env: StageEnv): Promise<void> {
   } else if (env === "garden" || env === "rainy") {
     getGardenAssets(env === "rainy");
     await loadNormalizedGlb("/assets/environments/garden.glb", 5.2, true);
+  } else if (env === "picnic") {
+    preloadPicnicBackdrop();
   } else if (env === "cafe") {
     getCafeAssets();
   }
@@ -350,6 +353,7 @@ export function preloadIdleEnvironments(): void {
   if (_idlePreloaded || typeof window === "undefined") return;
   _idlePreloaded = true;
   const run = () => {
+    void preloadEnvironment("picnic");
     void preloadEnvironment("garden");
     void preloadEnvironment("cafe");
     void preloadEnvironment("room");
@@ -364,15 +368,24 @@ export function GlbEnvironment({
   targetSize,
   groundAtZero,
   position,
+  scale,
   tint,
+  onLoaded,
 }: {
   url: string;
   targetSize: number | null;
   groundAtZero?: boolean;
   position: [number, number, number];
+  scale?: [number, number, number];
   tint?: string;
+  onLoaded?: (root: Group) => void;
 }) {
   const [sceneObj, setSceneObj] = useState<Group | null>(null);
+  const loadedCb = useRef(onLoaded);
+  loadedCb.current = onLoaded;
+  useEffect(() => {
+    if (sceneObj) loadedCb.current?.(sceneObj);
+  }, [sceneObj]);
 
   useEffect(() => {
     let live = true;
@@ -404,7 +417,7 @@ export function GlbEnvironment({
 
   if (!sceneObj) return null;
   return (
-    <group position={position}>
+    <group position={position} scale={scale}>
       <primitive object={sceneObj} />
     </group>
   );
@@ -884,6 +897,7 @@ export function EnvironmentScene({ environment, animate = true }: { environment:
   const showRoom = environment === "room";
   const showCafe = environment === "cafe";
   const showGarden = environment === "garden" || environment === "rainy";
+  const showPicnic = environment === "picnic";
 
   return (
     <>
@@ -906,6 +920,14 @@ export function EnvironmentScene({ environment, animate = true }: { environment:
       {(visited.has("garden") || showGarden) && (
         <group visible={showGarden}>
           <GardenScene rainy={environment === "rainy"} animate={animate} active={showGarden} />
+        </group>
+      )}
+      {showPicnic && (
+        <group>
+          {/* the glade is a photo rendered in Blender (fast + realistic); the character is live in front of it */}
+          <PicnicBackdrop />
+          <PicnicRealism root={null} dome={false} />
+          <hemisphereLight args={["#e6f3ff", "#5d7a3c", 0.22]} />
         </group>
       )}
     </>

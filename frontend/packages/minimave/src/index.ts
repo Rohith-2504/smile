@@ -95,4 +95,5 @@ export function createMiniMave(): MiniMaveSource {
 export { OUTFITS, ACCESSORIES, PROPS, EXPRESSIONS, MORPHS };
 export { EXPRESSION_LABELS } from "./expressions";
 export { loadMiniMave } from "./matt";
+export { loadBunny } from "./bunny";
 export { MOMENTS } from "./moments";

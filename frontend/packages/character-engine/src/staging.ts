@@ -1,6 +1,6 @@
 import { Vector3 } from "three";
 
-export type StageEnvironmentId = "room" | "cafe" | "garden" | "rainy";
+export type StageEnvironmentId = "room" | "cafe" | "garden" | "rainy" | "picnic";
 
 export interface ObstacleBox {
   id: string;
@@ -53,8 +53,8 @@ export const CHARACTER_RADIUS_M = 0.28;
 export const ENVIRONMENT_STAGING: Record<StageEnvironmentId, EnvironmentStagingSpec> = {
   room: {
     id: "room",
-    // Open beige rug area left of the coffee table (table minX = 0.23) and comfortably forward of the sofa (sofa maxZ = -1.06)
-    anchor: [-0.62, 0, -0.18],
+    // Open rug area left of the coffee table and just forward of its footprint for the shorter bunny proportions.
+    anchor: [-0.85, 0, 0.35],
     yaw: 0.22,
     floorY: 0,
     defaultPose: "idle_breath",
@@ -175,6 +175,32 @@ export const ENVIRONMENT_STAGING: Record<StageEnvironmentId, EnvironmentStagingS
       { id: "tree_trunk", label: "Walnut tree trunk", minX: 1.32, maxX: 2.15, minZ: -2.85, maxZ: -2.05 },
       { id: "fence", label: "Garden fence", minX: -6, maxX: 6, minZ: -4.4, maxZ: -3.75 },
     ],
+  },
+  picnic: {
+    id: "picnic",
+    // Stand on the grass just left of the blanket in the rendered photo (blanket x −1.1…0.93, z −1…1 in
+    // web space). The picnic scene shows the character at 0.55 scale.
+    anchor: [1.17, 0, 0.35],
+    yaw: Math.PI,
+    floorY: 0,
+    defaultPose: "idle_breath",
+    poses: [
+      { id: "idle_breath", label: "Picnic pause", clip: "idle_breath" },
+      { id: "idle_casual_forward", label: "Casual pose", clip: "idle_casual_forward" },
+      { id: "look_around", label: "Look around", clip: "look_around" },
+      { id: "wave", label: "Say hello", clip: "wave" },
+      { id: "dance_groove", label: "Dance", clip: "dance_groove" },
+    ],
+    camera: {
+      azimuthDeg: 180,
+      elevationDeg: 5,
+      upperAzimuthDeg: 180,
+      upperElevationDeg: 2,
+      desktopMargin: 0.18,
+      mobileMargin: 0.2,
+      upperMargin: 0.1,
+    },
+    obstacles: [],
   },
 };
 

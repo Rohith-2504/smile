@@ -4,9 +4,10 @@ import { z } from "zod";
 import { detectIntent } from "@smile/character-engine";
 import { useHasCharacter, useMave } from "../character/MaveProvider";
 import { answering, react, thinking } from "../character/actions";
-import { api, streamChat, newSessionId, type Action, type ConversationSummary, type Mode, type PlanProposal, type Thought } from "../lib/api";
+import { api, ApiError, streamChat, newSessionId, type Action, type ConversationSummary, type Mode, type PlanProposal, type Thought } from "../lib/api";
 import { track } from "../lib/analytics";
 import { reducedMotion, setPrefs, usePrefs } from "../lib/prefs";
+import { loadProfile, saveName, useProfile } from "../lib/profile";
 import { onLink } from "../lib/router";
 import { Drawer } from "../ui/Chrome";
 import { CollectionBrowser } from "../ui/CollectionBrowser";
@@ -73,6 +74,10 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
   const hasChar = useHasCharacter();
   const starters = hasChar ? STARTERS : STARTERS.map((x) => (x === "Can you dance?" ? "Tell me a joke" : x));
   const prefs = usePrefs();
+  const profile = useProfile();
+  const [nameDraft, setNameDraft] = useState("");
+  const [nameBusy, setNameBusy] = useState(false);
+  const [nameError, setNameError] = useState("");
   const [bubbles, setBubbles] = useState<Bubble[]>(session.bubbles);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -293,6 +298,31 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
       /* clipboard blocked */
     }
   };
+  useEffect(() => {
+    void loadProfile();
+  }, []);
+
+  const needsName = profile.loaded && !profile.name;
+
+  const submitCompulsoryName = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = nameDraft.trim();
+    if (!cleaned || nameBusy) {
+      if (!cleaned) setNameError("Please enter your name to start chatting.");
+      return;
+    }
+    setNameBusy(true);
+    setNameError("");
+    try {
+      await saveName(cleaned);
+      setNameDraft("");
+    } catch (err) {
+      setNameError(err instanceof ApiError ? err.message : "Couldn't save your name — please try again.");
+    } finally {
+      setNameBusy(false);
+    }
+  };
+
   const toggleSpeak = (b: Bubble) => {
     if (!b.content) return;
     if (speakingId === b.id) {
@@ -507,7 +537,7 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
             </div>
           </div>
         )}
-        {bubbles.length === 0 && (
+        {bubbles.length === 0 && !needsName && (
           <div className="chat-empty">
             <p className="serif">Say hi to Boss</p>
             <p className="muted small">
@@ -525,6 +555,41 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
               ))}
             </div>
           </div>
+        )}
+        {needsName && (
+          <form className="chat-empty card" onSubmit={submitCompulsoryName} style={{ maxWidth: 360, margin: "18px auto", textAlign: "left" }}>
+            <p className="eyebrow">Before we chat</p>
+            <p className="serif" style={{ margin: "2px 0 6px" }}>What should I call you?</p>
+            <p className="muted small" style={{ margin: "0 0 12px" }}>
+              Please share your name or nickname to start chatting with Boss.
+            </p>
+            <div className="row">
+              <label className="sr-only" htmlFor="chat-name-gate">
+                Your name or nickname
+              </label>
+              <input
+                id="chat-name-gate"
+                className="input grow"
+                required
+                maxLength={40}
+                autoComplete="given-name"
+                placeholder="Your name or nickname"
+                value={nameDraft}
+                onChange={(e) => {
+                  setNameDraft(e.target.value);
+                  if (nameError) setNameError("");
+                }}
+              />
+              <button className="btn primary small" type="submit" disabled={nameBusy || !nameDraft.trim()}>
+                {nameBusy ? "Saving…" : "Continue"}
+              </button>
+            </div>
+            {nameError && (
+              <p className="error small" role="alert" style={{ marginTop: 8 }}>
+                {nameError}
+              </p>
+            )}
+          </form>
         )}
         {bubbles.length > 0 && (
           <div className="chat-date-divider" aria-hidden="true">
@@ -640,7 +705,7 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
         </button>
       )}
 
-      {!busy && (
+      {!busy && !needsName && (
         <div className="chat-suggestions" role="region" aria-label="Suggested prompts">
           {(replySuggestions.length
             ? [
@@ -678,6 +743,10 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
         className="composer"
         onSubmit={(e) => {
           e.preventDefault();
+          if (needsName) {
+            setComposerError("Please enter your name above first.");
+            return;
+          }
           void send(text);
         }}
       >
@@ -688,9 +757,10 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
           id="chat-input"
           ref={inputRef}
           value={text}
+          disabled={needsName}
           rows={1}
           maxLength={2000}
-          placeholder="Message Boss…"
+          placeholder={needsName ? "Enter your name above to start chatting…" : "Message Boss…"}
           onChange={(e) => {
             if (composerError) setComposerError(null);
             onType(e.target.value);

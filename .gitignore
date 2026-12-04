@@ -23,8 +23,21 @@ __pycache__/
 
 # ---- the 3D character: not in this repository yet (pushed separately once finished) ----
 # (leading "/" = only the top-level folder; the website's own code folders named "character" stay in git)
-# Model pipeline, reference photos, renders, exports and source dumps
-/character/
+# Model inputs stay local, while the reproducible build script and reports are tracked.
+/character/*
+!/character/tools/
+/character/tools/*
+!/character/tools/build_bunny.py
+!/character/tools/build_picnic_environment.py
+!/character/tools/render_picnic_backdrop.py
+!/character/tools/polish_picnic.mjs
+!/character/tools/to_webp.mjs
+!/character/sources/
+/character/sources/*
+!/character/sources/mini-bunny/
+/character/sources/mini-bunny/*
+!/character/sources/mini-bunny/ATTRIBUTION.md
+!/character/sources/mini-bunny/TECHNICAL-INSPECTION.md
 # Built character + prop models the website loads when present (committed so Vercel serves them)
 # frontend/apps/character-lab/public/assets/character/
 # Blender tooling used to build the character
@@ -46,3 +59,6 @@ dist-vercel/
 
 # browser-automation screenshots and logs (include character renders)
 .playwright-mcp/
+
+# local browser-test snapshots
+.playwright-cli/

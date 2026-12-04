@@ -16,7 +16,7 @@ export interface ExperienceState {
 
 const Ctx = createContext<ExperienceState | null>(null);
 
-const VALID_ENVS: readonly StageEnv[] = ["room", "cafe", "garden", "rainy"];
+const VALID_ENVS: readonly StageEnv[] = ["room", "cafe", "garden", "rainy", "picnic"];
 
 function initialEnv(): StageEnv {
   try {
@@ -25,7 +25,7 @@ function initialEnv(): StageEnv {
   } catch {
     /* ignore */
   }
-  return "room";
+  return "picnic"; // Picnic Grove is the default scene
 }
 
 function initialMood(): string {

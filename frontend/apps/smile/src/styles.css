@@ -2629,9 +2629,9 @@ main {
   border-color: var(--rose);
 }
 
-.env-row-4 {
+.env-row-5 {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 6px;
 }
 .env-tile {
@@ -3869,6 +3869,22 @@ textarea {
 .music-track-title {
   font-size: 0.92rem;
 }
+.music-added-section { margin: 20px 0 24px; }
+.music-added-heading { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.music-added-heading h2 { margin: 0; font-size: clamp(1.45rem, 3vw, 2rem); }
+.music-added-heading .eyebrow { margin: 0 0 3px; }
+.music-song-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; }
+.music-song-card { min-width: 0; overflow: hidden; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow-xs); }
+.music-song-art { position: relative; display: grid; place-items: center; height: 104px; border-radius: calc(var(--radius) - 5px); color: var(--ink-2); }
+.music-song-language { position: absolute; right: 9px; bottom: 8px; padding: 3px 7px; border-radius: 999px; background: rgba(255,255,255,.7); font-size: .67rem; letter-spacing: .08em; }
+.music-song-info { padding: 11px 2px 8px; min-height: 89px; }
+.music-song-info h3 { margin: 0 0 3px; font-size: 1rem; line-height: 1.25; }
+.music-song-info p { margin: 0 0 3px; color: var(--ink-2); font-size: .84rem; }
+.music-song-info .small { display: block; }
+.music-song-footer { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+.music-awaiting { color: var(--ink-2); font-size: .7rem; line-height: 1.2; }
+.music-track-btn:disabled { cursor: not-allowed; opacity: .78; }
+.music-song-footer .btn:disabled { opacity: .55; cursor: not-allowed; }
 
 .mini-meta {
   min-width: 0;
@@ -4089,5 +4105,254 @@ button.mini-player-info {
   }
   .music-track-list {
     max-height: none;
+  }
+  .music-added-heading { align-items: start; flex-direction: column; gap: 2px; }
+}
+
+/* Little World is a viewport scene; its persistent canvas sits behind the site navigation. */
+.app.page-world {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+.app.page-world main {
+  overflow: visible;
+}
+.app.page-world .page-transition-frame {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+.app.page-world .topnav {
+  background: rgba(255, 252, 248, 0.72);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+.world-immersive {
+  position: absolute;
+  inset: 0;
+  width: 100vw;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  isolation: isolate;
+  background: #e9dfd2;
+}
+.world-theme-room { background: #eadbca; }
+.world-theme-cafe { background: #e3d5c6; }
+.world-theme-garden { background: #b7d3ae; }
+.world-theme-rainy { background: #879ba0; }
+.world-theme-picnic { background: #405a3b; }
+.world-theme-picnic .world-heading { color: #fffaf0; text-shadow: 0 1px 18px rgba(24, 36, 24, 0.72); }
+.world-theme-picnic .world-heading p { color: rgba(255, 250, 240, 0.88); }
+.world-theme-picnic .world-environments { max-width: min(66vw, 800px); }
+.world-scene,
+.world-scene > .stage,
+.world-scene .stage-slot,
+.world-scene .persistent-stage-layer,
+.world-scene canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.world-scene { z-index: 0; }
+.world-overlay {
+  position: absolute;
+  z-index: 5;
+}
+.world-heading {
+  top: calc(var(--nav-h) + 18px);
+  left: clamp(18px, 4vw, 56px);
+  max-width: min(31rem, 42vw);
+  pointer-events: none;
+  color: #302a27;
+  text-shadow: 0 1px 18px rgba(255, 252, 248, 0.56);
+}
+.world-heading h1 {
+  margin: 5px 0 2px;
+  font: 500 clamp(1.45rem, 2.4vw, 2.2rem)/1.08 var(--serif);
+  letter-spacing: -0.025em;
+}
+.world-heading p {
+  max-width: 29rem;
+  margin: 0;
+  color: rgba(48, 42, 39, 0.78);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+.world-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #744d47;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.world-environments {
+  top: calc(var(--nav-h) + 22px);
+  right: clamp(16px, 3.5vw, 48px);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: min(58vw, 680px);
+  padding: 5px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  border-radius: 999px;
+  background: rgba(255, 252, 248, 0.66);
+  box-shadow: 0 8px 28px rgba(44, 39, 34, 0.08);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  scrollbar-width: none;
+}
+.world-environments::-webkit-scrollbar { display: none; }
+.world-environment {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #4d4540;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease, transform 180ms ease;
+}
+.world-environment:hover { background: rgba(255,255,255,.72); transform: translateY(-1px); }
+.world-environment.on {
+  color: #fffdfa;
+  background: #73564a;
+  box-shadow: 0 3px 10px rgba(62, 43, 34, 0.16);
+}
+.world-environment-short { display: none; }
+.world-actions {
+  right: clamp(18px, 4vw, 56px);
+  bottom: 26px;
+  display: flex;
+  align-items: flex-end;
+  gap: 9px;
+}
+.world-react,
+.world-atmospheres > summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 17px;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 999px;
+  color: #3d332e;
+  background: rgba(255, 252, 248, 0.82);
+  box-shadow: 0 8px 24px rgba(44, 39, 34, 0.1);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  font-weight: 600;
+  font-size: 0.85rem;
+  cursor: pointer;
+  list-style: none;
+}
+.world-react:hover,
+.world-atmospheres > summary:hover { background: #fffdfa; }
+.world-atmospheres { position: relative; }
+.world-atmospheres > summary::-webkit-details-marker { display: none; }
+.world-atmosphere-panel {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 12px);
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(62vh, 650px);
+  overflow: auto;
+  padding: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 22px;
+  background: rgba(255, 252, 248, 0.94);
+  box-shadow: 0 18px 54px rgba(44, 39, 34, 0.2);
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
+}
+.world-atmosphere-panel .band { padding-top: 0; }
+.world-atmosphere-panel .band-spaced { margin-top: 0; }
+.world-atmosphere-panel .collection-title,
+.world-atmosphere-panel .collection-subtitle { margin-top: 0; }
+
+@media (max-width: 900px) {
+  .world-heading { max-width: 35vw; }
+  .world-environments { max-width: 61vw; }
+  .world-environment { gap: 6px; padding-inline: 10px; }
+}
+@media (min-width: 641px) and (max-width: 768px) {
+  .world-heading { max-width: 70vw; }
+  .world-environments {
+    top: calc(var(--nav-h) + 102px);
+    left: 16px;
+    right: 16px;
+    max-width: none;
+  }
+  .world-environment-long { display: none; }
+  .world-environment-short { display: inline; }
+  .world-actions { bottom: calc(var(--bnav-h, 62px) + env(safe-area-inset-bottom, 0px) + 12px); }
+}
+@media (max-width: 640px) {
+  .world-heading {
+    top: calc(var(--nav-h) + 12px);
+    left: 16px;
+    right: 16px;
+    max-width: none;
+  }
+  .world-heading h1 { font-size: 1.45rem; }
+  .world-heading p { max-width: 24rem; font-size: 0.79rem; }
+  .world-environments {
+    top: calc(var(--nav-h) + 102px);
+    left: 12px;
+    right: 12px;
+    max-width: none;
+    justify-content: space-between;
+    gap: 2px;
+    padding: 4px;
+  }
+  .world-environment {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    gap: 5px;
+    padding-inline: 5px;
+    font-size: 0.75rem;
+  }
+  .world-environment-long { display: none; }
+  .world-environment-short { display: inline; }
+  .world-actions {
+    right: 14px;
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px) + 12px);
+    left: 14px;
+    justify-content: space-between;
+    gap: 7px;
+  }
+  .world-react,
+  .world-atmospheres > summary {
+    min-height: 46px;
+    padding-inline: 13px;
+    font-size: 0.8rem;
+  }
+  .world-atmosphere-panel {
+    left: 0;
+    width: min(460px, calc(100vw - 28px));
+    max-height: 55dvh;
+    padding: 14px;
   }
 }

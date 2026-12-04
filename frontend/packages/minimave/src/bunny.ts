@@ -1,0 +1,66 @@
+import { AnimationClip, Box3, Group, Vector3, type Object3D } from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import type { CharacterManifest, CharacterSource } from "@smile/character-engine";
+
+const CLIPS = [
+  ["idle_breath", "Idle", "core", true], ["greeting", "Greeting", "gesture", false],
+  ["happy", "Happy", "gesture", false], ["shy", "Shy", "gesture", false],
+  ["curious", "Curious", "gesture", false], ["sad", "Sad", "gesture", false],
+  ["dance", "Dance", "dance", true], ["sleep", "Sleep", "activity", true],
+  ["excited", "Excited", "gesture", false], ["sitting", "Sitting", "activity", false],
+] as const;
+
+export async function loadBunny(base: string, variant: "blue" | "pink" = "blue"): Promise<CharacterSource> {
+  const gltf = await new GLTFLoader().loadAsync(`${base}mini_bunny.glb`);
+  const prefix = variant === "blue" ? "B1_" : "B2_";
+  const index = variant === "blue" ? "bunny1" : "bunny2";
+  const selected = new Group(); selected.name = `mini_bunny_${variant}`;
+  for (const node of [...gltf.scene.children]) {
+    if (node.name.startsWith(index) || node.name.startsWith(prefix)) selected.add(node);
+  }
+  // The existing Smile engine contract looks up canonical Head/Neck names. Strip only the
+  // selected rig's variant prefix, and strip it from that variant's tracks as well.
+  selected.traverse((node) => { if (node.name.startsWith(prefix)) node.name = node.name.slice(prefix.length); });
+  // Source dimensions are about four times the Smile room scale; keep proportions and bring the bunny to ~2m tall.
+  selected.scale.setScalar(0.25);
+  // The two bunnies sit side by side in the source file. Centre the chosen one on its own origin (feet at
+  // y = 0) so every environment anchor is exactly where the bunny stands.
+  selected.updateMatrixWorld(true);
+  const bounds = new Box3().setFromObject(selected, true);
+  const centre = bounds.getCenter(new Vector3());
+  selected.position.set(-centre.x, -bounds.min.y, -centre.z);
+  const scene = new Group(); scene.name = "mini_bunny"; scene.add(selected);
+  const animations: AnimationClip[] = [];
+  for (const [id] of CLIPS) {
+    const clip = gltf.animations.find((a) => a.name === `${prefix}${id}`);
+    if (clip) {
+      const copy = clip.clone(); copy.name = id;
+      for (const track of copy.tracks) track.name = track.name.replaceAll(prefix, "");
+      animations.push(copy);
+    }
+  }
+  // Compatibility aliases keep the existing chat, music, and reaction UI on the same mixer.
+  const aliases: Record<string, string> = {
+    greet_wave: "greeting", wave: "greeting", celebrate: "excited", clap: "happy", laugh: "happy",
+    dance_groove: "dance", dance_bounce: "happy", sing_idle: "dance", sing_sway: "dance",
+    dance_sing_along: "dance", sing_gesture: "dance", look_around: "curious", look_visitor: "curious",
+    think_chin: "curious", scratch_head: "curious", shrug: "shy", stretch: "idle_breath",
+    thumbs_up: "happy", head_nod: "curious",
+  };
+  for (const [name, source] of Object.entries(aliases)) {
+    const clip = animations.find((a) => a.name === source);
+    if (clip) { const copy = clip.clone(); copy.name = name; animations.push(copy); }
+  }
+  const manifest: CharacterManifest = {
+    version: "1.0.0", character: "mini-bunny", glb: "assets/character/bunny/mini_bunny.glb",
+    defaultOutfit: "original", outfits: [], accessories: [], props: [], morphs: ["blink_L", "blink_R", "eyeHappy"],
+    expressions: {
+      neutral: {}, friendly: { eyeHappy: 0.25 }, happy: { eyeHappy: 0.65 },
+      sleepy: { blink_L: 1, blink_R: 1 },
+    },
+    clips: [...CLIPS.map(([id,label,group,loop]) => ({id,label,group,loop,duration:gltf.animations.find(a=>a.name===`${prefix}${id}`)?.duration ?? 1})),
+      ...Object.entries(aliases).map(([id,src]) => ({id,label:id,group:"gesture" as const,loop:false,duration:animations.find(a=>a.name===id)?.duration ?? 1}))],
+    idleVariants: ["curious"],
+  };
+  return { manifest, scene: scene as Object3D, animations };
+}

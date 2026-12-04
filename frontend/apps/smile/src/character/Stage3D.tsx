@@ -33,6 +33,7 @@ import {
 } from "@smile/character-engine";
 import { track } from "../lib/analytics";
 import { useSmileStore, type RenderQuality } from "../lib/store";
+import { applyPicnicCamera, clearPicnicCamera, PICNIC_CHARACTER_SCALE } from "./picnicRealism";
 import { Portrait, type Framing, type Part, type StageEnv } from "./Stage";
 import { disposeEnvironmentCaches, EnvironmentScene } from "./environments";
 
@@ -111,9 +112,12 @@ function Character({
     instance.root.traverse((o) => {
       if (!(o as Bone).isBone) return;
       if (!b.head && /(^|_)head$/i.test(o.name)) b.head = o as Bone;
-      if (/(^|_)(l|r)_hand$|^(left|right)hand$/i.test(o.name)) b.hands.push(o as Bone);
+      if (/(^|_)(l|r)_hand$|^(left|right)hand$/i.test(o.name) || /^Paw_[LR]$/i.test(o.name)) b.hands.push(o as Bone);
     });
     bones.current = b;
+    instance.root.traverse((o) => {
+      if ((o as Mesh).isMesh) (o as Mesh).castShadow = true;
+    });
     return () => {
       scene.environment = null;
       env.dispose();
@@ -129,8 +133,13 @@ function Character({
     while (dy > Math.PI) dy -= Math.PI * 2;
     while (dy < -Math.PI) dy += Math.PI * 2;
     instance.stage.rotation.y += dy * k;
+    const wantScale = environment === "picnic" ? PICNIC_CHARACTER_SCALE : 1;
+    const sc = instance.stage.scale.x + (wantScale - instance.stage.scale.x) * k;
+    if (Math.abs(sc - instance.stage.scale.x) > 1e-4) instance.stage.scale.setScalar(sc);
 
     if (shadowMesh.current) {
+      // the photo glade uses a real sun shadow instead of the soft blob
+      shadowMesh.current.visible = environment !== "picnic";
       shadowMesh.current.position.set(instance.stage.position.x, placement.floorY + 0.002, instance.stage.position.z);
       const lift = Math.max(0, instance.root.position.y);
       const scale = 1 + lift * 1.4;
@@ -176,6 +185,7 @@ function Character({
 function Framer({ instance, framing, environment }: { instance: CharacterInstance; framing: Framing; environment: StageEnv }) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const size = useThree((s) => s.size);
+  const scene = useThree((s) => s.scene);
   const st = useRef({
     bones: [] as Bone[],
     pads: null as Pads | null,
@@ -204,8 +214,8 @@ function Framer({ instance, framing, environment }: { instance: CharacterInstanc
   }, [framing]);
 
   useEffect(() => {
-    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__stage = { camera, st: st.current };
-  }, [camera]);
+    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__stage = { camera, scene, st: st.current };
+  }, [camera, scene]);
 
   useFrame((_, rawDt) => {
     const s = st.current;
@@ -217,8 +227,28 @@ function Framer({ instance, framing, environment }: { instance: CharacterInstanc
       s.clips = measureClipBounds(instance, s.bones, s.pads);
     }
 
+    if (framing === "world" && environment === "picnic") {
+      // The picnic glade is a photo rendered in Blender; the camera must match that render exactly so the
+      // character stands on the rendered grass in the right perspective (see picnicRealism.tsx).
+      applyPicnicCamera(camera, size.width / Math.max(1, size.height));
+      s.target.set(camera.position.x, camera.position.y, camera.position.z + 3);
+      s.first = false;
+      return;
+    }
+    clearPicnicCamera(camera);
+
     const region: Region = framing === "upper" ? "toWaist" : "all";
     regionBox(instance.root, s.bones, s.pads, region, s.box);
+    if (framing === "world" && environment === "picnic") {
+      // Keep the bunny in the same composition as the picnic surface and nearby chair/trees.
+      // A character-only fit puts the blanket outside the view because the supplied scene spans
+      // a much wider area than the existing compact environments.
+      s.box.min.x = Math.min(s.box.min.x, -1.25);
+      s.box.max.x = Math.max(s.box.max.x, 3.2);
+      s.box.min.z = Math.min(s.box.min.z, -0.8);
+      s.box.max.z = Math.max(s.box.max.z, 1.6);
+      s.box.max.y = Math.max(s.box.max.y, 1.65);
+    }
     const cb = region === "all" ? s.clips.get(instance.animation.current) : undefined;
     if (cb) {
       // Shift measured clip bounds by delta from measurement origin so camera tracks environment moves cleanly
@@ -257,8 +287,18 @@ function Framer({ instance, framing, environment }: { instance: CharacterInstanc
     }
 
     const aspect = size.width / Math.max(1, size.height);
-    const margin = framing === "upper" ? camSpec.upperMargin : aspect < 0.85 ? camSpec.mobileMargin : camSpec.desktopMargin;
-    const fit = fitFrame(s.smooth, s.dir, aspect, margin);
+    const margin = framing === "upper"
+      ? camSpec.upperMargin
+      : framing === "world"
+        ? environment === "picnic" ? 0.3 : 0.42
+        : aspect < 0.85 ? camSpec.mobileMargin : camSpec.desktopMargin;
+    const targetFov = framing === "world" ? 42 : FOV;
+    const nextFov = camera.fov + (targetFov - camera.fov) * (s.first ? 1 : 1 - Math.exp(-dt * 4));
+    if (Math.abs(camera.fov - nextFov) > 0.01) {
+      camera.fov = nextFov;
+      camera.updateProjectionMatrix();
+    }
+    const fit = fitFrame(s.smooth, s.dir, aspect, margin, camera.fov);
     if (!Number.isFinite(fit.dist) || !Number.isFinite(fit.center.y)) return;
     const k = s.first ? 1 : 1 - Math.exp(-dt * 4.5);
     s.dist += (fit.dist - s.dist) * k;
@@ -308,6 +348,7 @@ const ATMOS: Record<StageEnv, { hemiTop: Color; hemiBot: Color; hemiInt: number;
   cafe: { hemiTop: new Color("#ffe8ce"), hemiBot: new Color("#9f7c5d"), hemiInt: 0.68, keyCol: new Color("#ffe2be"), keyInt: 1.4, fogCol: new Color("#ead8c3"), fogNear: 7, fogFar: 18 },
   garden: { hemiTop: new Color("#d8ecff"), hemiBot: new Color("#5c7d48"), hemiInt: 0.78, keyCol: new Color("#fff5de"), keyInt: 1.55, fogCol: new Color("#dce8d6"), fogNear: 8, fogFar: 21 },
   rainy: { hemiTop: new Color("#b7cde0"), hemiBot: new Color("#4d6152"), hemiInt: 0.72, keyCol: new Color("#cfe0f2"), keyInt: 0.98, fogCol: new Color("#9ab0c4"), fogNear: 5, fogFar: 15 },
+  picnic: { hemiTop: new Color("#e6f3ff"), hemiBot: new Color("#5d7a3c"), hemiInt: 0.4, keyCol: new Color("#fff0cf"), keyInt: 0.5, fogCol: new Color("#d3e0e6"), fogNear: 20, fogFar: 75 },
 };
 
 /** Smoothly interpolates scene hemisphere light, directional key light, and depth fog across environment switches. */
@@ -368,7 +409,7 @@ function SmoothAtmosphere({ environment, quality }: { environment: StageEnv; qua
 export default function Stage3D({
   instance,
   framing,
-  environment = "room",
+  environment = "picnic",
   onPart,
   lookEnabled,
   envAnimate = true,
