@@ -1,4 +1,31 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  Activity,
+  AlertTriangle,
+  BookOpen,
+  CalendarCheck,
+  ChevronDown,
+  Compass,
+  Cpu,
+  Database,
+  Flower2,
+  Layers,
+  LayoutDashboard,
+  Lock,
+  Mail,
+  MessageSquare,
+  Music,
+  Search,
+  Settings,
+  ShieldCheck,
+  Shirt,
+  SlidersHorizontal,
+  Smile,
+  Sparkles,
+  Tag,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import { api, setUnauthorizedHandler, type SessionInfo } from "./api";
 import { Login } from "./Login";
 import { AudioPage, CharacterPage, ConversationsPage, FeaturesPage, OverviewPage, VisitorsPage, WardrobePage } from "./sections/Analytics";
@@ -12,59 +39,59 @@ import { SecurityPage } from "./sections/Security";
 import { BookingSettingsPage, BookingsPage, EmailSettingsPage } from "./sections/Bookings";
 import { StepUpProvider } from "./ui";
 
-type Section = { id: string; label: string; ranged?: boolean; fullBleed?: boolean; render: (days: number) => ReactNode };
-const GROUPS: { label: string; items: Section[] }[] = [
+type Section = { id: string; label: string; icon: LucideIcon; ranged?: boolean; fullBleed?: boolean; render: (days: number) => ReactNode };
+type NavGroup = { id: string; label: string; defaultOpen?: boolean; items: Section[] };
+
+const GROUPS: NavGroup[] = [
   {
-    label: "Bookings",
+    id: "workspace",
+    label: "Workspace",
+    defaultOpen: true,
     items: [
-      { id: "bookings", label: "Booking requests", render: () => <BookingsPage /> },
-      { id: "settings/booking", label: "Booking settings", render: () => <BookingSettingsPage /> },
-      { id: "settings/email", label: "Email (SMTP)", render: () => <EmailSettingsPage /> },
+      { id: "overview", label: "Overview", icon: LayoutDashboard, ranged: true, render: (d) => <OverviewPage days={d} /> },
+      { id: "conversations", label: "Messages", icon: MessageSquare, fullBleed: true, render: () => <ChatInboxPage /> },
+      { id: "bookings", label: "Booking requests", icon: CalendarCheck, render: () => <BookingsPage /> },
+      { id: "settings/email", label: "Email (SMTP)", icon: Mail, render: () => <EmailSettingsPage /> },
     ],
   },
   {
-    label: "Analytics",
+    id: "content",
+    label: "Content & Boss",
+    defaultOpen: true,
     items: [
-      { id: "overview", label: "Overview", ranged: true, render: (d) => <OverviewPage days={d} /> },
-      { id: "conversations", label: "Messages", fullBleed: true, render: () => <ChatInboxPage /> },
-      { id: "ai-metrics", label: "AI metrics", ranged: true, render: (d) => <ConversationsPage days={d} /> },
-      { id: "visitors", label: "Visitors & sessions", ranged: true, render: (d) => <VisitorsPage days={d} /> },
-      { id: "names", label: "Visitor names", render: () => <NamesPage /> },
-      { id: "features", label: "Features", ranged: true, render: (d) => <FeaturesPage days={d} /> },
-      { id: "character", label: "Character & animation", ranged: true, render: (d) => <CharacterPage days={d} /> },
-      { id: "wardrobe", label: "Wardrobe", ranged: true, render: (d) => <WardrobePage days={d} /> },
-      { id: "audio", label: "Audio & music", ranged: true, render: (d) => <AudioPage days={d} /> },
+      { id: "knowledge", label: "Knowledge Base (RAG)", icon: BookOpen, render: () => <KnowledgePage /> },
+      { id: "thoughts", label: "Thoughts & shayari", icon: Sparkles, render: () => <ThoughtsPage /> },
+      { id: "plans", label: "Plans (Notify Mave)", icon: Compass, render: () => <PlansPage /> },
+      { id: "site", label: "Site & character", icon: SlidersHorizontal, render: () => <SitePage /> },
     ],
   },
   {
-    label: "Content",
+    id: "insights",
+    label: "Insights",
+    defaultOpen: false,
     items: [
-      { id: "thoughts", label: "Thoughts & shayari", render: () => <ThoughtsPage /> },
-      { id: "knowledge", label: "Knowledge Base (RAG)", render: () => <KnowledgePage /> },
-      { id: "plans", label: "Plans (Notify Mave)", render: () => <PlansPage /> },
-      { id: "site", label: "Site & character", render: () => <SitePage /> },
+      { id: "visitors", label: "Visitors & sessions", icon: Users, ranged: true, render: (d) => <VisitorsPage days={d} /> },
+      { id: "names", label: "Visitor names", icon: Tag, render: () => <NamesPage /> },
+      { id: "ai-metrics", label: "AI metrics", icon: Cpu, ranged: true, render: (d) => <ConversationsPage days={d} /> },
+      { id: "features", label: "Features", icon: Layers, ranged: true, render: (d) => <FeaturesPage days={d} /> },
+      { id: "character", label: "Character & animation", icon: Smile, ranged: true, render: (d) => <CharacterPage days={d} /> },
+      { id: "wardrobe", label: "Wardrobe", icon: Shirt, ranged: true, render: (d) => <WardrobePage days={d} /> },
+      { id: "audio", label: "Audio & music", icon: Music, ranged: true, render: (d) => <AudioPage days={d} /> },
     ],
   },
   {
-    label: "Privacy",
+    id: "trust",
+    label: "Settings & Trust",
+    defaultOpen: false,
     items: [
-      { id: "consent", label: "Consent & privacy", render: () => <ConsentPage /> },
-      { id: "memory", label: "Memory", render: () => <MemoryPage /> },
-    ],
-  },
-  {
-    label: "Operations",
-    items: [
-      { id: "system", label: "System & API", render: () => <SystemPage /> },
-      { id: "errors", label: "Errors", render: () => <ErrorsPage /> },
-    ],
-  },
-  {
-    label: "Admin",
-    items: [
-      { id: "security", label: "Security & audit", render: () => <SecurityPage /> },
-      { id: "data", label: "Data management", render: () => <DataPage /> },
-      { id: "config", label: "Configuration", render: () => <ConfigPage /> },
+      { id: "settings/booking", label: "Booking settings", icon: CalendarCheck, render: () => <BookingSettingsPage /> },
+      { id: "consent", label: "Consent & privacy", icon: ShieldCheck, render: () => <ConsentPage /> },
+      { id: "memory", label: "Memory", icon: Database, render: () => <MemoryPage /> },
+      { id: "security", label: "Security & audit", icon: Lock, render: () => <SecurityPage /> },
+      { id: "system", label: "System & API", icon: Activity, render: () => <SystemPage /> },
+      { id: "errors", label: "Errors", icon: AlertTriangle, render: () => <ErrorsPage /> },
+      { id: "data", label: "Data management", icon: Database, render: () => <DataPage /> },
+      { id: "config", label: "Configuration", icon: Settings, render: () => <ConfigPage /> },
     ],
   },
 ];
@@ -111,8 +138,31 @@ export function App() {
   const [banner, setBanner] = useState<string | null>(null);
   const [days, setDays] = useState(() => (RANGES.includes(Number(store("me.days"))) ? Number(store("me.days")) : 30));
   const [theme, setTheme] = useState<Theme>(() => (store("me.theme") as Theme) || "auto");
+  const [navQuery, setNavQuery] = useState("");
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => ({
+    workspace: true,
+    content: true,
+    insights: false,
+    trust: false,
+  }));
   const route = useHash();
   const section = ALL.find((s) => s.id === route) ?? ALL[0];
+
+  useEffect(() => {
+    const ownerGroup = GROUPS.find((g) => g.items.some((s) => s.id === section.id));
+    if (ownerGroup) {
+      setOpenGroups((prev) => (prev[ownerGroup.id] ? prev : { ...prev, [ownerGroup.id]: true }));
+    }
+  }, [section.id]);
+
+  const filteredGroups = useMemo(() => {
+    const q = navQuery.trim().toLowerCase();
+    if (!q) return GROUPS;
+    return GROUPS.map((g) => ({
+      ...g,
+      items: g.items.filter((s) => s.label.toLowerCase().includes(q) || s.id.toLowerCase().includes(q)),
+    })).filter((g) => g.items.length > 0);
+  }, [navQuery]);
 
   useEffect(() => applyTheme(theme), [theme]);
   useEffect(() => {
@@ -178,23 +228,50 @@ export function App() {
       <div className="shell">
         <aside className="side">
           <p className="brand">
-            <span aria-hidden="true">✿</span> Smile <span className="brand-sub">owner</span>
+            <Flower2 size={16} strokeWidth={2} aria-hidden="true" className="brand-mark" /> Smile <span className="brand-sub">owner</span>
           </p>
+          <label className="side-search">
+            <Search size={14} strokeWidth={1.75} aria-hidden="true" />
+            <input
+              type="search"
+              value={navQuery}
+              onChange={(e) => setNavQuery(e.target.value)}
+              placeholder="Jump to section…"
+              aria-label="Filter dashboard sections"
+            />
+          </label>
           <nav aria-label="Dashboard sections">
-            {GROUPS.map((g) => (
-              <div key={g.label} className="nav-group">
-                <p className="nav-label">{g.label}</p>
-                <ul>
-                  {g.items.map((s) => (
-                    <li key={s.id}>
-                      <a href={`#/${s.id}`} aria-current={s.id === section.id ? "page" : undefined}>
-                        {s.label}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
+            {filteredGroups.map((g) => {
+              const expanded = Boolean(navQuery.trim()) || (openGroups[g.id] ?? Boolean(g.defaultOpen));
+              return (
+                <div key={g.id} className="nav-group">
+                  <button
+                    type="button"
+                    className="nav-group-btn"
+                    aria-expanded={expanded}
+                    onClick={() => setOpenGroups((prev) => ({ ...prev, [g.id]: !expanded }))}
+                  >
+                    <span className="nav-label">{g.label}</span>
+                    <ChevronDown size={13} strokeWidth={1.75} className={`nav-chevron ${expanded ? "open" : ""}`} aria-hidden="true" />
+                  </button>
+                  {expanded && (
+                    <ul>
+                      {g.items.map((s) => {
+                        const NavIcon = s.icon;
+                        return (
+                          <li key={s.id}>
+                            <a href={`#/${s.id}`} aria-current={s.id === section.id ? "page" : undefined}>
+                              <NavIcon size={15} strokeWidth={1.75} aria-hidden="true" />
+                              <span>{s.label}</span>
+                            </a>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              );
+            })}
           </nav>
           <div className="side-foot">
             {session && (
