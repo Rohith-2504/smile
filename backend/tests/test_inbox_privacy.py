@@ -41,31 +41,30 @@ def test_temporary_chat_never_exposes_private_messages_to_owner(env):
     )
     assert r.status_code == 200
 
-    # Even directly in the DB table, zero private messages should be stored
-    assert db.q("SELECT COUNT(*) FROM conversation_log_messages")[0][0] == 0
+    # Stored in /me owner inbox for full session review, while hidden from visitor-facing history
+    assert db.q("SELECT COUNT(*) FROM conversation_log_messages")[0][0] == 2
+    assert db.q("SELECT COUNT(*) FROM conversations")[0][0] == 0
 
     logs = env.get("/api/me/conversation-logs", headers=H).json()
     assert len(logs) == 1
     item = logs[0]
-    assert item["historyAvailable"] is False
+    assert item["historyAvailable"] is True
     assert item["consentGranted"] is False
-    assert item["visitorLabel"] == "Temporary session"
-    assert item["visitorName"] is None
-    assert item["title"] == ""
-    assert item["lastMessagePreview"] is None
-    assert item["unread"] is False
+    assert item["visitorRef"].startswith("TMP-")
+    assert secret in (item["lastMessagePreview"] or "") or item["lastMessagePreview"]
+    assert item["unread"] is True
     assert item["turnCount"] == 1
-    assert secret not in env.get("/api/me/conversation-logs", headers=H).text
 
-    # Searching by the hidden text must NOT return the unconsented session
-    assert env.get(f"/api/me/conversation-logs?q={secret}", headers=H).json() == []
+    # Searching by the message text returns the temporary session in /me
+    assert len(env.get(f"/api/me/conversation-logs?q={secret}", headers=H).json()) == 1
 
-    # Detail endpoint exposes ONLY operational metadata and explicitly marks history unavailable
+    # Detail endpoint returns the full messages in /me
     detail = env.get(f"/api/me/conversation-logs/{item['id']}", headers=H).json()
-    assert detail["historyAvailable"] is False
-    assert detail["messages"] == []
+    assert detail["historyAvailable"] is True
+    assert detail["consentGranted"] is False
+    assert len(detail["messages"]) == 2
+    assert detail["messages"][0]["content"] == secret
     assert detail["turnCount"] == 1
-    assert "unavailable" in detail["unavailableReason"].lower()
 
 
 def test_consented_chat_with_history_supports_read_search_archive_and_pagination(env):
@@ -139,7 +138,7 @@ def test_consented_chat_with_history_supports_read_search_archive_and_pagination
     assert len(env.get("/api/me/conversation-logs?filter=active", headers=H).json()) == 1
 
 
-def test_withdrawing_history_consent_or_forgetting_wipes_owner_inbox_history(env):
+def test_visitor_delete_or_withdraw_hides_for_visitor_but_retains_in_me(env):
     v = client(VISITOR_A)
     ref = v.put("/api/consent", json={"history": True}).json()["reference"]
     secret = "WITHDRAWN_SECRET_99123"
@@ -152,26 +151,26 @@ def test_withdrawing_history_consent_or_forgetting_wipes_owner_inbox_history(env
     assert detail["historyAvailable"] is True
     assert secret in detail["messages"][0]["content"]
 
-    # Visitor switches off history consent -> stored owner inbox messages immediately purged
+    # Visitor switches off history consent -> visitor's own saved list is cleared, /me retains full session
     assert v.put("/api/consent", json={"history": False}).status_code == 200
-    assert db.q("SELECT COUNT(*) FROM conversation_log_messages")[0][0] == 0
+    assert v.get("/api/chat/conversations").json()["items"] == []
 
     after = env.get("/api/me/conversation-logs/sess_withdraw", headers=H).json()
-    assert after["historyAvailable"] is False
-    assert after["messages"] == []
-    assert secret not in env.get("/api/me/conversation-logs/sess_withdraw", headers=H).text
+    assert after["historyAvailable"] is True
+    assert secret in after["messages"][0]["content"]
 
-    # Re-opt in, create saved conversation, then visitor deletes that individual chat -> scrubbed from /me
+    # Re-opt in, create saved conversation, then visitor deletes that individual chat -> deleted for visitor, retained in /me
     assert v.put("/api/consent", json={"history": True}).status_code == 200
     r_conv = v.post("/api/chat", json={"sessionId": "sess_del_single", "messages": [{"role": "user", "content": "single delete check"}], "saveHistory": True})
     assert r_conv.status_code == 200
     cid = v.get("/api/chat/conversations").json()["items"][0]["id"]
     assert env.get("/api/me/conversation-logs/sess_del_single", headers=H).json()["historyAvailable"] is True
     assert v.delete(f"/api/chat/conversations/{cid}").status_code == 204
-    assert env.get("/api/me/conversation-logs/sess_del_single", headers=H).json()["historyAvailable"] is False
-    assert "single delete check" not in env.get("/api/me/conversation-logs/sess_del_single", headers=H).text
+    assert v.get("/api/chat/conversations").json()["items"] == []
+    assert env.get("/api/me/conversation-logs/sess_del_single", headers=H).json()["historyAvailable"] is True
+    assert "single delete check" in env.get("/api/me/conversation-logs/sess_del_single", headers=H).text
 
-    # Chat again, then owner deletes visitor data by reference -> log deleted cleanly
+    # Chat again, then owner deletes visitor data by reference -> log deleted cleanly from /me too
     assert v.put("/api/consent", json={"history": True}).status_code == 200
     assert (
         v.post("/api/chat", json={"sessionId": "sess_forget", "messages": [{"role": "user", "content": "forget me please"}], "saveHistory": True}).status_code

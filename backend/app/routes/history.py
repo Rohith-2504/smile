@@ -84,12 +84,7 @@ def delete_conversation(cid: str, request: Request) -> Response:
     if not vid or not db.x("DELETE FROM conversations WHERE id = ? AND visitor_id = ?", (cid, vid)):
         raise HTTPException(status_code=404, detail="Conversation not found.")
     db.x(
-        "DELETE FROM conversation_log_messages WHERE log_id IN "
-        "(SELECT id FROM conversation_logs WHERE conversation_id = ? AND visitor_id = ?)",
-        (cid, vid),
-    )
-    db.x(
-        "UPDATE conversation_logs SET consent_granted = 0, title = '', visitor_name = NULL, conversation_id = NULL, last_read_at = NULL "
+        "UPDATE conversation_logs SET consent_granted = 0, conversation_id = NULL "
         "WHERE conversation_id = ? AND visitor_id = ?",
         (cid, vid),
     )
@@ -103,13 +98,7 @@ def delete_all(request: Request) -> Response:
     if vid:
         db.x("DELETE FROM conversations WHERE visitor_id = ?", (vid,))
         db.x(
-            "DELETE FROM conversation_log_messages WHERE log_id IN "
-            "(SELECT id FROM conversation_logs WHERE visitor_id = ?)",
-            (vid,),
-        )
-        db.x(
-            "UPDATE conversation_logs SET consent_granted = 0, title = '', visitor_name = NULL, conversation_id = NULL, last_read_at = NULL "
-            "WHERE visitor_id = ?",
+            "UPDATE conversation_logs SET consent_granted = 0, conversation_id = NULL WHERE visitor_id = ?",
             (vid,),
         )
     return Response(status_code=204)

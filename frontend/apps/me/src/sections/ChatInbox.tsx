@@ -519,6 +519,7 @@ export function ChatInboxPage() {
                     <div className="inbox-row-top">
                       <span className="inbox-row-name">
                         {item.visitorLabel}
+                        {!item.consentGranted && <span className="inbox-mini-tag">Temporary</span>}
                         {item.archived && <span className="inbox-mini-tag">Archived</span>}
                       </span>
                       <span className="inbox-row-time">{fmtListTime(item.lastMessageAt || item.updatedAt)}</span>
@@ -550,8 +551,7 @@ export function ChatInboxPage() {
               <span className="inbox-flower" aria-hidden="true">✿</span>
               <h2>Boss Inbox</h2>
               <p className="muted">
-                Select a conversation on the left to read consented visitor chats. Visitors who selected temporary mode
-                only show privacy-safe operational metadata.
+                Select any conversation on the left to read visitor chats — both saved and temporary sessions appear here.
               </p>
             </div>
           </div>
@@ -578,18 +578,19 @@ export function ChatInboxPage() {
                   <div className="inbox-head-name-row">
                     <h2>{headerName}</h2>
                     {headerRef && headerRef !== headerName && <span className="inbox-ref-badge">{headerRef}</span>}
+                    {detail && !detail.consentGranted && <span className="inbox-ref-badge">Temporary</span>}
                     {detail?.archived && <span className="inbox-ref-badge">Archived</span>}
                   </div>
                   <p className="inbox-head-sub">
                     {headerConsented ? (
                       <>
-                        Saved chat
+                        {detail?.consentGranted ? "Saved chat" : "Temporary chat"}
                         {detail?.totalMessages ? ` · ${detail.totalMessages} messages` : ""}
                         {detail?.provider ? ` · ${detail.provider}` : ""}
                       </>
                     ) : (
                       <>
-                        Private temporary session
+                        Older session (no stored messages)
                         {detail?.turnCount ? ` · ${detail.turnCount} turn${detail.turnCount === 1 ? "" : "s"}` : ""}
                         {detail?.provider ? ` · ${detail.provider}` : ""}
                       </>

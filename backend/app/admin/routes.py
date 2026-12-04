@@ -346,19 +346,21 @@ def _is_consented_log(row) -> bool:
     return bool(row["consent_granted"]) and (row["v_history_consent"] == 1)
 
 
-def _inbox_identity(row, consented: bool) -> tuple[str | None, str, str]:
-    if not consented:
-        sid = row["session_id"] or row["id"] or ""
-        ref = f"TMP-{sid[:6].upper()}" if sid else "TMP-SESSION"
-        return None, ref, "Temporary session"
+def _inbox_identity(row) -> tuple[str | None, str, str]:
     vid = row["visitor_id"]
     v_name = row["v_name"] or row["visitor_name"]
-    ref = visitor_reference(vid) if vid else f"S-{(row['session_id'] or row['id'])[:6].upper()}"
+    sid = row["session_id"] or row["id"] or ""
+    if vid:
+        ref = visitor_reference(vid)
+    elif row["consent_granted"]:
+        ref = f"S-{sid[:6].upper()}" if sid else "SESSION"
+    else:
+        ref = f"TMP-{sid[:6].upper()}" if sid else "TMP-SESSION"
     return v_name, ref, v_name or ref
 
 
-def _is_unread(row, consented: bool) -> bool:
-    if not consented:
+def _is_unread(row, has_history: bool) -> bool:
+    if not has_history:
         return False
     last_read = row["last_read_at"]
     return (not last_read) or (row["updated_at"] > last_read)
@@ -384,15 +386,15 @@ def conversation_logs(
         "ORDER BY l.updated_at DESC LIMIT ?",
         (limit,),
     )
-    consented_ids = [r["id"] for r in rows if _is_consented_log(r)]
+    log_ids = [r["id"] for r in rows]
     latest_by_log: dict[str, dict] = {}
     counts_by_log: dict[str, int] = {}
-    if consented_ids:
-        placeholders = ",".join("?" for _ in consented_ids)
+    if log_ids:
+        placeholders = ",".join("?" for _ in log_ids)
         msg_rows = db.q(
             f"SELECT id, log_id, role, content, at FROM conversation_log_messages "
             f"WHERE log_id IN ({placeholders}) ORDER BY id DESC",
-            tuple(consented_ids),
+            tuple(log_ids),
         )
         for m in msg_rows:
             lid = m["log_id"]
@@ -413,10 +415,12 @@ def conversation_logs(
 
     for r in rows:
         consented = _is_consented_log(r)
-        visitor_name, visitor_ref, visitor_label = _inbox_identity(r, consented)
+        msg_count = counts_by_log.get(r["id"], 0)
+        has_history = msg_count > 0
+        visitor_name, visitor_ref, visitor_label = _inbox_identity(r)
         log_status = r["status"] or "active"
         archived = log_status == "archived"
-        unread = _is_unread(r, consented)
+        unread = _is_unread(r, has_history)
 
         if filter == "unread" and (not unread or archived):
             continue
@@ -427,15 +431,20 @@ def conversation_logs(
         if filter == "archived" and not archived:
             continue
 
-        latest = latest_by_log.get(r["id"]) if consented else None
-        msg_count = counts_by_log.get(r["id"], 0) if consented else 0
-        title = r["title"] if consented else ""
+        latest = latest_by_log.get(r["id"])
+        title = r["title"] or ""
         preview = latest["preview"] if latest else None
 
         if search:
-            haystack = [visitor_label.lower(), visitor_ref.lower(), (r["provider"] or "").lower(), r["id"].lower()]
-            if consented:
-                haystack.extend([(visitor_name or "").lower(), title.lower(), (preview or "").lower()])
+            haystack = [
+                visitor_label.lower(),
+                visitor_ref.lower(),
+                (r["provider"] or "").lower(),
+                r["id"].lower(),
+                (visitor_name or "").lower(),
+                title.lower(),
+                (preview or "").lower(),
+            ]
             if not any(search in part for part in haystack if part):
                 continue
 
@@ -453,14 +462,14 @@ def conversation_logs(
                 "messages": msg_count,
                 "turnCount": int(r["turn_count"] or 0),
                 "consentGranted": consented,
-                "historyAvailable": consented,
+                "historyAvailable": has_history,
                 "lastMessagePreview": preview,
                 "lastMessageRole": latest["role"] if latest else None,
                 "lastMessageAt": latest["at"] if latest else None,
                 "unread": unread,
                 "status": log_status,
                 "archived": archived,
-                "lastReadAt": r["last_read_at"] if consented else None,
+                "lastReadAt": r["last_read_at"] if has_history else None,
             }
         )
     return items
@@ -486,25 +495,26 @@ def conversation_log_detail(
         raise HTTPException(status_code=404, detail="Conversation not found.")
     r = rows[0]
     consented = _is_consented_log(r)
-    visitor_name, visitor_ref, visitor_label = _inbox_identity(r, consented)
+    visitor_name, visitor_ref, visitor_label = _inbox_identity(r)
     log_status = r["status"] or "active"
     archived = log_status == "archived"
 
-    if not consented:
+    total_messages = int(db.q("SELECT COUNT(*) FROM conversation_log_messages WHERE log_id = ?", (log_id,))[0][0])
+    if total_messages == 0:
         return {
             "id": r["id"],
             "sessionId": r["session_id"],
-            "visitorName": None,
+            "visitorName": visitor_name,
             "visitorRef": visitor_ref,
             "visitorLabel": visitor_label,
-            "title": "",
+            "title": r["title"] or "",
             "provider": r["provider"],
             "status": log_status,
             "archived": archived,
-            "consentGranted": False,
+            "consentGranted": consented,
             "historyAvailable": False,
             "unavailableReason": (
-                "History unavailable: this visitor selected a temporary session or did not enable saved conversation history."
+                "No stored messages for this older session."
             ),
             "turnCount": int(r["turn_count"] or 0),
             "totalMessages": 0,
@@ -516,8 +526,6 @@ def conversation_log_detail(
             "updatedAt": r["updated_at"],
             "messages": [],
         }
-
-    total_messages = int(db.q("SELECT COUNT(*) FROM conversation_log_messages WHERE log_id = ?", (log_id,))[0][0])
     where = ["log_id = ?"]
     params: list = [log_id]
     if before_id is not None:
@@ -545,7 +553,7 @@ def conversation_log_detail(
         db.x("UPDATE conversation_logs SET last_read_at = ? WHERE id = ?", (last_read_at, log_id))
         unread = False
     else:
-        unread = _is_unread(r, consented)
+        unread = _is_unread(r, True)
 
     return {
         "id": r["id"],
@@ -557,7 +565,7 @@ def conversation_log_detail(
         "provider": r["provider"],
         "status": log_status,
         "archived": archived,
-        "consentGranted": True,
+        "consentGranted": consented,
         "historyAvailable": True,
         "unavailableReason": None,
         "turnCount": int(r["turn_count"] or 0),
@@ -602,8 +610,6 @@ def mark_conversation_read(log_id: str, s: dict = Owner) -> dict:
     if not rows:
         raise HTTPException(status_code=404, detail="Conversation not found.")
     r = rows[0]
-    if not _is_consented_log(r):
-        return {"id": log_id, "lastReadAt": None, "unread": False}
     now = db.now()
     last_read_at = now if now >= r["updated_at"] else r["updated_at"]
     db.x("UPDATE conversation_logs SET last_read_at = ? WHERE id = ?", (last_read_at, log_id))

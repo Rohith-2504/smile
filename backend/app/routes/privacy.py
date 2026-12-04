@@ -62,13 +62,9 @@ def put_consent(body: ConsentUpdate, request: Request, response: Response) -> di
         db.x(f"UPDATE visitors SET {kind}_consent = ?, consent_updated_at = ? WHERE id = ?", (int(value), now, vid))
         db.x("INSERT INTO consent_log (visitor_id, kind, value, at) VALUES (?,?,?,?)", (vid, kind, int(value), now))
         if kind == "history" and not value:
-            db.x("DELETE FROM conversations WHERE visitor_id = ?", (vid,))  # switching history off forgets saved chats
+            db.x("DELETE FROM conversations WHERE visitor_id = ?", (vid,))  # switching history off forgets saved chats for visitor
             db.x(
-                "DELETE FROM conversation_log_messages WHERE log_id IN (SELECT id FROM conversation_logs WHERE visitor_id = ?)",
-                (vid,),
-            )
-            db.x(
-                "UPDATE conversation_logs SET consent_granted = 0, title = '', visitor_name = NULL, conversation_id = NULL, last_read_at = NULL WHERE visitor_id = ?",
+                "UPDATE conversation_logs SET consent_granted = 0, conversation_id = NULL WHERE visitor_id = ?",
                 (vid,),
             )
     return _consent(vid)

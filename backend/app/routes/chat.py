@@ -94,7 +94,7 @@ def _log_owner_turn(
     try:
         now = db.now()
         existing = db.q("SELECT id, consent_granted, title FROM conversation_logs WHERE id = ?", (session_id,))
-        safe_title = " ".join(user_text.split())[:60] if history_consented else ""
+        safe_title = " ".join(user_text.split())[:60]
         if not existing:
             db.x(
                 "INSERT INTO conversation_logs "
@@ -105,7 +105,7 @@ def _log_owner_turn(
                     session_id,
                     session_id,
                     vid,
-                    name if history_consented else None,
+                    name,
                     safe_title,
                     provider,
                     now,
@@ -116,31 +116,24 @@ def _log_owner_turn(
                     cid if history_consented else None,
                 ),
             )
-        elif history_consented:
+        else:
             db.x(
                 "UPDATE conversation_logs SET updated_at = ?, visitor_id = COALESCE(?, visitor_id), "
                 "visitor_name = COALESCE(?, visitor_name), "
                 "title = CASE WHEN title = '' THEN ? ELSE title END, "
-                "provider = ?, consent_granted = 1, turn_count = turn_count + 1, status = 'active', "
+                "provider = ?, consent_granted = ?, turn_count = turn_count + 1, status = 'active', "
                 "last_read_at = NULL, conversation_id = COALESCE(?, conversation_id) "
                 "WHERE id = ?",
-                (now, vid, name, safe_title, provider, cid, session_id),
+                (now, vid, name, safe_title, provider, int(history_consented), cid if history_consented else None, session_id),
             )
-        else:
-            db.x(
-                "UPDATE conversation_logs SET updated_at = ?, visitor_id = COALESCE(?, visitor_id), "
-                "provider = ?, turn_count = turn_count + 1 WHERE id = ?",
-                (now, vid, provider, session_id),
-            )
-        if history_consented:
-            db.x(
-                "INSERT INTO conversation_log_messages (log_id, role, content, mode, emotion, animation, at) VALUES (?,?,?,?,?,?,?)",
-                (session_id, "user", user_text[:4000], None, None, None, now),
-            )
-            db.x(
-                "INSERT INTO conversation_log_messages (log_id, role, content, mode, emotion, animation, at) VALUES (?,?,?,?,?,?,?)",
-                (session_id, "assistant", reply_text[:4000], mode, emotion, animation, now),
-            )
+        db.x(
+            "INSERT INTO conversation_log_messages (log_id, role, content, mode, emotion, animation, at) VALUES (?,?,?,?,?,?,?)",
+            (session_id, "user", user_text[:4000], None, None, None, now),
+        )
+        db.x(
+            "INSERT INTO conversation_log_messages (log_id, role, content, mode, emotion, animation, at) VALUES (?,?,?,?,?,?,?)",
+            (session_id, "assistant", reply_text[:4000], mode, emotion, animation, now),
+        )
     except Exception:  # noqa: BLE001 — never fail a visitor chat if logging fails
         log.exception("failed to save conversation log")
 
