@@ -12,6 +12,14 @@ _last_run = 0.0
 _lock = threading.Lock()
 _writes = 0
 
+# Request metrics are buffered and written in a batch off the request path, so no visitor waits on a metrics insert.
+_pending: list[tuple] = []
+_pending_lock = threading.Lock()
+_flushing = False
+_last_flush = time.monotonic()
+FLUSH_EVERY = 20  # rows
+FLUSH_AFTER = 15.0  # seconds
+
 
 def _cutoff(days: int) -> str:
     return (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
@@ -45,12 +53,33 @@ def maybe_run_retention() -> None:
 
 
 def log_request(method: str, route: str, status: int, ms: int) -> None:
-    """No IP, no query string, no body: just the route template, status and duration."""
-    global _writes
+    """No IP, no query string, no body: just the route template, status and duration. Never blocks the request."""
+    global _flushing
+    with _pending_lock:
+        _pending.append((db.now(), method[:8], route[:80], status, ms))
+        due = not _flushing and (len(_pending) >= FLUSH_EVERY or time.monotonic() - _last_flush >= FLUSH_AFTER)
+        if due:
+            _flushing = True
+    if due:
+        threading.Thread(target=flush_requests, daemon=True).start()
+
+
+def flush_requests() -> None:
+    """Write the buffered request metrics (called in the background, and before the owner reads stats)."""
+    global _writes, _flushing, _last_flush
+    with _pending_lock:
+        rows = _pending[:]
+        _pending.clear()
+        _last_flush = time.monotonic()
     try:
-        db.x("INSERT INTO request_log (at, method, route, status, ms) VALUES (?,?,?,?,?)", (db.now(), method[:8], route[:80], status, ms))
-        _writes += 1
-        if _writes % 500 == 0:
+        for r in rows:
+            db.x("INSERT INTO request_log (at, method, route, status, ms) VALUES (?,?,?,?,?)", r)
+        before = _writes
+        _writes += len(rows)
+        if _writes // 500 != before // 500:
             maybe_run_retention()
-    except Exception:  # noqa: BLE001 — metrics must never break a request
+    except Exception:  # noqa: BLE001 — metrics must never break anything
         pass
+    finally:
+        with _pending_lock:
+            _flushing = False

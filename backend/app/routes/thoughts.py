@@ -1,26 +1,28 @@
 """Little Things to Remember — public, read-only. Favourites live in the visitor's browser, not here."""
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 
 from .. import db
 from ..config import settings
-from ..security import rate_limit
+from ..security import public_cache, rate_limit
 from ..services import thoughts as th
 
 router = APIRouter(prefix="/api/thoughts")
 
 
 @router.get("/categories")
-def categories(request: Request) -> list[dict]:
+def categories(request: Request, response: Response) -> list[dict]:
     rate_limit(request, "api", settings.api_rate_per_min)
+    public_cache(response, 60)
     counts = {r["category"]: r["n"] for r in db.q("SELECT category, COUNT(*) AS n FROM thoughts WHERE published = 1 GROUP BY category")}
     return [dict(c, count=counts.get(c["id"], 0)) for c in th.CATEGORIES]
 
 
 @router.get("")
-def list_thoughts(request: Request, category: str | None = Query(None, max_length=30)) -> list[dict]:
+def list_thoughts(request: Request, response: Response, category: str | None = Query(None, max_length=30)) -> list[dict]:
     rate_limit(request, "api", settings.api_rate_per_min)
+    public_cache(response, 60)
     return [th.public(t) for t in th.published(category)]
 
 

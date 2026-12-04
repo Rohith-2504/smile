@@ -74,6 +74,12 @@ def rate_limit(request: Request, bucket: str, per_min: int) -> None:
         raise HTTPException(status_code=429, detail="Too many requests — please wait a moment and try again.")
 
 
+def public_cache(response: Response, seconds: int = 30) -> None:
+    """Let Vercel's edge (near the visitor) serve this same-for-everyone answer for a short while, refreshing it in
+    the background — so most visitors get it in a few milliseconds instead of waiting on the function and database."""
+    response.headers["Cache-Control"] = f"public, max-age=0, s-maxage={seconds}, stale-while-revalidate=86400"
+
+
 def visitor_id(request: Request) -> str | None:
     vid = request.cookies.get(VISITOR_COOKIE)
     if not vid or len(vid) > 64:

@@ -64,9 +64,8 @@ export function warmLikelyRoutes(): void {
   if (warmed || typeof window === "undefined") return;
   warmed = true;
   const run = () => {
-    prefetchRoute("/play");
-    prefetchRoute("/mave");
-    prefetchRoute("/thoughts");
+    // every page's code is small: fetch it all while idle so moving between pages never waits on a download
+    for (const p of ["/play", "/mave", "/thoughts", "/music", "/surprises", "/moments", "/world", "/settings", "/about", "/book-boss"]) prefetchRoute(p);
   };
   const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback;
   if (ric) ric(run, { timeout: 3000 });

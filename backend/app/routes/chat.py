@@ -9,6 +9,7 @@ Every conversation turn is also logged to `conversation_logs` for the owner dash
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
@@ -22,7 +23,8 @@ from .. import db, site_config
 from ..admin import auth as admin_auth
 from ..config import settings
 from ..security import rate_limit, visitor_id
-from ..services import ai, archives, dialogue, personality, rag, safety
+from ..services import ai, archives, boss_notify, dialogue, personality, rag, safety
+from ..services import booking as bk
 from ..services import thoughts as th
 from ..services.persona import build_system
 from ..services.reaction import reaction_for
@@ -147,6 +149,35 @@ def _safe(what: str, fn, default):
         return default
 
 
+def _notify_turn(flow: tuple[str, str, list[str]], name: str, messages: list[dict], session_id: str, vid: str | None) -> StreamingResponse:
+    """A short scripted turn for the "should I let the Boss know?" flow (Book the Boss switched off)."""
+    kind, text, chips = flow
+    last_user = messages[-1]["content"]
+
+    async def gen():
+        reply = text
+        if kind == "send":
+            owner = _safe("settings", lambda: bk.booking_settings()["ownerName"], "the Boss")
+            if _safe("notify cooldown", lambda: boss_notify.recently_sent(name), False):
+                reply = f"I've already let {owner} know a little while ago, so they're in the loop. 💌"
+            else:
+                try:
+                    await asyncio.to_thread(boss_notify.send_notification, name, messages)
+                    reply = f"Done! I've let {owner} know you asked. 💌 Keep an eye out for a reply!"
+                except Exception as e:  # noqa: BLE001 — email not set up / mail server down: tell the visitor kindly
+                    log.warning("boss notify email failed: %s", type(e).__name__)
+                    reply = f"Hmm, I couldn't reach {owner} just now. Please try again in a little while. 🙏"
+        yield _sse("meta", {"provider": "smile", "offline": False, "memory": False, "mode": "auto", "conversationId": None,
+                            "ragCount": 0, "consentState": "session_only", "archiveActive": False, "pacing": "short"})
+        yield _sse("delta", {"text": reply})
+        react = reaction_for(last_user, reply, None)
+        yield _sse("done", {"reaction": react, "safety": None, "mode": "auto", "emotion": react, "animation": "idle", "gesture": None,
+                            "action": None, "actions": [], "suggestions": chips, "plan": None, "thought": None})
+        _log_owner_turn(session_id, vid, name, "smile", last_user, reply, "auto", react, "idle")
+
+    return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
 @router.post("/api/chat")
 async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
     rate_limit(request, "chat", settings.chat_rate_per_min)
@@ -157,6 +188,13 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
     category = safety.classify(last_user)
 
     vid = _safe("visitor", lambda: visitor_id(request), None)
+
+    # Book the Boss is off and someone on the list asks about the schedule → offer to notify the owner.
+    if not category and vid:
+        early_name = _safe("name", lambda: name_of(vid), None)
+        flow = _safe("boss notify", lambda: boss_notify.reply_for(early_name, messages), None)
+        if flow and early_name:
+            return _notify_turn(flow, early_name, messages, req.session_id, vid)
 
     def _memories() -> list[str]:
         consented = db.q("SELECT memory_consent FROM visitors WHERE id = ?", (vid,))

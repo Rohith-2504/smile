@@ -283,6 +283,9 @@ def test_dashboard_shows_aggregates_never_content(env):
 def test_request_metrics_keep_no_query_or_address(env):
     c = client(("192.0.2.99", 1))
     c.get("/api/health?token=SUPERSECRET")
+    from app import maintenance
+
+    maintenance.flush_requests()  # metrics are written in batches off the request path
     rows = db.q("SELECT method, route, status FROM request_log")
     assert any(r["route"] == "/api/health" and r["status"] == 200 for r in rows)
     dump = json.dumps([dict(r) for r in db.q("SELECT * FROM request_log")])

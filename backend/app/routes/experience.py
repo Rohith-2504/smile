@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from ..config import settings
 from ..content import activities as act
-from ..security import rate_limit
+from ..security import public_cache, rate_limit
 from .. import site_config
 from .events import record
 
@@ -20,8 +20,9 @@ def _session():
 
 
 @router.get("/api/site")
-def site(request: Request) -> dict:
+def site(request: Request, response: Response) -> dict:
     rate_limit(request, "api", settings.api_rate_per_min)
+    public_cache(response)
     s = site_config.get_site()
     return {"greeting": s["greeting"], "intro": s["intro"], "disabledFeatures": s["disabledFeatures"], "features": site_config.FEATURES}
 
@@ -56,8 +57,9 @@ def complete(body: ActivityEvent, request: Request) -> Response:
 
 
 @router.get("/api/character/config")
-def character_config(request: Request) -> dict:
+def character_config(request: Request, response: Response) -> dict:
     rate_limit(request, "api", settings.api_rate_per_min)
+    public_cache(response)
     return site_config.character_config()
 
 

@@ -20,7 +20,7 @@ function AvailabilitySwitch() {
     setBusy(true);
     setErr("");
     try {
-      await api.saveBookingSettings({ enabled: !d.enabled, restricted: d.restricted, authorizedName: d.authorizedName, restrictedMessage: d.restrictedMessage, unavailableMessage: d.unavailableMessage });
+      await api.saveBookingSettings({ enabled: !d.enabled, restricted: d.restricted, authorizedName: d.authorizedName, authorizedNames: d.authorizedNames, restrictedMessage: d.restrictedMessage, unavailableMessage: d.unavailableMessage });
       cfg.reload();
     } catch (e) {
       setErr(errText(e));
@@ -199,6 +199,55 @@ function BookingDetail({ id, onChanged }: { id: number; onChanged: () => void })
 }
 
 /* ---------------------------------------------------------------- booking settings */
+/** The authorized names as removable chips, plus a box to add more (Enter or comma adds; pasting "A, B, C" adds all). */
+function NamesField({ names, onChange }: { names: string[]; onChange: (n: string[]) => void }) {
+  const [draft, setDraft] = useState("");
+  const add = (raw: string) => {
+    const next = [...names];
+    for (const part of raw.split(/[,\n]/)) {
+      const n = part.trim().replace(/\s+/g, " ");
+      if (n && !next.some((x) => x.toLowerCase() === n.toLowerCase())) next.push(n);
+    }
+    onChange(next.slice(0, 25));
+    setDraft("");
+  };
+  return (
+    <div className="field">
+      <span>Authorized names (letters; case and extra spaces don't matter) — up to 25</span>
+      <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
+        {names.map((n) => (
+          <span key={n} className="pill">
+            {n}{" "}
+            <button type="button" className="linkish small" aria-label={`Remove ${n}`} disabled={names.length === 1} onClick={() => onChange(names.filter((x) => x !== n))}>
+              ✕
+            </button>
+          </span>
+        ))}
+      </div>
+      <div className="row" style={{ gap: 6 }}>
+        <input
+          className="input"
+          maxLength={200}
+          value={draft}
+          placeholder="Add a name"
+          aria-label="Add an authorized name"
+          onChange={(e) => (e.target.value.includes(",") ? add(e.target.value) : setDraft(e.target.value))}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              add(draft);
+            }
+          }}
+          onBlur={() => draft.trim() && add(draft)}
+        />
+        <button type="button" className="btn small" disabled={!draft.trim()} onClick={() => add(draft)}>
+          Add
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function BookingSettingsPage() {
   const s = useData(() => api.bookingSettings(), []);
   return (
@@ -235,7 +284,7 @@ function BookingSettingsForm({ d, onSaved }: { d: BookingSettings; onSaved: () =
         <Kv
           rows={[
             ["Bookings", d.enabled ? "✅ Available" : "⛔ Unavailable"],
-            ["Name restriction", d.restricted ? `On — only “${d.authorizedName}”` : "Off — anyone can book"],
+            ["Name restriction", d.restricted ? `On — only ${d.authorizedNames.map((n) => `“${n}”`).join(", ")}` : "Off — anyone can book"],
             ["Last change", fmtWhen(d.updatedAt)],
           ]}
         />
@@ -269,12 +318,13 @@ function BookingSettingsForm({ d, onSaved }: { d: BookingSettings; onSaved: () =
       <Card title="Name restriction">
         <label className="check">
           <input type="checkbox" checked={f.restricted} onChange={(e) => setF({ ...f, restricted: e.target.checked })} />
-          {f.restricted ? "On — only the name below can submit" : "Off — any visitor can submit"}
+          {f.restricted ? "On — only the names below can submit" : "Off — any visitor can submit"}
         </label>
-        <label className="field">
-          <span>Authorized name (letters; case and extra spaces don't matter)</span>
-          <input className="input" maxLength={60} value={f.authorizedName} onChange={(e) => setF({ ...f, authorizedName: e.target.value })} required />
-        </label>
+        <NamesField names={f.authorizedNames} onChange={(authorizedNames) => setF({ ...f, authorizedNames, authorizedName: authorizedNames[0] ?? "" })} />
+        <p className="small muted">
+          When bookings are unavailable and someone on this list asks the bunny about your schedule, it offers to let you know — and if they say
+          yes, you get an email with who asked and what they said.
+        </p>
         <label className="field">
           <span>Message for names not on the list</span>
           <input className="input" maxLength={300} value={f.restrictedMessage} onChange={(e) => setF({ ...f, restrictedMessage: e.target.value })} />

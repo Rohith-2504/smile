@@ -7,7 +7,7 @@ import sys
 import time
 from datetime import date, datetime, timedelta, timezone
 
-from .. import db
+from .. import db, maintenance
 from ..config import settings
 from ..services import ai, rag
 from . import auth
@@ -72,6 +72,7 @@ def _sessions(since: str, until: str | None = None) -> int:
 
 # ---------------------------------------------------------------- sections
 def overview(days: int) -> dict:
+    maintenance.flush_requests()
     s, prev = _since(days), _since(days, days)
     chats = db.q("SELECT COUNT(*), COALESCE(SUM(ok), 0) FROM chat_stats WHERE at >= ?", (s,))[0]
     chats_prev = _one("SELECT COUNT(*) FROM chat_stats WHERE at >= ? AND at < ?", (prev, s))
@@ -262,6 +263,7 @@ def privacy() -> dict:
 
 
 def system_health() -> dict:
+    maintenance.flush_requests()
     p = ai.provider()
     try:
         db.q("SELECT 1")
@@ -276,6 +278,7 @@ def system_health() -> dict:
 
 
 def system() -> dict:
+    maintenance.flush_requests()
     day, week = _since(1), _since(7)
     reqs = db.q("SELECT route, method, status, ms FROM request_log WHERE at >= ?", (day,))
     ms = [float(r["ms"]) for r in reqs]

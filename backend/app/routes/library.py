@@ -1,18 +1,19 @@
 """Public read-only library endpoints backing expandable collections across Smile."""
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 
 from ..config import settings
-from ..security import rate_limit
+from ..security import public_cache, rate_limit
 from ..services import library as lib
 
 router = APIRouter(prefix="/api/library")
 
 
 @router.get("/summary")
-def library_summary(request: Request) -> list[dict]:
+def library_summary(request: Request, response: Response) -> list[dict]:
     rate_limit(request, "api", settings.api_rate_per_min)
+    public_cache(response, 300)
     return lib.summary()
 
 
@@ -20,6 +21,7 @@ def library_summary(request: Request) -> list[dict]:
 def collection_items(
     collection: str,
     request: Request,
+    response: Response,
     category: str | None = Query(None, max_length=64),
     mood: str | None = Query(None, max_length=32),
     q: str | None = Query(None, max_length=80),
@@ -29,6 +31,7 @@ def collection_items(
     rate_limit(request, "api", settings.api_rate_per_min)
     if collection not in lib.COLLECTION_IDS:
         raise HTTPException(status_code=404, detail="Unknown content collection.")
+    public_cache(response, 300)
     return lib.list_entries(collection, category=category, mood=mood, q=q, page=page, limit=limit)
 
 

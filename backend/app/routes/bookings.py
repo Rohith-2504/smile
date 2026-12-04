@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 from .. import db
 from ..admin import auth
 from ..admin.gate import SlidingWindow, require_csrf, require_owner
-from ..security import client_ip, rate_limit
+from ..security import client_ip, public_cache, rate_limit
 from ..services import booking as bk
 
 router = APIRouter()
@@ -43,8 +43,9 @@ def _err(status: int, code: str, message: str, **extra) -> JSONResponse:
 
 # ---------------------------------------------------------------- visitor
 @router.get("/api/bookings/status")
-def booking_status(request: Request) -> dict:
+def booking_status(request: Request, response: Response) -> dict:
     rate_limit(request, "api", 120)
+    public_cache(response)
     cfg = bk.booking_settings()
     # never the authorized name, the recipient or anything about SMTP
     return {"enabled": cfg["enabled"], "unavailableMessage": cfg["unavailableMessage"], "ownerName": cfg["ownerName"], "categories": list(CATEGORIES),
@@ -248,7 +249,8 @@ def create_booking(body: BookingBody, request: Request):
 class BookingSettingsBody(BaseModel):
     enabled: bool
     restricted: bool
-    authorizedName: str = Field(min_length=1, max_length=80)
+    authorizedName: str = Field(default="", max_length=80)
+    authorizedNames: list[str] = Field(default_factory=list, max_length=50)
     restrictedMessage: str = Field(default="", max_length=400)
     unavailableMessage: str = Field(default="", max_length=400)
     ownerName: str = Field(default="", max_length=60)
@@ -263,7 +265,7 @@ def get_booking_settings(s: dict = Owner) -> dict:
 @owner.put("/settings/booking")
 def put_booking_settings(body: BookingSettingsBody, request: Request, s: dict = Owner) -> dict:
     try:
-        out = bk.save_booking_settings(body.enabled, body.restricted, body.authorizedName, body.restrictedMessage, body.unavailableMessage,
+        out = bk.save_booking_settings(body.enabled, body.restricted, body.authorizedNames or [body.authorizedName], body.restrictedMessage, body.unavailableMessage,
                                        body.ownerName)
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e

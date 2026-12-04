@@ -81,6 +81,7 @@ async def request_metrics(request: Request, call_next):  # outermost: request ID
         response = await call_next(request)
         status = response.status_code
         response.headers.setdefault("X-Request-Id", rid)
+        response.headers.setdefault("Server-Timing", f"app;dur={(time.perf_counter() - t0) * 1000:.0f}")
         return response
     finally:
         route = request.scope.get("route")
@@ -118,7 +119,9 @@ def health(live: bool = False) -> dict:
     db_err = None
     db_detail = None
     try:
+        t_db = time.perf_counter()
         db.q("SELECT 1")
+        db_ms = round((time.perf_counter() - t_db) * 1000)
         db_ok = True
     except Exception as exc:  # noqa: BLE001
         db_ok = False
@@ -135,6 +138,8 @@ def health(live: bool = False) -> dict:
         "geminiModel": settings.gemini_model,
         "ragEnabled": True,
     }
+    if db_ok:
+        out["dbMs"] = db_ms  # one round trip to the database: shows whether the API runs near it
     if live:
         out["geminiLive"] = "ok" if (gemini_configured and not p.offline) else "unavailable"
     if db_err:

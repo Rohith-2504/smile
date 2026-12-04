@@ -12,6 +12,7 @@ import base64
 import hashlib
 import hmac
 import html
+import json
 import os
 import re
 import smtplib
@@ -33,6 +34,7 @@ DEFAULT_OWNER_NAME = "Boss"
 DEFAULT_RESTRICTED_MESSAGE = "Oops! This booking desk has a very exclusive guest list. 😂"
 DEFAULT_UNAVAILABLE_MESSAGE = "The Boss is currently unavailable for bookings. Please check again later!"
 ACCESS_TOKEN_SECONDS = 2 * 3600
+MAX_AUTHORIZED_NAMES = 25
 
 ENCRYPTIONS = ("starttls", "ssl", "none")
 _LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
@@ -87,12 +89,32 @@ def normalize_name(raw: str) -> str:
     return " ".join(unicodedata.normalize("NFC", raw or "").split())
 
 
+def _stored_names(s: dict[str, str]) -> list[str]:
+    """The authorized names (newer JSON list, else the older single name, else the default)."""
+    try:
+        names = [n for n in json.loads(s.get("booking.authorized_names") or "[]") if isinstance(n, str) and n.strip()]
+    except ValueError:
+        names = []
+    return names or [s.get("booking.authorized_name") or DEFAULT_AUTHORIZED_NAME]
+
+
+def _check_name(raw: str) -> str:
+    name = normalize_name(raw)
+    if not (1 <= len(name) <= 60) or not any(unicodedata.category(c)[0] == "L" for c in name):
+        raise ValueError("Each authorized name needs at least one letter (60 characters at most).")
+    if any(not (unicodedata.category(c)[0] in "LM" or c in " '-.") for c in name):
+        raise ValueError("Authorized names can only contain letters, spaces, apostrophes, hyphens and dots.")
+    return name
+
+
 def booking_settings() -> dict:
     s = _get_many("booking.")
+    names = _stored_names(s)
     return {
         "enabled": s.get("booking.enabled", "1") == "1",
         "restricted": s.get("booking.restricted", "1") == "1",
-        "authorizedName": s.get("booking.authorized_name") or DEFAULT_AUTHORIZED_NAME,
+        "authorizedName": names[0],
+        "authorizedNames": names,
         "restrictedMessage": s.get("booking.restricted_message") or DEFAULT_RESTRICTED_MESSAGE,
         "unavailableMessage": s.get("booking.unavailable_message") or DEFAULT_UNAVAILABLE_MESSAGE,
         "ownerName": s.get("booking.owner_name") or DEFAULT_OWNER_NAME,
@@ -100,13 +122,20 @@ def booking_settings() -> dict:
     }
 
 
-def save_booking_settings(enabled: bool, restricted: bool, authorized_name: str, restricted_message: str, unavailable_message: str,
+def save_booking_settings(enabled: bool, restricted: bool, authorized_names: str | list[str], restricted_message: str, unavailable_message: str,
                           owner_name: str = "") -> dict:
-    name = normalize_name(authorized_name)
-    if not (1 <= len(name) <= 60) or not any(unicodedata.category(c)[0] == "L" for c in name):
-        raise ValueError("The authorized name needs at least one letter (60 characters at most).")
-    if any(not (unicodedata.category(c)[0] in "LM" or c in " '-.") for c in name):
-        raise ValueError("The authorized name can only contain letters, spaces, apostrophes, hyphens and dots.")
+    raw = [authorized_names] if isinstance(authorized_names, str) else list(authorized_names or [])
+    names: list[str] = []
+    for n in raw:
+        if not normalize_name(n):
+            continue
+        clean = _check_name(n)
+        if clean.casefold() not in {x.casefold() for x in names}:
+            names.append(clean)
+    if not names:
+        raise ValueError("Add at least one authorized name.")
+    if len(names) > MAX_AUTHORIZED_NAMES:
+        raise ValueError(f"You can add up to {MAX_AUTHORIZED_NAMES} names.")
     msg = " ".join((restricted_message or "").split())[:300] or DEFAULT_RESTRICTED_MESSAGE
     unavailable = " ".join((unavailable_message or "").split())[:300] or DEFAULT_UNAVAILABLE_MESSAGE
     owner = normalize_name(owner_name)[:40] or booking_settings()["ownerName"]
@@ -116,7 +145,8 @@ def save_booking_settings(enabled: bool, restricted: bool, authorized_name: str,
         "booking.owner_name": owner,
         "booking.enabled": "1" if enabled else "0",
         "booking.restricted": "1" if restricted else "0",
-        "booking.authorized_name": name,
+        "booking.authorized_name": names[0],
+        "booking.authorized_names": json.dumps(names, ensure_ascii=False),
         "booking.restricted_message": msg,
         "booking.unavailable_message": unavailable,
         "booking.updated_at": now(),
@@ -128,7 +158,14 @@ def name_is_eligible(name: str, cfg: dict | None = None) -> bool:
     cfg = cfg or booking_settings()
     if not cfg["restricted"]:
         return bool(normalize_name(name))
-    return normalize_name(name).casefold() == normalize_name(cfg["authorizedName"]).casefold()
+    return is_listed(name, cfg)
+
+
+def is_listed(name: str | None, cfg: dict | None = None) -> bool:
+    """Is this name one of the authorized names (case and extra spaces ignored)?"""
+    cfg = cfg or booking_settings()
+    n = normalize_name(name or "").casefold()
+    return bool(n) and any(n == normalize_name(a).casefold() for a in cfg["authorizedNames"])
 
 
 # ---------------------------------------------------------------- signed access token (after passing the name check)

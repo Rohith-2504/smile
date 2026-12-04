@@ -23,15 +23,20 @@ const Ctx = createContext<MaveState | null>(null);
 const TIMEOUT_MS = 45_000;
 const BASE = `${import.meta.env.BASE_URL}assets/character/bunny/`;
 
-let _modelPresentPromise: Promise<boolean> | null = null;
-/** Is the character model deployed? Cached once per session (HTTP cache allowed) to eliminate repeat HEAD requests. */
-function modelPresent(): Promise<boolean> {
-  if (_modelPresentPromise) return _modelPresentPromise;
-  _modelPresentPromise = fetch(`${BASE}mini_bunny.glb`, { method: "HEAD" })
-    .then((r) => r.ok && !(r.headers.get("content-type") ?? "").includes("text/html"))
-    .catch(() => false);
-  return _modelPresentPromise;
+let _model: Promise<ArrayBuffer | undefined> | null = null;
+/** The character model, downloaded once (it's preloaded by index.html, so this picks up that same download).
+ *  Undefined if it isn't deployed (a missing file comes back as the site's HTML page). */
+function modelData(): Promise<ArrayBuffer | undefined> {
+  if (_model) return _model;
+  _model = fetch(`${BASE}mini_bunny.glb`)
+    .then((r) => (r.ok && !(r.headers.get("content-type") ?? "").includes("text/html") ? r.arrayBuffer() : undefined))
+    .catch(() => undefined);
+  void _model.then((d) => {
+    if (!d) _model = null; // let a later attempt retry
+  });
+  return _model;
 }
+const modelPresent = () => modelData().then((d) => !!d);
 
 /**
  * Loads Mini Bunny once (lazily) and keeps one instance for the whole site — routes never reload the model.
@@ -49,9 +54,10 @@ export function MaveProvider({ children }: { children: ReactNode }) {
   const attempt = useRef(0);
   const prefs = usePrefs();
 
+  // Check for the model right away — not after the site settings arrive — so the 3D bunny starts loading at once.
+  // If the owner has switched the character off, the settings (when they arrive) turn it off again.
   useEffect(() => {
-    if (!site.loaded) return;
-    if (!site.has("character")) {
+    if (site.loaded && !site.has("character")) {
       setAvailable("no");
       return;
     }
@@ -73,9 +79,7 @@ export function MaveProvider({ children }: { children: ReactNode }) {
     const t0 = performance.now();
     const timeout = new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), TIMEOUT_MS));
     // Download the model at the same time as the 3D code (not after it); if this fetch fails the loader retries.
-    const glb = fetch(`${BASE}mini_bunny.glb`)
-      .then((r) => (r.ok ? r.arrayBuffer() : undefined))
-      .catch(() => undefined);
+    const glb = modelData();
     // …and the opening scene's backdrop too, so the first frame has everything it needs at once.
     void import("./environments").then((m) => m.preloadEnvironment(initialEnv())).catch(() => undefined);
     const work = Promise.all([import("@smile/minimave"), import("@smile/character-engine"), glb]).then(async ([mm, engine, data]) => ({
