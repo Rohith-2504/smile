@@ -109,7 +109,11 @@
       ],
       "rewrites": [
         {
-          "source": "/me/(settings/(booking|email)|bookings)",
+          "source": "/me/settings/:section",
+          "destination": "/me/index.html"
+        },
+        {
+          "source": "/me/bookings",
           "destination": "/me/index.html"
         }
       ]
