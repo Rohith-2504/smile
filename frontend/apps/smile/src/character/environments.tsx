@@ -207,6 +207,92 @@ function createStoneTexture(rainy: boolean): { map: CanvasTexture; bump: CanvasT
   return { map: finalizeTex(c, 1, 1, true), bump: finalizeTex(bc, 1, 1, false) };
 }
 
+/* The room model's main floor ships with the wrong texture (a magazine photo) and UVs squeezed into a thin
+   strip, which rendered as black-and-white streaks. Give it a warm oak plank floor with UVs projected from
+   above, so planks keep their real size (one texture tile = FLOOR_TILE_M metres). */
+const ROOM_FLOOR_MESH = "i2stay0009";
+const FLOOR_TILE_M = 1.8;
+let _oakFloor: CanvasTexture | null = null;
+function createOakFloor(): CanvasTexture {
+  if (_oakFloor) return _oakFloor;
+  const S = 1024;
+  const [c, ctx] = makeCanvas(S, S);
+  const rows = 8; // planks ≈ 22 cm wide at FLOOR_TILE_M
+  const h = S / rows;
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let r = 0; r < rows; r++) {
+    // two staggered boards per row
+    const join = Math.floor(S * (0.25 + rnd() * 0.5));
+    for (const [x0, x1] of [[0, join], [join, S]] as const) {
+      const tone = rnd();
+      const base = [176 + tone * 26, 128 + tone * 20, 86 + tone * 14];
+      ctx.fillStyle = `rgb(${base[0] | 0},${base[1] | 0},${base[2] | 0})`;
+      ctx.fillRect(x0, r * h, x1 - x0, h);
+      // long grain streaks
+      for (let g = 0; g < 70; g++) {
+        const y = r * h + rnd() * h;
+        const dark = rnd() > 0.45;
+        ctx.strokeStyle = dark ? `rgba(92,58,32,${0.05 + rnd() * 0.12})` : `rgba(236,200,160,${0.04 + rnd() * 0.08})`;
+        ctx.lineWidth = 0.6 + rnd() * 1.6;
+        ctx.beginPath();
+        ctx.moveTo(x0, y);
+        const wob = (rnd() - 0.5) * 6;
+        ctx.bezierCurveTo(x0 + (x1 - x0) * 0.33, y + wob, x0 + (x1 - x0) * 0.66, y - wob, x1, y + wob * 0.5);
+        ctx.stroke();
+      }
+      // an occasional knot
+      if (rnd() > 0.6) {
+        const kx = x0 + 30 + rnd() * Math.max(1, x1 - x0 - 60);
+        const ky = r * h + h * (0.3 + rnd() * 0.4);
+        const grad = ctx.createRadialGradient(kx, ky, 0, kx, ky, 9);
+        grad.addColorStop(0, "rgba(80,48,26,0.55)");
+        grad.addColorStop(1, "rgba(80,48,26,0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(kx, ky, 16, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // board end seam
+      ctx.fillStyle = "rgba(70,44,24,0.55)";
+      ctx.fillRect(x1 - 1.5, r * h, 1.5, h);
+    }
+    // long seam between rows
+    ctx.fillStyle = "rgba(70,44,24,0.6)";
+    ctx.fillRect(0, r * h, S, 2);
+  }
+  const t = finalizeTex(c, 1, 1, true);
+  t.wrapS = RepeatWrapping;
+  t.wrapT = RepeatWrapping;
+  t.anisotropy = 8;
+  _oakFloor = t;
+  return t;
+}
+
+/** Swap the room's broken floor for oak planks (idempotent). `root` must not be parented yet or be at the origin. */
+function fixRoomFloor(root: Group): void {
+  root.updateMatrixWorld(true);
+  root.traverse((o) => {
+    const m = o as Mesh;
+    if (!m.isMesh || m.name !== ROOM_FLOOR_MESH || m.userData._oakFloor) return;
+    m.userData._oakFloor = true;
+    const geo = m.geometry.clone();
+    const pos = geo.attributes.position;
+    const uv = new Float32Array(pos.count * 2);
+    const v = new Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+      uv[i * 2] = v.x / FLOOR_TILE_M;
+      uv[i * 2 + 1] = v.z / FLOOR_TILE_M;
+    }
+    geo.setAttribute("uv", new BufferAttribute(uv, 2));
+    m.geometry = geo;
+    m.material = new MeshStandardMaterial({ name: "oak_floor", map: createOakFloor(), roughness: 0.5, metalness: 0, envMapIntensity: 0.6 });
+    m.receiveShadow = true;
+    m.castShadow = false;
+  });
+}
+
 const _GLB_CACHE = new Map<string, Promise<Group | null>>();
 
 function loadNormalizedGlb(url: string, targetSize: number | null, groundAtZero?: boolean): Promise<Group | null> {
@@ -249,6 +335,7 @@ function loadNormalizedGlb(url: string, targetSize: number | null, groundAtZero?
             }
           }
         });
+        if (url.endsWith("/room.glb")) fixRoomFloor(root);
         resolve(root);
       },
       undefined,
