@@ -12,8 +12,11 @@ import {
   Layers,
   LayoutDashboard,
   Lock,
+  LogOut,
   Mail,
   MessageSquare,
+  Monitor,
+  Moon,
   Music,
   Search,
   Settings,
@@ -22,6 +25,7 @@ import {
   SlidersHorizontal,
   Smile,
   Sparkles,
+  Sun,
   Tag,
   Users,
   type LucideIcon,
@@ -275,16 +279,19 @@ export function App() {
           </nav>
           <div className="side-foot">
             {session && (
-              <p className="muted small">
-                Signed in from <code>{session.ip}</code>. Signs out after {session.idleMinutes} min without activity.
+              <p className="side-session">
+                <span>IP <code>{session.ip}</code></span>
+                <span>{session.idleMinutes}m idle timeout</span>
               </p>
             )}
-            <div className="row">
+            <div className="side-foot-actions">
               <button type="button" className="btn ghost small" onClick={cycleTheme} aria-label={`Theme: ${theme}. Change theme`}>
-                Theme: {theme}
+                {theme === "dark" ? <Moon size={13} /> : theme === "light" ? <Sun size={13} /> : <Monitor size={13} />}
+                <span>{theme === "auto" ? "Auto" : theme === "dark" ? "Dark" : "Light"}</span>
               </button>
-              <button type="button" className="btn small" onClick={signOut}>
-                Sign out
+              <button type="button" className="btn ghost small" onClick={signOut}>
+                <LogOut size={13} />
+                <span>Sign out</span>
               </button>
             </div>
           </div>
