@@ -235,6 +235,16 @@ def test_owner_smtp_settings_keep_the_password_secret(sink, env):
     assert o.post("/api/me/settings/email/test-connection", headers=H).json()["lastTestOkAt"]
     r = o.post("/api/me/settings/email/send-test", headers=H)
     assert r.status_code == 200 and sink.messages[-1]["to"] == [bk.OWNER_EMAIL]
+    # owner can also compose and send an email to any entered recipient email ID
+    rc = o.post(
+        "/api/me/settings/email/send-custom",
+        json={"toEmail": "ananya@example.com", "subject": "Hello Ananya", "body": "Just checking in on you!", "templateId": "friend_check_in"},
+        headers=H,
+    )
+    assert rc.status_code == 200 and rc.json()["sentTo"] == "ananya@example.com"
+    assert sink.messages[-1]["to"] == ["ananya@example.com"]
+    assert b"Hello Ananya" in sink.messages[-1]["data"]
+    assert o.post("/api/me/settings/email/send-custom", json={"toEmail": "not-an-email", "subject": "Hi", "body": "Body"}, headers=H).status_code == 502
     # cleartext SMTP to a remote host is refused
     assert o.put("/api/me/settings/email", json={**body, "host": "smtp.gmail.com"}, headers=H).status_code == 422
     # a wrong password gives a clear error

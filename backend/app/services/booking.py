@@ -271,15 +271,18 @@ def test_connection() -> None:
             pass
 
 
-def send(msg: EmailMessage) -> None:
-    """Send to OWNER_EMAIL through the configured account. Raises EmailError."""
+def send(msg: EmailMessage, to_email: str | None = None) -> None:
+    """Send through the configured SMTP account (defaults to OWNER_EMAIL). Raises EmailError."""
     cfg = smtp_settings(include_password=True)
+    target = (to_email or OWNER_EMAIL).strip()
+    if not target or "@" not in target or any(c in target for c in "\r\n"):
+        raise EmailError("Enter a valid recipient email address.")
     msg["From"] = formataddr((cfg["senderName"], cfg["senderEmail"]))
-    msg["To"] = OWNER_EMAIL
+    msg["To"] = target
     msg["Message-ID"] = make_msgid(domain="smile.local")
     s = _connect(cfg)
     try:
-        refused = s.send_message(msg, from_addr=cfg["senderEmail"], to_addrs=[OWNER_EMAIL])
+        refused = s.send_message(msg, from_addr=cfg["senderEmail"], to_addrs=[target])
         if refused:
             raise EmailError("The mail server refused the recipient.")
     except smtplib.SMTPException as e:
@@ -468,3 +471,57 @@ def test_email() -> EmailMessage:
     msg["Subject"] = "[Smile Booking Request] Test email from /me ✿"
     msg.set_content("This is a test from Smile's booking desk. If you can read this, booking emails will reach you. 🎉")
     return msg
+
+
+_RECIPIENT_RE = re.compile(r"^[^@\s\r\n]+@[^@\s\r\n]+\.[^@\s\r\n]+$")
+
+
+def build_custom_email(subject: str, body_text: str) -> EmailMessage:
+    """Build a multipart plain + warm HTML letter for an owner-composed email."""
+    clean_subject = " ".join((subject or "").replace("\r", " ").replace("\n", " ").split())[:200]
+    if not clean_subject:
+        raise EmailError("Enter an email subject.")
+    clean_body = (body_text or "").strip()
+    if not clean_body:
+        raise EmailError("Write a message before sending.")
+
+    msg = EmailMessage()
+    msg["Subject"] = clean_subject
+    msg.set_content(clean_body)
+
+    e = html.escape
+    paragraphs = []
+    for block in clean_body.split("\n\n"):
+        lines = "<br>".join(e(line) for line in block.splitlines())
+        if lines:
+            paragraphs.append(f'<p style="margin:0 0 14px;font-family:{_SANS};font-size:15.5px;line-height:1.7;color:{_INK}">{lines}</p>')
+    html_paragraphs = "\n".join(paragraphs) or f'<p style="margin:0;font-family:{_SANS};font-size:15.5px;line-height:1.7;color:{_INK}">{e(clean_body)}</p>'
+
+    html_body = f"""<!doctype html>
+<html><body style="margin:0;padding:24px 12px;background:#faf5ef">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center">
+<table role="presentation" width="560" cellspacing="0" cellpadding="0" style="max-width:560px;width:100%;background:#fffcf8;border-radius:18px;border:1px solid #eadfd4;overflow:hidden">
+  <tr><td style="padding:22px 30px 14px;border-bottom:1px solid #f0e6dc">
+    <div style="font-family:Georgia,'Times New Roman',serif;font-size:21px;color:{_INK}">{e(clean_subject)}</div>
+  </td></tr>
+  <tr><td style="padding:24px 30px 22px">
+    {html_paragraphs}
+  </td></tr>
+  <tr><td style="padding:14px 30px 22px;border-top:1px solid #f0e6dc;font-family:{_SANS};font-size:12px;color:{_MUTED}">
+    Sent with warmth via Smile <span style="color:{_ORANGE}">♡</span>
+  </td></tr>
+</table>
+</td></tr></table>
+</body></html>"""
+    msg.add_alternative(html_body, subtype="html")
+    return msg
+
+
+def send_custom_email(to_email: str, subject: str, body_text: str) -> str:
+    """Validate recipient email ID and send an owner-composed email via configured SMTP."""
+    target = (to_email or "").strip()
+    if not _RECIPIENT_RE.match(target):
+        raise EmailError("Enter a valid recipient email address.")
+    msg = build_custom_email(subject, body_text)
+    send(msg, to_email=target)
+    return target

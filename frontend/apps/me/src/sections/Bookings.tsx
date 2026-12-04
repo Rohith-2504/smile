@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { api, ApiError, type Booking, type BookingSettings, type EmailSettings } from "../api";
 import { Stat } from "../charts";
 import { fmtBytes, fmtWhen } from "../format";
 import { Card, Kv, Loadable, Page, Updated, useData } from "../ui";
+import { EMAIL_TEMPLATES, type EmailTemplate, type EmailTemplateCategory } from "./emailTemplates";
 
 const STATUS_LABEL: Record<Booking["ownerStatus"], string> = { new: "New", reviewed: "Reviewed", accepted: "Accepted", declined: "Declined" };
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong.");
@@ -323,77 +324,301 @@ function EmailForm({ d, onSaved }: { d: EmailSettings; onSaved: () => void }) {
   };
   const status = !state.configured ? "Not set up" : state.lastError ? "Last test failed" : state.lastTestOkAt ? "Working" : "Saved — not tested yet";
   return (
-    <div className="grid">
-      <Card title="Status">
-        <Kv
-          rows={[
-            ["Connection", status],
-            ["Last successful test", fmtWhen(state.lastTestOkAt)],
-            ["Last error", state.lastError ?? "–"],
-            ["Requests are sent to", state.recipient],
-            ["Password", state.passwordSet ? "Saved (encrypted)" : "Not set"],
-          ]}
-        />
-      </Card>
-      <Card title="Mail server" note="For Gmail: host smtp.gmail.com, port 587, TLS, your Gmail address as username, and a Google App Password (not your normal password).">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            run("save", () => api.saveEmailSettings(f), "Saved.");
-          }}
-        >
-          <label className="field">
-            <span>SMTP host</span>
-            <input className="input" required value={f.host} onChange={(e) => setF({ ...f, host: e.target.value })} placeholder="smtp.gmail.com" />
-          </label>
-          <div className="row">
+    <div className="stack">
+      <div className="grid">
+        <Card title="Status">
+          <Kv
+            rows={[
+              ["Connection", status],
+              ["Last successful test", fmtWhen(state.lastTestOkAt)],
+              ["Last error", state.lastError ?? "–"],
+              ["Booking requests sent to", state.recipient],
+              ["Password", state.passwordSet ? "Saved (encrypted)" : "Not set"],
+            ]}
+          />
+        </Card>
+        <Card title="Mail server" note="For Gmail: host smtp.gmail.com, port 587, TLS, your Gmail address as username, and a Google App Password (not your normal password).">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              run("save", () => api.saveEmailSettings(f), "Saved.");
+            }}
+          >
             <label className="field">
-              <span>Port</span>
-              <input className="input" type="number" min={1} max={65535} required value={f.port} onChange={(e) => setF({ ...f, port: Number(e.target.value) })} />
+              <span>SMTP host</span>
+              <input className="input" required value={f.host} onChange={(e) => setF({ ...f, host: e.target.value })} placeholder="smtp.gmail.com" />
+            </label>
+            <div className="row">
+              <label className="field">
+                <span>Port</span>
+                <input className="input" type="number" min={1} max={65535} required value={f.port} onChange={(e) => setF({ ...f, port: Number(e.target.value) })} />
+              </label>
+              <label className="field">
+                <span>Encryption</span>
+                <select className="input" value={f.encryption} onChange={(e) => setF({ ...f, encryption: e.target.value as EmailSettings["encryption"] })}>
+                  <option value="starttls">TLS (STARTTLS, usually 587)</option>
+                  <option value="ssl">SSL (usually 465)</option>
+                  <option value="none">None (only a mail server on this machine)</option>
+                </select>
+              </label>
+            </div>
+            <label className="field">
+              <span>Username</span>
+              <input className="input" autoComplete="off" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} placeholder="you@gmail.com" />
             </label>
             <label className="field">
-              <span>Encryption</span>
-              <select className="input" value={f.encryption} onChange={(e) => setF({ ...f, encryption: e.target.value as EmailSettings["encryption"] })}>
-                <option value="starttls">TLS (STARTTLS, usually 587)</option>
-                <option value="ssl">SSL (usually 465)</option>
-                <option value="none">None (only a mail server on this machine)</option>
-              </select>
+              <span>Password / app password {state.passwordSet ? "(leave blank to keep the saved one)" : ""}</span>
+              <input className="input" type="password" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
+            </label>
+            <label className="field">
+              <span>Sender email</span>
+              <input className="input" type="email" required value={f.senderEmail} onChange={(e) => setF({ ...f, senderEmail: e.target.value })} />
+            </label>
+            <label className="field">
+              <span>Sender display name</span>
+              <input className="input" maxLength={80} value={f.senderName} onChange={(e) => setF({ ...f, senderName: e.target.value })} />
+            </label>
+            <div className="row">
+              <button className="btn primary" disabled={!!busy}>
+                {busy === "save" ? "Saving…" : "Save configuration"}
+              </button>
+              <button type="button" className="btn" disabled={!!busy || !state.configured} onClick={() => run("test", api.testEmailConnection, "Connected to the mail server.")}>
+                {busy === "test" ? "Testing…" : "Test connection"}
+              </button>
+              <button type="button" className="btn" disabled={!!busy || !state.configured} onClick={() => run("send", api.sendTestEmail, `Test email sent to ${state.recipient}.`)}>
+                {busy === "send" ? "Sending…" : "Send test email"}
+              </button>
+            </div>
+            {msg && (
+              <p className={msg.ok ? "notice good" : "notice bad"} role={msg.ok ? "status" : "alert"}>
+                {msg.text}
+              </p>
+            )}
+          </form>
+        </Card>
+      </div>
+      <EmailComposerCard configured={state.configured} onSent={(next) => { setState(next); onSaved(); }} />
+    </div>
+  );
+}
+
+function applyTemplateTokens(text: string, recipientName: string, senderName: string): string {
+  const toName = recipientName.trim() || "friend";
+  const fromName = senderName.trim() || "Rohith";
+  return text.replace(/\{name\}/g, toName).replace(/\{myName\}/g, fromName);
+}
+
+function EmailComposerCard({ configured, onSent }: { configured: boolean; onSent: (s: EmailSettings) => void }) {
+  const [cat, setCat] = useState<"all" | EmailTemplateCategory>("all");
+  const [search, setSearch] = useState("");
+  const [selectedId, setSelectedId] = useState<string>(EMAIL_TEMPLATES[0].id);
+  const [toEmail, setToEmail] = useState("");
+  const [recipientName, setRecipientName] = useState("");
+  const [senderName, setSenderName] = useState("Rohith");
+  const [subject, setSubject] = useState(() => applyTemplateTokens(EMAIL_TEMPLATES[0].subject, "", "Rohith"));
+  const [body, setBody] = useState(() => applyTemplateTokens(EMAIL_TEMPLATES[0].body, "", "Rohith"));
+  const [previewMode, setPreviewMode] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return EMAIL_TEMPLATES.filter((t) => {
+      if (cat !== "all" && t.category !== cat) return false;
+      if (!q) return true;
+      return `${t.title} ${t.tone} ${t.subject} ${t.body}`.toLowerCase().includes(q);
+    });
+  }, [cat, search]);
+
+  const pickTemplate = (t: EmailTemplate) => {
+    setSelectedId(t.id);
+    setSubject(applyTemplateTokens(t.subject, recipientName, senderName));
+    setBody(applyTemplateTokens(t.body, recipientName, senderName));
+    setNotice(null);
+  };
+
+  const reApplyNames = () => {
+    const current = EMAIL_TEMPLATES.find((t) => t.id === selectedId);
+    if (!current) return;
+    setSubject(applyTemplateTokens(current.subject, recipientName, senderName));
+    setBody(applyTemplateTokens(current.body, recipientName, senderName));
+  };
+
+  const sendMail = async (e: FormEvent) => {
+    e.preventDefault();
+    setSending(true);
+    setNotice(null);
+    try {
+      const r = await api.sendCustomEmail({
+        toEmail: toEmail.trim(),
+        subject: subject.trim(),
+        body: body.trim(),
+        templateId: selectedId,
+      });
+      onSent(r);
+      setNotice({ ok: true, text: `Email delivered to ${r.sentTo}.` });
+    } catch (err) {
+      setNotice({ ok: false, text: errText(err) });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <Card
+      title="Compose & Send Email"
+      note="Send to any email ID using your configured SMTP server. Pick from 26 friendship & love templates, fill in names, and edit every word freely."
+    >
+      <div className="mail-studio">
+        <aside className="mail-templates" aria-label="Email templates">
+          <div className="mail-tpl-head">
+            <div className="inbox-chips" role="tablist" aria-label="Template category">
+              <button type="button" role="tab" aria-selected={cat === "all"} className={`inbox-chip ${cat === "all" ? "on" : ""}`} onClick={() => setCat("all")}>
+                All ({EMAIL_TEMPLATES.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={cat === "friendship"}
+                className={`inbox-chip ${cat === "friendship" ? "on" : ""}`}
+                onClick={() => setCat("friendship")}
+              >
+                Friendship (13)
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={cat === "love"}
+                className={`inbox-chip ${cat === "love" ? "on" : ""}`}
+                onClick={() => setCat("love")}
+              >
+                Love (13)
+              </button>
+            </div>
+            <input
+              type="search"
+              className="input"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search templates…"
+              aria-label="Search email templates"
+            />
+          </div>
+          <div className="mail-tpl-list">
+            {filtered.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={`mail-tpl-item ${selectedId === t.id ? "on" : ""}`}
+                onClick={() => pickTemplate(t)}
+              >
+                <div className="mail-tpl-top">
+                  <strong>{t.title}</strong>
+                  <span className="inbox-mini-tag">{t.category === "love" ? "Love" : "Friendship"}</span>
+                </div>
+                <span className="muted small">{t.tone}</span>
+              </button>
+            ))}
+            {filtered.length === 0 && <p className="muted small">No templates match that search.</p>}
+          </div>
+        </aside>
+
+        <form className="mail-composer" onSubmit={sendMail}>
+          <div className="mail-meta-grid">
+            <label className="field">
+              <span>Recipient Email ID</span>
+              <input
+                className="input"
+                type="email"
+                required
+                value={toEmail}
+                onChange={(e) => setToEmail(e.target.value)}
+                placeholder="someone@example.com"
+              />
+            </label>
+            <label className="field">
+              <span>Recipient Name ({"{name}"})</span>
+              <input
+                className="input"
+                maxLength={60}
+                value={recipientName}
+                onChange={(e) => setRecipientName(e.target.value)}
+                placeholder="e.g. Ananya"
+              />
+            </label>
+            <label className="field">
+              <span>Your Sign-off Name ({"{myName}"})</span>
+              <input
+                className="input"
+                maxLength={60}
+                value={senderName}
+                onChange={(e) => setSenderName(e.target.value)}
+                placeholder="Rohith"
+              />
             </label>
           </div>
-          <label className="field">
-            <span>Username</span>
-            <input className="input" autoComplete="off" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} placeholder="you@gmail.com" />
-          </label>
-          <label className="field">
-            <span>Password / app password {state.passwordSet ? "(leave blank to keep the saved one)" : ""}</span>
-            <input className="input" type="password" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
-          </label>
-          <label className="field">
-            <span>Sender email</span>
-            <input className="input" type="email" required value={f.senderEmail} onChange={(e) => setF({ ...f, senderEmail: e.target.value })} />
-          </label>
-          <label className="field">
-            <span>Sender display name</span>
-            <input className="input" maxLength={80} value={f.senderName} onChange={(e) => setF({ ...f, senderName: e.target.value })} />
-          </label>
-          <div className="row">
-            <button className="btn primary" disabled={!!busy}>
-              {busy === "save" ? "Saving…" : "Save configuration"}
-            </button>
-            <button type="button" className="btn" disabled={!!busy || !state.configured} onClick={() => run("test", api.testEmailConnection, "Connected to the mail server.")}>
-              {busy === "test" ? "Testing…" : "Test connection"}
-            </button>
-            <button type="button" className="btn" disabled={!!busy || !state.configured} onClick={() => run("send", api.sendTestEmail, `Test email sent to ${state.recipient}.`)}>
-              {busy === "send" ? "Sending…" : "Send test email"}
-            </button>
+
+          <div className="row" style={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+            <div className="row tight">
+              <button type="button" className="btn small" onClick={reApplyNames}>
+                Apply Names to Template
+              </button>
+              <button type="button" className="btn ghost small" onClick={() => setPreviewMode((p) => !p)}>
+                {previewMode ? "Edit Text" : "Preview Letter"}
+              </button>
+            </div>
+            <span className="muted small">{body.length} chars · fully editable</span>
           </div>
-          {msg && (
-            <p className={msg.ok ? "notice good" : "notice bad"} role={msg.ok ? "status" : "alert"}>
-              {msg.text}
+
+          <label className="field">
+            <span>Subject</span>
+            <input
+              className="input"
+              required
+              maxLength={200}
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              placeholder="Write a subject line…"
+            />
+          </label>
+
+          {previewMode ? (
+            <div className="mail-preview" aria-label="Email preview">
+              <div className="mail-preview-head">
+                <span className="muted small">To: {toEmail || "(enter recipient email)"}</span>
+                <strong>{subject}</strong>
+              </div>
+              <div className="mail-preview-body">{body}</div>
+            </div>
+          ) : (
+            <label className="field">
+              <span>Message</span>
+              <textarea
+                className="input mail-textarea"
+                required
+                rows={11}
+                maxLength={8000}
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                placeholder="Write or customize your message…"
+              />
+            </label>
+          )}
+
+          <div className="row">
+            <button type="submit" className="btn primary" disabled={sending || !configured || !toEmail.trim() || !subject.trim() || !body.trim()}>
+              {sending ? "Sending…" : "Send Email"}
+            </button>
+            {!configured && <span className="muted small">Save your SMTP mail server details above first.</span>}
+          </div>
+
+          {notice && (
+            <p className={notice.ok ? "notice good" : "notice bad"} role={notice.ok ? "status" : "alert"}>
+              {notice.text}
             </p>
           )}
         </form>
-      </Card>
-    </div>
+      </div>
+    </Card>
   );
 }

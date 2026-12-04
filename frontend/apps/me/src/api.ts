@@ -215,6 +215,8 @@ export const api = {
     call<EmailSettings>("/settings/email", { method: "PUT", body: JSON.stringify(b) }),
   testEmailConnection: () => post<EmailSettings & { ok: true }>("/settings/email/test-connection"),
   sendTestEmail: () => post<EmailSettings & { ok: true; sentTo: string }>("/settings/email/send-test"),
+  sendCustomEmail: (b: { toEmail: string; subject: string; body: string; templateId?: string }) =>
+    post<EmailSettings & { ok: true; sentTo: string }>("/settings/email/send-custom", b),
   bookings: (status = "") => call<BookingList>(`/bookings${status ? `?status=${status}` : ""}`),
   booking: (id: number) => call<Booking>(`/bookings/${id}`),
   updateBooking: (id: number, b: { ownerStatus?: Booking["ownerStatus"]; ownerNote?: string }) => post<Booking>(`/bookings/${id}`, b),

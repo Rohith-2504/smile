@@ -322,6 +322,27 @@ def smtp_send_test(request: Request, s: dict = Owner) -> dict:
     return {"ok": True, "sentTo": bk.OWNER_EMAIL, **bk.smtp_settings()}
 
 
+class CustomEmailBody(BaseModel):
+    toEmail: str = Field(min_length=3, max_length=254)
+    subject: str = Field(min_length=1, max_length=200)
+    body: str = Field(min_length=1, max_length=8000)
+    templateId: str | None = Field(default=None, max_length=64)
+
+
+@owner.post("/settings/email/send-custom")
+def smtp_send_custom(body: CustomEmailBody, request: Request, s: dict = Owner) -> dict:
+    rate_limit(request, "smtp_custom", 20)
+    try:
+        sent_to = bk.send_custom_email(body.toEmail, body.subject, body.body)
+    except bk.EmailError as e:
+        bk.record_smtp_result(False, str(e))
+        raise HTTPException(status_code=502, detail=str(e)) from e
+    bk.record_smtp_result(True)
+    domain = sent_to.split("@", 1)[1] if "@" in sent_to else ""
+    auth.audit(client_ip(request), "smtp_custom_email_sent", {"domain": domain, "template": body.templateId or "custom"})
+    return {"ok": True, "sentTo": sent_to, **bk.smtp_settings()}
+
+
 # ---------------------------------------------------------------- owner: bookings
 def _owner_view(b: dict, files: list[dict] | None = None) -> dict:
     out = {

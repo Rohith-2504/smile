@@ -1933,6 +1933,103 @@ fieldset.attrib legend {
 .booking-files { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
 .booking-files figure { margin: 0; }
 .booking-files img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; display: block; }
+
+/* ---- SMTP compose & templates studio */
+.mail-studio {
+  display: grid;
+  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.mail-templates {
+  display: grid;
+  gap: 10px;
+}
+.mail-tpl-head {
+  display: grid;
+  gap: 8px;
+}
+.mail-tpl-list {
+  display: grid;
+  gap: 6px;
+  max-height: 460px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.mail-tpl-item {
+  all: unset;
+  box-sizing: border-box;
+  cursor: pointer;
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.mail-tpl-item:hover {
+  border-color: var(--accent);
+}
+.mail-tpl-item.on {
+  background: var(--accent-wash);
+  border-color: var(--accent);
+}
+.mail-tpl-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mail-tpl-top strong {
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.mail-composer {
+  display: grid;
+  gap: 12px;
+}
+.mail-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.mail-textarea {
+  resize: vertical;
+  min-height: 220px;
+  line-height: 1.6;
+  font-family: inherit;
+}
+.mail-preview {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+}
+.mail-preview-head {
+  display: grid;
+  gap: 4px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.mail-preview-body {
+  white-space: pre-wrap;
+  line-height: 1.68;
+  font-size: 0.94rem;
+}
+@media (max-width: 960px) {
+  .mail-studio {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mail-tpl-list {
+    max-height: 240px;
+  }
+  .mail-meta-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .booking-files figcaption { font-size: 12px; opacity: 0.75; margin-top: 4px; word-break: break-all; }
 .pill.status-new { background: #fde7c7; color: #6b4300; }
 .pill.status-reviewed { background: #e3e8ff; color: #2c3a8c; }
