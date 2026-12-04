@@ -11,7 +11,7 @@ export function About() {
         <p className="eyebrow">About</p>
         <h1 className="display">Who is Boss?</h1>
         <p className="lede">
-          An <b>AI character</b> — an animated companion inspired by Rohith Reddy (Mave). He is <b>not</b> Rohith, and nobody is watching or typing behind him.
+          An <b>AI character</b> — an animated companion. He is <b>not</b> a real person, and nobody is watching or typing behind him.
           His replies come from software.
         </p>
       </header>

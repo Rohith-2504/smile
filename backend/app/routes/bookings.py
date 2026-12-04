@@ -1,4 +1,4 @@
-"""Book Rohith / Boss for a Day.
+"""Book the Boss for a Day.
 
 Visitor flow: GET /api/bookings/status → POST /api/bookings/access {name} (server-side eligibility → short-lived signed
 token) → POST /api/bookings (re-checked against the CURRENT settings, then again right before the email is sent).
@@ -47,7 +47,7 @@ def booking_status(request: Request) -> dict:
     rate_limit(request, "api", 120)
     cfg = bk.booking_settings()
     # never the authorized name, the recipient or anything about SMTP
-    return {"enabled": cfg["enabled"], "unavailableMessage": cfg["unavailableMessage"], "categories": list(CATEGORIES),
+    return {"enabled": cfg["enabled"], "unavailableMessage": cfg["unavailableMessage"], "ownerName": cfg["ownerName"], "categories": list(CATEGORIES),
             "limits": {"files": MAX_FILES, "fileBytes": MAX_FILE_BYTES, "totalBytes": MAX_TOTAL_BYTES}}
 
 
@@ -251,18 +251,20 @@ class BookingSettingsBody(BaseModel):
     authorizedName: str = Field(min_length=1, max_length=80)
     restrictedMessage: str = Field(default="", max_length=400)
     unavailableMessage: str = Field(default="", max_length=400)
+    ownerName: str = Field(default="", max_length=60)
 
 
 @owner.get("/settings/booking")
 def get_booking_settings(s: dict = Owner) -> dict:
     return {**bk.booking_settings(), "defaults": {"authorizedName": bk.DEFAULT_AUTHORIZED_NAME, "restrictedMessage": bk.DEFAULT_RESTRICTED_MESSAGE,
-                                                  "unavailableMessage": bk.DEFAULT_UNAVAILABLE_MESSAGE}}
+                                                  "unavailableMessage": bk.DEFAULT_UNAVAILABLE_MESSAGE, "ownerName": bk.DEFAULT_OWNER_NAME}}
 
 
 @owner.put("/settings/booking")
 def put_booking_settings(body: BookingSettingsBody, request: Request, s: dict = Owner) -> dict:
     try:
-        out = bk.save_booking_settings(body.enabled, body.restricted, body.authorizedName, body.restrictedMessage, body.unavailableMessage)
+        out = bk.save_booking_settings(body.enabled, body.restricted, body.authorizedName, body.restrictedMessage, body.unavailableMessage,
+                                       body.ownerName)
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
     auth.audit(client_ip(request), "booking_settings_changed", {"enabled": body.enabled, "restricted": body.restricted})

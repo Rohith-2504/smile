@@ -1,4 +1,4 @@
-"""Book Rohith / Boss for a Day — settings, eligibility, SMTP email.
+"""Book the Boss for a Day — settings, eligibility, SMTP email.
 
 - Booking settings (availability, name restriction, authorized name, messages) and SMTP settings live in the
   `settings` table; the SMTP password is encrypted at rest (AES-GCM) and never returned by any API.
@@ -29,6 +29,7 @@ from .. import db
 OWNER_EMAIL = "rohithreddy.ai.dev@gmail.com"
 
 DEFAULT_AUTHORIZED_NAME = "Anitha"
+DEFAULT_OWNER_NAME = "Boss"
 DEFAULT_RESTRICTED_MESSAGE = "Oops! This booking desk has a very exclusive guest list. 😂"
 DEFAULT_UNAVAILABLE_MESSAGE = "The Boss is currently unavailable for bookings. Please check again later!"
 ACCESS_TOKEN_SECONDS = 2 * 3600
@@ -94,11 +95,13 @@ def booking_settings() -> dict:
         "authorizedName": s.get("booking.authorized_name") or DEFAULT_AUTHORIZED_NAME,
         "restrictedMessage": s.get("booking.restricted_message") or DEFAULT_RESTRICTED_MESSAGE,
         "unavailableMessage": s.get("booking.unavailable_message") or DEFAULT_UNAVAILABLE_MESSAGE,
+        "ownerName": s.get("booking.owner_name") or DEFAULT_OWNER_NAME,
         "updatedAt": s.get("booking.updated_at"),
     }
 
 
-def save_booking_settings(enabled: bool, restricted: bool, authorized_name: str, restricted_message: str, unavailable_message: str) -> dict:
+def save_booking_settings(enabled: bool, restricted: bool, authorized_name: str, restricted_message: str, unavailable_message: str,
+                          owner_name: str = "") -> dict:
     name = normalize_name(authorized_name)
     if not (1 <= len(name) <= 60) or not any(unicodedata.category(c)[0] == "L" for c in name):
         raise ValueError("The authorized name needs at least one letter (60 characters at most).")
@@ -106,7 +109,11 @@ def save_booking_settings(enabled: bool, restricted: bool, authorized_name: str,
         raise ValueError("The authorized name can only contain letters, spaces, apostrophes, hyphens and dots.")
     msg = " ".join((restricted_message or "").split())[:300] or DEFAULT_RESTRICTED_MESSAGE
     unavailable = " ".join((unavailable_message or "").split())[:300] or DEFAULT_UNAVAILABLE_MESSAGE
+    owner = normalize_name(owner_name)[:40] or booking_settings()["ownerName"]
+    if any(c in owner for c in "<>{}\r\n"):
+        raise ValueError("Your display name can't contain < > { } or line breaks.")
     _put({
+        "booking.owner_name": owner,
         "booking.enabled": "1" if enabled else "0",
         "booking.restricted": "1" if restricted else "0",
         "booking.authorized_name": name,
@@ -334,6 +341,7 @@ def booking_email(b: dict, attachments: list[dict]) -> EmailMessage:
     (cid) images, and the images are also attached for download."""
     e = lambda v: html.escape(v or "—")  # noqa: E731
     name = b["visitor_name"]
+    owner = booking_settings()["ownerName"]
     msg = EmailMessage()
     msg["Subject"] = f"[Smile Booking Request] {_one_line(b['subject'], 150)}"
     msg["Reply-To"] = formataddr((_one_line(name, 80), b["visitor_email"]))
@@ -349,7 +357,7 @@ def booking_email(b: dict, attachments: list[dict]) -> EmailMessage:
         ("Submitted", b["created_at"]),
         ("Reference", b["reference"]),
     ]
-    text = [f"A little something has been booked!\n\nHey Rohith! {name} sent you a booking request on Smile.\n",
+    text = [f"A little something has been booked!\n\nHey {owner}! {name} sent you a booking request on Smile.\n",
             f"What's the plan? {b['subject']}\n", b["description"], ""]
     text += [f"{k}: {v or '—'}" for k, v in rows]
     text.append("\nThis is a booking REQUEST only — nothing is confirmed until you reply. Reply to this email to answer the visitor.")
@@ -408,7 +416,7 @@ def booking_email(b: dict, attachments: list[dict]) -> EmailMessage:
 <tr><td align="center" style="padding:0 0 18px"><div style="width:240px;height:5px;border-radius:5px;background:{_ORANGE};opacity:.85"></div></td></tr>
 
 <tr><td style="padding:6px 28px 0">
-  <div style="display:inline-block;background:{_PEACH};border-radius:6px;padding:4px 12px;font-family:{_SANS};font-size:24px;font-weight:800;color:{_INK}">Hey Rohith!</div>
+  <div style="display:inline-block;background:{_PEACH};border-radius:6px;padding:4px 12px;font-family:{_SANS};font-size:24px;font-weight:800;color:{_INK}">Hey {html.escape(owner)}!</div>
   <p style="font-family:{_SANS};font-size:16px;line-height:1.55;color:{_INK};margin:16px 0 6px">Well, well, well… looks like someone has decided to book some of your precious time! 😄</p>
   <p style="font-family:{_SANS};font-size:16px;line-height:1.55;color:{_INK};margin:0 0 18px">You've got a new booking request on Smile, and this one might just make your day a little more interesting. <span style="color:{_ORANGE}">♡</span></p>
 </td></tr>

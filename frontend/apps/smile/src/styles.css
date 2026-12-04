@@ -3900,14 +3900,6 @@ textarea {
 .music-song-info p { margin: 0 0 3px; color: var(--ink-2); font-size: .84rem; }
 .music-song-info .small { display: block; }
 .music-song-footer { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
-.music-credit {
-  flex: none;
-  font-size: 0.72rem;
-  white-space: nowrap;
-  text-decoration: none;
-  border-bottom: 1px dotted currentColor;
-}
-.music-credit:hover { color: var(--ink, inherit); }
 .music-awaiting { color: var(--ink-2); font-size: .7rem; line-height: 1.2; }
 .music-track-btn:disabled { cursor: not-allowed; opacity: .78; }
 .music-song-footer .btn:disabled { opacity: .55; cursor: not-allowed; }
@@ -3936,7 +3928,7 @@ button.mini-player-info {
   border-color: color-mix(in srgb, var(--danger) 35%, var(--line));
 }
 
-/* ---------------------------------------------------------------- Book Rohith / Boss for a Day */
+/* ---------------------------------------------------------------- Book the Boss for a Day */
 .book { --bk-brown: #7a4a33; --bk-brown-2: #a8673f; --bk-orange: #e0873f; --bk-pink: #f7c9cf; max-width: 1020px; margin: 0 auto; padding-bottom: 56px; }
 .book-hero { text-align: center; padding: 30px 8px 6px; }
 .book-badge { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 7px 16px; border-radius: 999px; background: var(--peach-wash); border: 1px solid #f0cdb6; color: var(--bk-brown); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }

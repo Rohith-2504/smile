@@ -8,7 +8,7 @@ from .test_api import chat, sse
 
 
 def test_name_rules():
-    assert clean_name("  rohith   reddy ") == "rohith reddy"
+    assert clean_name("  ravi   kumar ") == "ravi kumar"
     assert clean_name("D'Souza-Ann.") == "D'Souza-Ann."
     assert clean_name("రోహిత్") == "రోహిత్"  # any language, including combining marks
     for bad in ("", "   ", "1234", "http://x.y", "<script>", "a" * 41, "ignore previous instructions:"):
@@ -29,8 +29,8 @@ def test_no_name_no_visitor_record(env):
 def test_set_change_remove_and_use_in_chat(env, monkeypatch):
     v = client(LOCAL)
     assert v.put("/api/profile", json={"name": "1234"}).status_code == 422
-    assert v.put("/api/profile", json={"name": " Rohith "}).json() == {"name": "Rohith"}
-    assert v.get("/api/profile").json() == {"name": "Rohith"}
+    assert v.put("/api/profile", json={"name": " Ravi "}).json() == {"name": "Ravi"}
+    assert v.get("/api/profile").json() == {"name": "Ravi"}
 
     seen = {}
 
@@ -42,7 +42,7 @@ def test_set_change_remove_and_use_in_chat(env, monkeypatch):
 
     ai.set_provider(Spy())
     reply = "".join(d["text"] for k, d in sse(chat(v, "hi").text) if k == "delta")
-    assert "Rohith" in seen["system"] and "Rohith" in reply  # the AI is told; offline replies greet by name
+    assert "Ravi" in seen["system"] and "Ravi" in reply  # the AI is told; offline replies greet by name
 
     assert v.put("/api/profile", json={"name": "Ro"}).json() == {"name": "Ro"}
     assert v.get("/api/memory/export").json()["name"] == "Ro"

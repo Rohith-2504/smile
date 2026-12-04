@@ -1,4 +1,4 @@
-"""Book Rohith / Boss for a Day: name check, availability, SMTP email (fake server), owner settings and management."""
+"""Book Boss for a Day: name check, availability, SMTP email (fake server), owner settings and management."""
 import base64
 import email
 import json
@@ -64,7 +64,7 @@ def test_anitha_in_any_case_is_accepted(sink, name):
     assert r.status_code == 200 and r.json()["token"]
 
 
-@pytest.mark.parametrize("name", ["Ravi", "Anithaa", "Anita", "Anitha Reddy", "x"])
+@pytest.mark.parametrize("name", ["Ravi", "Anithaa", "Anita", "Anitha Rao", "x"])
 def test_other_names_are_refused_in_restricted_mode(sink, name):
     r = access(visitor(), name)
     assert r.status_code == 403 and r.json()["detail"] == bk.DEFAULT_RESTRICTED_MESSAGE
@@ -104,7 +104,7 @@ def test_full_booking_reaches_the_owner_by_email(sink):
     msg = email.message_from_bytes(m["data"], policy=policy.default)
     assert msg["Subject"] == "[Smile Booking Request] Biryani mission"
     html = msg.get_body(("html",)).get_content()
-    assert "A Little Something Has Been" in html and "Booked!" in html and "Hey Rohith!" in html
+    assert "A Little Something Has Been" in html and "Booked!" in html and "Hey Boss!" in html
     assert "Here's what anitha has planned:" in html and "Biryani mission" in html
     assert "&lt;b&gt;this&lt;/b&gt;" in html and "<b>this</b>" not in html  # visitor text escaped
     assert 'src="cid:' in html  # thumbnail shown inside the email
@@ -219,6 +219,13 @@ def test_owner_booking_settings(sink, env):
     r = o.put("/api/me/settings/booking", json={"enabled": True, "restricted": True, "authorizedName": " Sita ", "restrictedMessage": ""}, headers=H).json()
     assert r["authorizedName"] == "Sita" and r["restrictedMessage"] == bk.DEFAULT_RESTRICTED_MESSAGE and r["updatedAt"]
     assert access(visitor(), "sita").status_code == 200 and access(visitor(), "Anitha").status_code == 403
+    # the owner's display name: "Boss" by default, settable from /me, shown on the public booking page
+    assert g["ownerName"] == "Boss" and visitor().get("/api/bookings/status").json()["ownerName"] == "Boss"
+    r = o.put("/api/me/settings/booking", json={"enabled": True, "restricted": True, "authorizedName": "Sita", "ownerName": " Big  Boss "}, headers=H).json()
+    assert r["ownerName"] == "Big Boss" and visitor().get("/api/bookings/status").json()["ownerName"] == "Big Boss"
+    assert o.put("/api/me/settings/booking", json={"enabled": True, "restricted": True, "authorizedName": "Sita", "ownerName": "<b>"}, headers=H).status_code == 422
+    r = o.put("/api/me/settings/booking", json={"enabled": True, "restricted": True, "authorizedName": "Sita"}, headers=H).json()
+    assert r["ownerName"] == "Big Boss"  # left blank: kept
 
 
 def test_owner_smtp_settings_keep_the_password_secret(sink, env):

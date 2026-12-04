@@ -17,7 +17,7 @@ const NAV: { page: Location["page"]; label: string; to: string; icon: string; fe
   { page: "thoughts", label: "Little Thoughts", to: "/thoughts", icon: "book", feature: "thoughts" },
   { page: "music", label: "Music Corner", to: "/music", icon: "music", feature: "music" },
   { page: "world", label: "My Little World", to: "/world", icon: "flower", feature: "character" },
-  { page: "book-rohith", label: "Book the Boss", to: "/book-rohith", icon: "mail" },
+  { page: "book-boss", label: "Book the Boss", to: "/book-boss", icon: "mail" },
 ];
 
 /** Nav entries for the features that are switched on (Maverick shows if chat or his 3D self is available). */
@@ -41,7 +41,7 @@ function useNav() {
   const { available } = useMave();
   const bookingsOn = useBookingOpen();
   return NAV.filter((n) =>
-    n.page === "mave" ? site.has("chat") || available === "yes" : n.page === "book-rohith" ? bookingsOn : !n.feature || site.has(n.feature),
+    n.page === "mave" ? site.has("chat") || available === "yes" : n.page === "book-boss" ? bookingsOn : !n.feature || site.has(n.feature),
   );
 }
 
@@ -269,7 +269,7 @@ export function Footer() {
           </a>
         </nav>
         <p className="footer-fine">
-          Boss is an AI character inspired by Rohith Reddy (Mave) — not him, and no one is reading along live. Thoughts are credited to their
+          Boss is an AI character — not a real person, and no one is reading along live. Thoughts are credited to their
           real authors, or marked as original.
         </p>
       </div>

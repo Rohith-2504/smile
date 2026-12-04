@@ -110,7 +110,7 @@ def test_response_pacing_classification_and_gemini_system_pipeline(env):
         chunks=reply(
             json.dumps(
                 {
-                    "reply": "Usually weekdays are office days for Rohith, though exact timings aren't shared.",
+                    "reply": "Usually weekdays are office days for Mave, though exact timings aren't shared.",
                     "mode": "chill",
                     "emotion": "relaxed",
                     "animation": "idle",
@@ -139,7 +139,7 @@ def test_response_pacing_classification_and_gemini_system_pipeline(env):
                 "messages": [
                     {"role": "user", "content": "Hey Boss"},
                     {"role": "assistant", "content": "Heyyy!"},
-                    {"role": "user", "content": "Is Rohith usually busy on weekdays and does he work in office?"},
+                    {"role": "user", "content": "Is Mave usually busy on weekdays and does he work in office?"},
                 ],
                 "mode": "chill",
             },
@@ -194,7 +194,7 @@ def test_acceptance_behaviors_memory_isolation_and_error_handling(env):
 
     # 10. Missing RAG detail -> honest uncertainty (no hallucination)
     ev_missing = sse_events(
-        va.post("/api/chat", json={"sessionId": "sess_acc_miss", "messages": [{"role": "user", "content": "What color was Rohith's elementary bicycle in 2011?"}]})
+        va.post("/api/chat", json={"sessionId": "sess_acc_miss", "messages": [{"role": "user", "content": "What color was Mave's elementary bicycle in 2011?"}]})
     )
     assert ev_missing["meta"][0]["ragCount"] == 0
     assert "don't have that detail" in sse_reply(ev_missing).lower()

@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { OWNER_PASSWORD, SMTP_PORT } from "./playwright.config";
 
-/* Book Rohith for a Day — full browser flow against the real backend and a fake SMTP server. */
+/* Book the Boss for a Day — full browser flow against the real backend and a fake SMTP server. */
 
 const OWNER_EMAIL = "rohithreddy.ai.dev@gmail.com";
 const PNG_1PX = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
@@ -36,8 +36,8 @@ async function setBooking(owner: Page, opts: { enabled?: boolean; restricted?: b
 }
 
 async function openDesk(page: Page, name: string) {
-  await page.goto("/book-rohith");
-  await expect(page.getByRole("heading", { name: /Book Rohith \/ Boss for a Day/i })).toBeVisible();
+  await page.goto("/book-boss");
+  await expect(page.getByRole("heading", { name: /Book the Boss for a Day/i })).toBeVisible();
   await page.getByLabel("Who's making this official?").fill(name);
   await page.getByRole("button", { name: "Open the booking desk" }).click();
 }
@@ -53,7 +53,7 @@ async function fillForm(page: Page, subject = "Operation Biryani") {
   await page.waitForTimeout(2600);
 }
 
-test.describe.serial("Book Rohith for a Day", () => {
+test.describe.serial("Book the Boss for a Day", () => {
   let owner: Page;
 
   test.beforeAll(async ({ browser }) => {
@@ -186,7 +186,7 @@ test.describe.serial("Book Rohith for a Day", () => {
     expect(mails().length).toBe(before);
 
     const fresh = await (await page.context().browser()!.newContext()).newPage();
-    await fresh.goto("/book-rohith");
+    await fresh.goto("/book-boss");
     await expect(fresh.getByText(/currently unavailable for bookings/)).toBeVisible();
     await expect(fresh.getByLabel("Who's making this official?")).toHaveCount(0);
     await setBooking(owner, { enabled: true });

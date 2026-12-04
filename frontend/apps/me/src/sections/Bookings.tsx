@@ -46,7 +46,7 @@ export function BookingsPage() {
   return (
     <Page
       title="Bookings"
-      intro="Booking requests from “Book Rohith for a Day”. Each was emailed to you; nothing is confirmed until you decide. Notes are private — visitors never see them."
+      intro="Booking requests from “Book the Boss for a Day”. Each was emailed to you; nothing is confirmed until you decide. Notes are private — visitors never see them."
       actions={
         <>
           <AvailabilitySwitch />
@@ -202,7 +202,7 @@ function BookingDetail({ id, onChanged }: { id: number; onChanged: () => void })
 export function BookingSettingsPage() {
   const s = useData(() => api.bookingSettings(), []);
   return (
-    <Page title="Booking settings" intro="Who can use “Book Rohith for a Day”. These are checked on the server for every request — the name check is an eligibility rule, not proof of identity.">
+    <Page title="Booking settings" intro="Who can use “Book the Boss for a Day”. These are checked on the server for every request — the name check is an eligibility rule, not proof of identity.">
       <Loadable state={s}>{(d) => <BookingSettingsForm d={d} onSaved={s.reload} />}</Loadable>
     </Page>
   );
@@ -239,6 +239,17 @@ function BookingSettingsForm({ d, onSaved }: { d: BookingSettings; onSaved: () =
             ["Last change", fmtWhen(d.updatedAt)],
           ]}
         />
+      </Card>
+      <Card title="Your name on the site">
+        <label className="field">
+          <span>Shown on the booking page and in booking emails (“Book the Boss for a Day”, “Hey Boss!”)</span>
+          <input className="input" maxLength={40} value={f.ownerName ?? ""} placeholder="Boss" onChange={(e) => setF({ ...f, ownerName: e.target.value })} />
+        </label>
+        {def?.ownerName && (
+          <button type="button" className="linkish small" onClick={() => setF({ ...f, ownerName: def.ownerName })}>
+            Reset to default
+          </button>
+        )}
       </Card>
       <Card title="Availability">
         <label className="check">
@@ -404,7 +415,7 @@ function EmailForm({ d, onSaved }: { d: EmailSettings; onSaved: () => void }) {
 
 function applyTemplateTokens(text: string, recipientName: string, senderName: string): string {
   const toName = recipientName.trim() || "friend";
-  const fromName = senderName.trim() || "Rohith";
+  const fromName = senderName.trim() || "Boss";
   return text.replace(/\{name\}/g, toName).replace(/\{myName\}/g, fromName);
 }
 
@@ -414,9 +425,9 @@ function EmailComposerCard({ configured, onSent }: { configured: boolean; onSent
   const [selectedId, setSelectedId] = useState<string>(EMAIL_TEMPLATES[0].id);
   const [toEmail, setToEmail] = useState("");
   const [recipientName, setRecipientName] = useState("");
-  const [senderName, setSenderName] = useState("Rohith");
-  const [subject, setSubject] = useState(() => applyTemplateTokens(EMAIL_TEMPLATES[0].subject, "", "Rohith"));
-  const [body, setBody] = useState(() => applyTemplateTokens(EMAIL_TEMPLATES[0].body, "", "Rohith"));
+  const [senderName, setSenderName] = useState("Boss");
+  const [subject, setSubject] = useState(() => applyTemplateTokens(EMAIL_TEMPLATES[0].subject, "", "Boss"));
+  const [body, setBody] = useState(() => applyTemplateTokens(EMAIL_TEMPLATES[0].body, "", "Boss"));
   const [previewMode, setPreviewMode] = useState(false);
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
@@ -553,7 +564,7 @@ function EmailComposerCard({ configured, onSent }: { configured: boolean; onSent
                 maxLength={60}
                 value={senderName}
                 onChange={(e) => setSenderName(e.target.value)}
-                placeholder="Rohith"
+                placeholder="Boss"
               />
             </label>
           </div>

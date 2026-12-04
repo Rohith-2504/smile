@@ -164,8 +164,9 @@ export interface BookingSettings {
   authorizedName: string;
   restrictedMessage: string;
   unavailableMessage: string;
+  ownerName?: string;
   updatedAt: string | null;
-  defaults?: { authorizedName: string; restrictedMessage: string; unavailableMessage: string };
+  defaults?: { authorizedName: string; restrictedMessage: string; unavailableMessage: string; ownerName?: string };
 }
 export interface EmailSettings {
   host: string;
@@ -208,7 +209,7 @@ export interface BookingList {
 
 export const api = {
   bookingSettings: () => call<BookingSettings>("/settings/booking"),
-  saveBookingSettings: (b: Pick<BookingSettings, "enabled" | "restricted" | "authorizedName" | "restrictedMessage" | "unavailableMessage">) =>
+  saveBookingSettings: (b: Pick<BookingSettings, "enabled" | "restricted" | "authorizedName" | "restrictedMessage" | "unavailableMessage" | "ownerName">) =>
     call<BookingSettings>("/settings/booking", { method: "PUT", body: JSON.stringify(b) }),
   emailSettings: () => call<EmailSettings>("/settings/email"),
   saveEmailSettings: (b: Omit<EmailSettings, "passwordSet" | "configured" | "lastTestOkAt" | "lastError" | "updatedAt" | "recipient"> & { password: string }) =>

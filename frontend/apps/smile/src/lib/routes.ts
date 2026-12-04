@@ -12,7 +12,7 @@ export const loaders = {
   world: () => import("../screens/LittleWorld").then((m) => ({ default: m.LittleWorld })),
   settings: () => import("../screens/Settings").then((m) => ({ default: m.Settings })),
   about: () => import("../screens/About").then((m) => ({ default: m.About })),
-  "book-rohith": () => import("../screens/BookRohith").then((m) => ({ default: m.BookRohith })),
+  "book-boss": () => import("../screens/BookBoss").then((m) => ({ default: m.BookBoss })),
 } as const;
 
 export const PlayLazy = lazy(loaders.play);
@@ -24,7 +24,7 @@ export const MusicCornerLazy = lazy(loaders.music);
 export const LittleWorldLazy = lazy(loaders.world);
 export const SettingsLazy = lazy(loaders.settings);
 export const AboutLazy = lazy(loaders.about);
-export const BookRohithLazy = lazy(loaders["book-rohith"]);
+export const BookBossLazy = lazy(loaders["book-boss"]);
 
 const prefetched = new Set<string>();
 

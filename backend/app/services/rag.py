@@ -1,7 +1,7 @@
 """Retrieval-Augmented Generation (RAG) knowledge base with namespace isolation and metadata filtering.
 
 Separates:
-- `public_character_knowledge`: approved facts about Mave / Rohith / Boss and Smile.
+- `public_character_knowledge`: approved facts about Mave / Boss and Smile.
 - `visitor_memory`: passed explicitly at runtime only for the verified visitor session when opted in.
 - `private_owner_notes`: owner-only notes (`permission_level != 'public'` or `namespace == 'private_owner_notes'`), excluded
   before scoring and never retrieved into visitor chats.

@@ -24,7 +24,7 @@ export function NamePrompt({ onSaved }: { onSaved?: (name: string) => void }) {
 
   useEffect(() => {
     // the booking desk asks for a name itself — never ask twice there
-    if (!profile.loaded || profile.name || location.pathname.startsWith("/book-rohith")) {
+    if (!profile.loaded || profile.name || location.pathname.startsWith("/book-boss")) {
       if (profile.name && open) setOpen(false);
       return;
     }

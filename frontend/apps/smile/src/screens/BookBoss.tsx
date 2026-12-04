@@ -4,12 +4,12 @@ import { reducedMotion, usePrefs } from "../lib/prefs";
 import { onLink } from "../lib/router";
 import { track } from "../lib/analytics";
 
-/* Book Rohith / Boss for a Day.
+/* Book the Boss for a Day.
    1) name check (the server decides; the result is a short-lived signed pass kept for this browser session)
    2) the booking form (images are shrunk in the browser, checked again on the server)
    3) the confirmation — a submitted REQUEST, never an accepted booking. */
 
-type Status = { enabled: boolean; unavailableMessage: string; categories: string[]; limits: { files: number; fileBytes: number; totalBytes: number } };
+type Status = { enabled: boolean; unavailableMessage: string; ownerName?: string; categories: string[]; limits: { files: number; fileBytes: number; totalBytes: number } };
 type Pass = { name: string; token: string };
 type Done = { reference: string; subject: string; submittedAt: string };
 type Img = { id: string; name: string; type: string; size: number; dataUrl: string; b64: string };
@@ -76,7 +76,7 @@ const blobToDataUrl = (b: Blob) =>
     r.readAsDataURL(b);
   });
 
-export function BookRohith() {
+export function BookBoss() {
   const prefs = usePrefs();
   const calm = reducedMotion(prefs);
   const [status, setStatus] = useState<Status | null>(null);
@@ -92,6 +92,7 @@ export function BookRohith() {
     track("booking_opened");
   }, []);
 
+  const owner = status?.ownerName?.trim() || "Boss";
   const step = done ? "done" : !status ? "loading" : !status.enabled ? "closed" : pass ? "form" : "name";
   const anim = calm ? {} : { initial: { opacity: 0, y: 12 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -8 }, transition: { duration: 0.28 } };
 
@@ -102,7 +103,7 @@ export function BookRohith() {
           Official booking desk <span aria-hidden="true">👑</span>
         </p>
         <h1 className="book-title">
-          Book Rohith / <span className="book-boss">Boss</span> for a Day
+          Book {owner === "Boss" ? "the " : ""}<span className="book-boss">{owner}</span> for a Day
         </h1>
         <p className="book-sub">Every great plan needs the right person. Tell us what you've got in mind.</p>
         <p className="book-wink">Official applications only. Serious plans, silly plans, random plans — sab accept chestham. 😂</p>
@@ -147,7 +148,7 @@ export function BookRohith() {
               }}
             />
           ) : (
-            <Confirmation d={done!} onAnother={() => setDone(null)} />
+            <Confirmation owner={owner} d={done!} onAnother={() => setDone(null)} />
           )}
         </motion.div>
       </AnimatePresence>
@@ -231,6 +232,7 @@ type Fields = { email: string; contact: string; subject: string; description: st
 const EMPTY: Fields = { email: "", contact: "", subject: "", description: "", category: "", preferredDate: "", preferredTime: "", location: "" };
 
 function BookingForm({ status, pass, onDone, onLostPass }: { status: Status; pass: Pass; onDone: (d: Done) => void; onLostPass: () => void }) {
+  const owner = status.ownerName?.trim() || "Boss";
   const [f, setF] = useState<Fields>(EMPTY);
   const [imgs, setImgs] = useState<Img[]>([]);
   const [fileMsg, setFileMsg] = useState("");
@@ -461,12 +463,12 @@ function BookingForm({ status, pass, onDone, onLostPass }: { status: Status; pas
         {busy ? (progress !== null && progress < 100 ? `Uploading… ${progress}%` : "Sending to the Boss…") : banner?.retry ? "Try again" : "Send My Official Booking Request"}
         {!busy && !banner?.retry && <span aria-hidden="true"> ♡</span>}
       </button>
-      <p className="muted small book-privacy">🔒 Your details and attachments will be shared with Rohith by email solely to review this booking request.</p>
+      <p className="muted small book-privacy">🔒 Your details and attachments will be shared with {owner} by email solely to review this booking request.</p>
     </form>
   );
 }
 
-function Confirmation({ d, onAnother }: { d: Done; onAnother: () => void }) {
+function Confirmation({ d, owner, onAnother }: { d: Done; owner: string; onAnother: () => void }) {
   return (
     <div className="book-card book-done" role="status">
       <div className="book-emoji big" aria-hidden="true">🎉</div>
@@ -476,7 +478,7 @@ function Confirmation({ d, onAnother }: { d: Done; onAnother: () => void }) {
         <div><dt>Reference</dt><dd><code>{d.reference}</code></dd></div>
         <div><dt>Booking</dt><dd>{d.subject}</dd></div>
         <div><dt>Submitted</dt><dd>{new Date(d.submittedAt).toLocaleString()}</dd></div>
-        <div><dt>Status</dt><dd>Request sent — <b>not confirmed yet</b>. Rohith will reply if it's a yes.</dd></div>
+        <div><dt>Status</dt><dd>Request sent — <b>not confirmed yet</b>. {owner} will reply if it's a yes.</dd></div>
       </dl>
       <div className="row center">
         <a className="btn primary" href="/" onClick={(e) => onLink(e, "/")}>Back to Smile</a>

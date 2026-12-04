@@ -8,12 +8,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { REGIONAL_TRACKS } from "./regionalTracks";
 
 export type AudioCategory =
-  | "Telugu Classics"
-  | "Kannada Songs"
-  | "Hindi Songs"
   | "Telugu Melodies"
   | "Peaceful & Acoustic"
   | "Happy & Feel-Good"
@@ -23,9 +19,6 @@ export type AudioCategory =
 export type TeluguCategory = AudioCategory;
 
 export const TELUGU_CATEGORIES: AudioCategory[] = [
-  "Telugu Classics",
-  "Kannada Songs",
-  "Hindi Songs",
   "Telugu Melodies",
   "Peaceful & Acoustic",
   "Happy & Feel-Good",
@@ -51,10 +44,6 @@ export interface LocalTrack {
   version?: string;
   artwork?: string | null;
   metadataSource?: string;
-  /** Free-licensed recordings: shown as a credit next to the song. */
-  license?: string;
-  licenseUrl?: string;
-  sourceUrl?: string;
 }
 
 export type TeluguTrack = LocalTrack;
@@ -66,10 +55,8 @@ function fmtDuration(sec: number): string {
   return `${m}:${r.toString().padStart(2, "0")}`;
 }
 
-// The film songs listed here before had no licensed audio and could never play; the regional library is now
-// free-licensed recordings (public-domain vintage Telugu film songs, Creative Commons Hindi & Kannada songs).
+// Film songs play through the official YouTube player (see youtubeTracks.ts); these are Smile Studio tracks.
 export const TELUGU_TRACKS: LocalTrack[] = [
-  ...REGIONAL_TRACKS,
   {
     id: "nannu-palimpa",
     source: "telugu",
@@ -256,8 +243,6 @@ export const ORIGINAL_TRACKS: LocalTrack[] = [
 ];
 
 export const ALL_TRACKS: LocalTrack[] = [...TELUGU_TRACKS, ...ORIGINAL_TRACKS];
-const FEATURED_IDS = ["mabbullo-jaabilli", "pasidi-merungula", "aaduthu-paaduthu", "dilli-mein-ude-re", "honge-kaamyab", "desha-desha-nannadu", "nammamma-shaarade"];
-export const FEATURED_SONGS = FEATURED_IDS.map((id) => REGIONAL_TRACKS.find((t: LocalTrack) => t.id === id)).filter(Boolean) as LocalTrack[];
 
 interface MusicContextValue {
   current: LocalTrack | null;

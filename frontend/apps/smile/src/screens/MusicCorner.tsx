@@ -10,7 +10,6 @@ import {
   ORIGINAL_TRACKS,
   TELUGU_CATEGORIES,
   TELUGU_TRACKS,
-  FEATURED_SONGS,
   useMusic,
   type LocalTrack,
 } from "../lib/musicContext";
@@ -21,8 +20,6 @@ import { YOUTUBE_SONGS, youtubeEmbedUrl } from "../lib/youtubeTracks";
 import { api, type YouTubeResult } from "../lib/api";
 
 const PLAYLISTS = [
-  { id: "classics", title: "Telugu Golden Classics", mood: "1935–1957", cats: ["Telugu Classics"] },
-  { id: "regional", title: "Kannada & Hindi Songs", mood: "Folk & Devotional", cats: ["Kannada Songs", "Hindi Songs"] },
   { id: "rainy", title: "Rainy Chai & Melodies", mood: "Calm & Melodic", cats: ["Telugu Melodies", "Peaceful & Acoustic"] },
   { id: "hype", title: "Feel-Good & Festive", mood: "Upbeat", cats: ["Happy & Feel-Good"] },
   { id: "midnight", title: "Late Night & Sleep", mood: "Quiet & Soft", cats: ["Late Night Telugu"] },
@@ -176,7 +173,7 @@ export function MusicCorner() {
         <p className="eyebrow">Music Corner</p>
         <h1 className="display">Songs across Telugu, Kannada &amp; Hindi.</h1>
         <p className="lede">
-          Golden-era Telugu film songs, Kannada and Hindi songs, and Smile Studio tracks, with Boss dance &amp; singing sync.
+          Film favourites on YouTube, any song you search for, and Smile Studio tracks, with Boss dance &amp; singing sync.
         </p>
       </header>
 
@@ -318,33 +315,6 @@ export function MusicCorner() {
         </div>
       </section>
 
-      {FEATURED_SONGS.length > 0 && (
-      <section className="music-added-section" aria-labelledby="music-added-title">
-        <div className="music-added-heading">
-          <div><p className="eyebrow">New in the library</p><h2 id="music-added-title" className="serif">Golden classics &amp; folk</h2></div>
-          <span className="muted small">{FEATURED_SONGS.length} songs · free to play here</span>
-        </div>
-        <div className="music-song-grid">
-          {FEATURED_SONGS.map((song) => {
-            const unavailable = song.availability === "awaiting-audio";
-            const active = current?.id === song.id;
-            return (
-            <article className="music-song-card" key={song.id}>
-              <div className="music-song-art" style={{ background: song.accent }} aria-hidden="true">
-                <Icon name="music" size={25} /><span className="music-song-language">{song.language.toUpperCase()}</span>
-              </div>
-              <div className="music-song-info"><h3>{song.title}</h3><p>{song.artist}</p><span className="muted small">{song.subtitle}{song.license ? ` · ${song.license}` : ""}</span></div>
-              <div className="music-song-footer"><span className="music-awaiting">{unavailable ? `Awaiting audio · ${song.durationSec > 0 ? song.duration : "duration unverified"}` : active && playing ? "Now playing" : song.duration}</span>
-                <button type="button" className="btn small" disabled={unavailable} onClick={() => active ? togglePlay() : start(song)} aria-label={`${active && playing ? "Pause" : "Play"} ${song.title}`}>
-                  <Icon name={active && playing ? "pause" : "play"} size={14} /> {active && playing ? "Pause" : "Play"}
-                </button>
-              </div>
-            </article>
-            );
-          })}
-        </div>
-      </section>
-      )}
 
       {viewMode === "browse" && !activePlaylist && (
         <div className="chips music-cats" role="group" aria-label="Filter by music category">
@@ -552,7 +522,7 @@ export function MusicCorner() {
             <>
               <div className="music-list-heading">
                 <Icon name="music" size={15} />
-                <span>Telugu, Kannada &amp; Hindi Songs</span>
+                <span>Songs &amp; Melodies</span>
               </div>
               <div className="stack-tight">
                 {teluguList.length === 0 ? (
@@ -644,12 +614,6 @@ function TrackRow({
           {t.artist} · {t.duration === "0:00" ? "Duration pending" : t.duration}
         </span>
       </button>
-      {t.license && (
-        <a className="music-credit muted small" href={t.sourceUrl ?? t.licenseUrl} target="_blank" rel="noopener noreferrer"
-          title={`${t.title} by ${t.artist}, ${t.license}`}>
-          {t.license}
-        </a>
-      )}
       {unavailable && <span className="music-awaiting">Audio pending</span>}
       {!unavailable && active && <span className="pill soft">Now playing</span>}
       <button type="button" className={fav ? "icon-btn on" : "icon-btn"} onClick={onFav} aria-label="Toggle favorite" aria-pressed={fav}>

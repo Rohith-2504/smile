@@ -30,7 +30,7 @@ When the 3D character is available: try accessories and outfits, play expression
 - Your data: download everything linked to you, or delete it all; a reference code lets the owner delete your data without seeing it.
 
 ## About Boss
-Explains what Boss is (an AI character inspired by Rohith / Mave), his boundaries, what data is kept, and where to find help.
+Explains what Boss is (an AI character inspired by Mave), his boundaries, what data is kept, and where to find help.
 
 ## Help in hard moments
 If someone may be in danger: Tele-MANAS 14416 (free, 24/7, India) or emergency services 112.

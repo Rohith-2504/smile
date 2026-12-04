@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-/* End-to-end tests for "Book Rohith for a Day".
+/* End-to-end tests for "Book the Boss for a Day".
    They start their own backend on a fresh temporary database, serving the BUILT website and /me, plus a fake
    SMTP server that writes every email to a file — no real email is ever sent and the developer's .env is ignored.
    Build first:  npm run build -w @smile/web && npm run build -w @smile/me      Run:  npx playwright test -c e2e */

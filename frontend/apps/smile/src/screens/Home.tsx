@@ -15,17 +15,6 @@ import { Icon, type IconName } from "../ui/Icon";
 import { ThoughtCard } from "../ui/ThoughtCard";
 import { ChatPanel } from "./ChatPanel";
 
-const STUDIO_MOODS: { id: string; label: string; icon: IconName; expr: string }[] = [
-  { id: "happy", label: "Goofy", icon: "smile", expr: "happy" },
-  { id: "calm", label: "Caring", icon: "heart", expr: "caring" },
-  { id: "playful", label: "Mischief", icon: "zap", expr: "mischievous" },
-  { id: "meh", label: "Chill", icon: "coffee", expr: "relaxed" },
-  { id: "thinking", label: "Thinking", icon: "compass", expr: "thinking" },
-  { id: "excited", label: "Excited", icon: "sparkles", expr: "excited" },
-  { id: "tired", label: "Sleepy", icon: "moon", expr: "sleepy" },
-  { id: "dramatic", label: "Dramatic", icon: "sun", expr: "surprised" },
-];
-
 const STUDIO_ENVS: { id: StageEnv; label: string; icon: IconName; cls: string }[] = [
   { id: "room", label: "Room", icon: "room", cls: "env-room" },
   { id: "rainy", label: "Rainy", icon: "rain", cls: "env-rainy" },
@@ -58,7 +47,7 @@ const EXPLORE: { to: string; title: string; text: string; tone: string; size: st
 
 export function Home() {
   const { instance, controller, snapshot, phase, available } = useMave();
-  const { environment, pendingEnvironment, switchEnvironment, mood, setMoodState, outfit, setOutfitState } = useExperience();
+  const { environment, pendingEnvironment, switchEnvironment, mood, outfit, setOutfitState } = useExperience();
   const activeEnv = pendingEnvironment ?? environment;
   const prefs = usePrefs();
   const site = useSite();
@@ -87,11 +76,6 @@ export function Home() {
     waved.current = true;
     if (!done) window.setTimeout(() => controller.playAnimation("wave"), 600);
   }, [phase, controller, prefs]);
-
-  const pickMood = (m: (typeof STUDIO_MOODS)[number]) => {
-    setMoodState(m.id);
-    if (instance && !instance.moment) instance.expression.setPreset(m.expr);
-  };
 
   const toggleAcc = (accId: string) => {
     if (!controller || !instance) return;
@@ -125,27 +109,6 @@ export function Home() {
 
   const customizerContent = (
     <>
-      <div className="studio-section">
-        <div className="studio-label">
-          <Icon name="smile" size={14} />
-          <span>Mood</span>
-        </div>
-        <div className="mood-grid-8">
-          {STUDIO_MOODS.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              aria-pressed={mood === m.id}
-              className={mood === m.id ? "mood-tile on" : "mood-tile"}
-              onClick={() => pickMood(m)}
-            >
-              <Icon name={m.icon} size={17} />
-              <span>{m.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
       <div className="studio-section">
         <div className="studio-label-row">
           <div className="studio-label">

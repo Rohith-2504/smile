@@ -38,12 +38,12 @@ def test_rag_retrieves_relevant_knowledge_and_skips_greetings(env):
     assert hits and any(h["category"] == "identity" for h in hits)
     act_hits = rag.retrieve("let's play a mini game or dance")
     assert act_hits and any(h["category"] == "activities" for h in act_hits)
-    work_hits = rag.retrieve("is Rohith busy during weekdays at the office?")
+    work_hits = rag.retrieve("is Mave busy during weekdays at the office?")
     assert work_hits and any("mini_mave_rag_knowledge_base.md" in h["source"] for h in work_hits)
     hobby_hits = rag.retrieve("does he like cricket and bikes?")
     assert hobby_hits and any("cricket" in h["content"].lower() for h in hobby_hits)
     sys_prompt = build_system([], mode="caring", rag_chunks=work_hits)
-    assert "Boss" in sys_prompt and "Rohith Reddy" in sys_prompt and "Tele-MANAS" in sys_prompt
+    assert "Boss" in sys_prompt and "Mave" in sys_prompt and "Rohith" not in sys_prompt and "Tele-MANAS" in sys_prompt
 
 
 def test_rag_blocks_prompt_injection_and_private_docs(env):

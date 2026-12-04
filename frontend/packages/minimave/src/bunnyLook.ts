@@ -1,8 +1,10 @@
 import {
   Color,
+  Float32BufferAttribute,
   MeshPhysicalMaterial,
   SkinnedMesh,
   Vector3,
+  type BufferGeometry,
   type Material,
   type MeshStandardMaterial,
   type Object3D,
@@ -175,6 +177,46 @@ function sparkleEyes(m: MeshPhysicalMaterial): void {
 }
 
 /**
+ * The model's own eye shapes are broken: blink_L, blink_R and eyeHappy each slide BOTH eyes straight down by about
+ * ten eye-heights, so on every blink the eyes vanish into the head and leave bare patches in the fur (the "glitching"
+ * eyes). Rebuild them in place: a blink squashes that eye shut onto a thin line at its middle; happy eyes push the
+ * lower half up into a smiling arc. Same target names and order, so the expression driver needs no change.
+ */
+export function fixEyeShapes(geo: BufferGeometry, dict?: Record<string, number>): void {
+  const pos = geo.getAttribute("position");
+  const morphs = geo.morphAttributes.position;
+  if (!pos || !morphs?.length) return;
+  const n = pos.count;
+  const xs: number[] = [];
+  for (let i = 0; i < n; i++) xs.push(pos.getX(i));
+  const mid = [...xs].sort((a, b) => a - b)[n >> 1];
+  // per-eye vertical middle and height
+  const side = (i: number) => (xs[i] >= mid ? 0 : 1); // 0: the bunny's left (+x), 1: its right
+  const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
+  for (let i = 0; i < n; i++) {
+    const y = pos.getY(i), k = side(i);
+    lo[k] = Math.min(lo[k], y);
+    hi[k] = Math.max(hi[k], y);
+  }
+  const make = (fn: (i: number, y: number, cy: number, h: number) => number) => {
+    const a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const k = side(i), cy = (lo[k] + hi[k]) / 2;
+      a[i * 3 + 1] = fn(i, pos.getY(i), cy, hi[k] - lo[k]);
+    }
+    return new Float32BufferAttribute(a, 3);
+  };
+  const blink = (which: 0 | 1) => make((i, y, cy) => (side(i) === which ? (cy - y) * 0.94 : 0));
+  // happy: lower half rises towards the top (an upturned arc), the top stays put
+  const happy = make((_i, y, cy, h) => (y < cy ? (cy - y) * 0.9 + h * 0.05 : (cy + h / 2 - y) * 0.12));
+  const byName: Record<string, Float32BufferAttribute> = { blink_L: blink(0), blink_R: blink(1), eyeHappy: happy };
+  const nameAt = (idx: number) => (dict ? Object.keys(dict).find((k) => dict[k] === idx) : undefined) ?? ["blink_L", "blink_R", "eyeHappy"][idx];
+  geo.morphAttributes.position = morphs.map((m, idx) => byName[nameAt(idx)] ?? m);
+  geo.morphTargetsRelative = true;
+  delete geo.morphAttributes.normal; // the old normals went with the old shapes
+}
+
+/**
  * Pick a centre vertex and a rim vertex for each eye, then keep their skinned positions (in the meshes' shared
  * object space) up to date every frame the eyes are drawn.
  */
@@ -227,6 +269,7 @@ export function applyBunnyLook(root: Object3D, opts: BunnyLookOptions = {}): voi
     if (Array.isArray(mat)) return;
     if (mesh.name === "bunny1_eyes") {
       eyeMesh = mesh;
+      fixEyeShapes(mesh.geometry, mesh.morphTargetDictionary);
       // glossy, wet-looking eyes: the sky and lights show as little catchlights
       mesh.material = new MeshPhysicalMaterial({
         name: "bunny_eyes_glossy",
