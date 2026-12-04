@@ -16,9 +16,9 @@ const WORLDS: { id: StageEnv; name: string; short: string; icon: IconName; desc:
 ];
 
 // "React here" cycles through these (skipping any clip the loaded character doesn't have)
-const REACTIONS = ["happy", "wave", "dance_groove", "clap", "celebrate", "laugh", "thumbs_up", "excited", "dance_bounce", "happy_bounce", "sing_sway"];
+const REACTIONS = ["happy_jump", "wave_big", "dance_hop", "clap", "spin", "cheer", "ear_wiggle", "dance_shuffle", "excited", "dance_wiggle", "bow", "sway_sing"];
 // small things the character does on its own while nobody is interacting
-const AMBIENT = ["look_around", "look_visitor", "curious", "stretch", "head_nod", "scratch_head", "wave", "idle_casual_forward"];
+const AMBIENT = ["look_around", "look_visitor", "curious", "ear_wiggle", "head_nod", "scratch_head", "wave", "idle_casual_forward"];
 
 const VALID_MOODS: Record<string, Mood> = {
   happy: "happy", calm: "calm", tired: "tired", meh: "meh", stressed: "stressed", low: "low",

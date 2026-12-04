@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { CharacterController, CharacterInstance, CharacterSnapshot } from "@smile/character-engine";
 import { track } from "../lib/analytics";
 import { getPrefs, reducedMotion, usePrefs } from "../lib/prefs";
+import { initialEnv } from "../lib/experience";
 import { useSite } from "../lib/site";
 
 type Phase = "idle" | "loading" | "ready" | "failed" | "unavailable";
@@ -71,8 +72,14 @@ export function MaveProvider({ children }: { children: ReactNode }) {
     setError("");
     const t0 = performance.now();
     const timeout = new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), TIMEOUT_MS));
-    const work = Promise.all([import("@smile/minimave"), import("@smile/character-engine")]).then(async ([mm, engine]) => ({
-      src: await mm.loadBunny(BASE),
+    // Download the model at the same time as the 3D code (not after it); if this fetch fails the loader retries.
+    const glb = fetch(`${BASE}mini_bunny.glb`)
+      .then((r) => (r.ok ? r.arrayBuffer() : undefined))
+      .catch(() => undefined);
+    // …and the opening scene's backdrop too, so the first frame has everything it needs at once.
+    void import("./environments").then((m) => m.preloadEnvironment(initialEnv())).catch(() => undefined);
+    const work = Promise.all([import("@smile/minimave"), import("@smile/character-engine"), glb]).then(async ([mm, engine, data]) => ({
+      src: await mm.loadBunny(BASE, "blue", data),
       engine,
     }));
     Promise.race([work, timeout])

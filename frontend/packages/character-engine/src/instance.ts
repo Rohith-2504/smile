@@ -196,6 +196,9 @@ export class CharacterInstance {
   private look = { yaw: 0, pitch: 0, sx: 0, sy: 0, sNext: 0, t: 0 };
   private headBone: Bone | null = null;
   private neckBone: Bone | null = null;
+  private chestBone: Bone | null = null;
+  /** Pose of each look bone before/after the look turn was added last frame (see applyLook). */
+  private lookPose = new Map<Bone, { base: Quaternion; applied: Quaternion }>();
   private headRestFwd = new Quaternion();
   private outfitStyler: ((style: OutfitStyleSpec) => void) | null = null;
 
@@ -240,6 +243,7 @@ export class CharacterInstance {
     this.root.traverse((o) => {
       if ((o as Bone).isBone && o.name === "Head") this.headBone = o as Bone;
       if ((o as Bone).isBone && o.name === "Neck") this.neckBone = o as Bone;
+      if ((o as Bone).isBone && (o.name === "Chest" || o.name === "Spine2") && !this.chestBone) this.chestBone = o as Bone;
       if ((o as Bone).isBone && /^(Left|Right)(Foot|ToeBase)$/.test(o.name)) this.footBones.push(o as Bone);
     });
     if (this.headBone) this.headBone.getWorldQuaternion(this.headRestFwd);
@@ -585,7 +589,7 @@ export class CharacterInstance {
     this.sm.request("IDLE", { priority: Priority.AMBIENT, clip: v, reason: "idle variation" });
   }
 
-  /** Look-at: rotate neck (40 %) and head (60 %) toward the target within limits; the eyes cover the rest. */
+  /** Look-at: turn chest (when the rig has one), neck and head toward the target within limits; the eyes cover the rest. */
   private applyLook(dt: number): void {
     const head = this.headBone, neck = this.neckBone;
     if (!head || !neck) return;
@@ -597,6 +601,9 @@ export class CharacterInstance {
     let w = this.lookOn && this.lookTarget ? (W[this.sm.state] ?? 0) : 0;
     const cur = this.animation.current;
     if (cur === "look_around" || cur === "look_visitor") w *= 0.2; // these clips direct the head themselves
+    // A bone the current clip does not animate keeps last frame's look turn; undo it first, or the turn
+    // would pile up every frame and spin the body round.
+    for (const [bone, pose] of this.lookPose) if (bone.quaternion.equals(pose.applied)) bone.quaternion.copy(pose.base);
     this.root.updateMatrixWorld(true);
     const hp = head.getWorldPosition(new Vector3());
     const headQ = head.getWorldQuaternion(new Quaternion());
@@ -612,20 +619,26 @@ export class CharacterInstance {
     }
     const lim = (v: number, m: number) => Math.max(-m, Math.min(m, v));
     const DEG = Math.PI / 180;
-    const dy = lim(wantYaw - curYaw, 32 * DEG) * w, dp = lim(wantPitch - curPitch, 16 * DEG) * w;
+    const dy = lim(wantYaw - curYaw, 40 * DEG) * w, dp = lim(wantPitch - curPitch, 20 * DEG) * w;
     if (!Number.isFinite(dy) || !Number.isFinite(dp)) return;
     // critically damped follow (no snapping when the camera or the clip moves)
-    const k = 1 - Math.exp(-Math.min(dt, 0.1) * 5);
+    const k = 1 - Math.exp(-Math.min(dt, 0.1) * 6.5);
     this.look.yaw += (dy - this.look.yaw) * k;
     this.look.pitch += (dp - this.look.pitch) * k;
     const up = new Vector3(0, 1, 0).applyQuaternion(rootQ);
-    for (const [bone, share] of [[neck, 0.4], [head, 0.6]] as const) {
+    const chest = this.chestBone;
+    const shares: [Bone, number, number][] = chest
+      ? [[chest, 0.2, 0.1], [neck, 0.35, 0.35], [head, 0.45, 0.55]]
+      : [[neck, 0.4, 0.4], [head, 0.6, 0.6]];
+    for (const [bone, share, pitchShare] of shares) {
+      const base = bone.quaternion.clone();
       const bq = bone.getWorldQuaternion(new Quaternion());
       const right = new Vector3(1, 0, 0).applyQuaternion(rootQ).applyAxisAngle(up, this.look.yaw * share);
-      const add = new Quaternion().setFromAxisAngle(up, this.look.yaw * share).multiply(new Quaternion().setFromAxisAngle(right, -this.look.pitch * share));
+      const add = new Quaternion().setFromAxisAngle(up, this.look.yaw * share).multiply(new Quaternion().setFromAxisAngle(right, -this.look.pitch * pitchShare));
       const pq = bone.parent!.getWorldQuaternion(new Quaternion());
       bone.quaternion.copy(pq.invert().multiply(add.multiply(bq)));
       bone.updateMatrixWorld(true);
+      this.lookPose.set(bone, { base, applied: bone.quaternion.clone() });
     }
     // eyes: the remaining angle, plus small saccades every 0.6–2.5 s
     this.look.t += dt;

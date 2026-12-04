@@ -18,7 +18,8 @@ const Ctx = createContext<ExperienceState | null>(null);
 
 const VALID_ENVS: readonly StageEnv[] = ["room", "cafe", "garden", "rainy", "picnic"];
 
-function initialEnv(): StageEnv {
+/** The scene this tab will open with (the last one chosen in this tab, else the default). */
+export function initialEnv(): StageEnv {
   try {
     const saved = sessionStorage.getItem("smile.env") as StageEnv | null;
     if (saved && VALID_ENVS.includes(saved)) return saved;

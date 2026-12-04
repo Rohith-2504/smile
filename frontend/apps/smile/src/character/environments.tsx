@@ -20,7 +20,7 @@ import {
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { StageEnv } from "./Stage";
-import { PicnicBackdrop, PicnicRealism, preloadPicnicBackdrop } from "./picnicRealism";
+import { GARDEN_SUN, PicnicBackdrop, PicnicRealism, preloadPicnicBackdrop } from "./picnicRealism";
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement("canvas");
@@ -424,8 +424,10 @@ export async function preloadEnvironment(env: StageEnv): Promise<void> {
   if (typeof window === "undefined") return;
   if (env === "room") {
     await loadNormalizedGlb("/assets/environments/room.glb", null, false);
-  } else if (env === "garden" || env === "rainy") {
-    getGardenAssets(env === "rainy");
+  } else if (env === "garden") {
+    preloadPicnicBackdrop("garden");
+  } else if (env === "rainy") {
+    getGardenAssets(true);
     await loadNormalizedGlb("/assets/environments/garden.glb", 5.2, true);
   } else if (env === "picnic") {
     preloadPicnicBackdrop();
@@ -439,11 +441,15 @@ let _idlePreloaded = false;
 export function preloadIdleEnvironments(): void {
   if (_idlePreloaded || typeof window === "undefined") return;
   _idlePreloaded = true;
+  // On Data Saver or a slow connection, keep the visitor's data for what they actually open: the big room
+  // model (~4 MB) is only fetched when they pick it.
+  const conn = (navigator as unknown as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  const thrifty = !!conn && (conn.saveData === true || /(^|-)(2g|3g)$/.test(conn.effectiveType ?? ""));
   const run = () => {
     void preloadEnvironment("picnic");
     void preloadEnvironment("garden");
     void preloadEnvironment("cafe");
-    void preloadEnvironment("room");
+    if (!thrifty) void preloadEnvironment("room");
   };
   const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback;
   if (ric) ric(run, { timeout: 2500 });
@@ -983,7 +989,8 @@ export function EnvironmentScene({ environment, animate = true }: { environment:
 
   const showRoom = environment === "room";
   const showCafe = environment === "cafe";
-  const showGarden = environment === "garden" || environment === "rainy";
+  const showGarden = environment === "rainy"; // the Green Garden is a rendered photo (below)
+  const showPhotoGarden = environment === "garden";
   const showPicnic = environment === "picnic";
 
   return (
@@ -1004,7 +1011,7 @@ export function EnvironmentScene({ environment, animate = true }: { environment:
           <CafeScene active={showCafe} />
         </group>
       )}
-      {(visited.has("garden") || showGarden) && (
+      {(visited.has("rainy") || showGarden) && (
         <group visible={showGarden}>
           <GardenScene rainy={environment === "rainy"} animate={animate} active={showGarden} />
         </group>
@@ -1015,6 +1022,14 @@ export function EnvironmentScene({ environment, animate = true }: { environment:
           <PicnicBackdrop />
           <PicnicRealism root={null} dome={false} />
           <hemisphereLight args={["#e6f3ff", "#5d7a3c", 0.22]} />
+        </group>
+      )}
+      {showPhotoGarden && (
+        <group>
+          {/* photoreal garden rendered in Blender from CC0 Poly Haven assets; the character is live in front */}
+          <PicnicBackdrop id="garden" />
+          <PicnicRealism root={null} dome={false} sunDir={GARDEN_SUN} focus={[0.2, 0, 0.55]} />
+          <hemisphereLight args={["#e3f1ff", "#56763a", 0.24]} />
         </group>
       )}
     </>

@@ -49,7 +49,19 @@ function makeSky(scale: number): Sky {
 type Shaded = MeshStandardMaterial & { userData: { breeze?: { value: number } } };
 
 /** Lighting + atmosphere for the picnic scene. `root` is the loaded picnic model (null while loading). */
-export function PicnicRealism({ root, dome = true }: { root: Group | null; dome?: boolean }) {
+export function PicnicRealism({
+  root,
+  dome = true,
+  sunDir,
+  focus = [0.2, 0, 3],
+}: {
+  root: Group | null;
+  dome?: boolean;
+  /** direction towards the sun (web space); defaults to the picnic glade's late-morning sun */
+  sunDir?: [number, number, number];
+  /** centre of the area the sun's shadow covers */
+  focus?: [number, number, number];
+}) {
   const quality = useSmileStore((s) => s.quality);
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
@@ -144,7 +156,7 @@ export function PicnicRealism({ root, dome = true }: { root: Group | null; dome?
   useEffect(() => {
     const l = sun.current;
     if (!l) return;
-    l.target.position.set(0.2, 0, 3);
+    l.target.position.set(...focus);
     l.target.updateMatrixWorld();
     const c = l.shadow.camera;
     c.left = -7;
@@ -154,7 +166,7 @@ export function PicnicRealism({ root, dome = true }: { root: Group | null; dome?
     c.near = 0.5;
     c.far = 40;
     c.updateProjectionMatrix();
-  }, []);
+  }, [focus[0], focus[1], focus[2]]);
 
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.1);
@@ -164,7 +176,7 @@ export function PicnicRealism({ root, dome = true }: { root: Group | null; dome?
   });
 
   const mapSize = quality === "lite" ? 512 : 2048;
-  const sunPos = sunDirection().multiplyScalar(18).add(new Vector3(0.2, 0, 3));
+  const sunPos = (sunDir ? new Vector3(...sunDir).normalize() : sunDirection()).multiplyScalar(18).add(new Vector3(...focus));
   return (
     <>
       {dome && <primitive object={useSkyDome()} />}
@@ -209,7 +221,26 @@ export const PICNIC_SHOTS: { wide: PicnicShot; tall: PicnicShot } = {
   wide: { url: "/assets/environments/picnic_backdrop_16x9.webp", aspect: 16 / 9, tanHalfV: LENS_HALF * (9 / 16), focusX: 0.4, pos: [0.0177, 0.9909, -3.439], fwd: [-0.0767, -0.1442, 0.9866] },
   tall: { url: "/assets/environments/picnic_backdrop_9x16.webp", aspect: 9 / 16, tanHalfV: LENS_HALF, focusX: 0.38, pos: PHONE_POS, fwd: [-0.0767, -0.1442, 0.9866] },
 };
-export const picnicShotFor = (viewAspect: number): PicnicShot => (viewAspect < 0.85 ? PICNIC_SHOTS.tall : PICNIC_SHOTS.wide);
+/* Green Garden: built from CC0 Poly Haven assets and rendered by character/tools/render_garden_backdrop.py
+   (35 mm lens; camera at Blender (0, −4.6, 0.98) looking down the stone path). */
+const GARDEN_LENS_HALF = 18 / 35;
+const GARDEN_POS: [number, number, number] = [0, 0.98, 4.6];
+const GARDEN_FWD: [number, number, number] = [0.0241, -0.074, -0.997];
+/** Direction towards the sun in the garden photo (from the HDRI), web space. */
+export const GARDEN_SUN: [number, number, number] = [-0.2428, 0.9003, -0.3611];
+export type BackdropId = "picnic" | "garden";
+export const BACKDROPS: Record<BackdropId, { wide: PicnicShot; tall: PicnicShot }> = {
+  picnic: PICNIC_SHOTS,
+  garden: {
+    wide: { url: "/assets/environments/garden_backdrop_16x9.webp", aspect: 16 / 9, tanHalfV: GARDEN_LENS_HALF * (9 / 16), focusX: 0.5, pos: GARDEN_POS, fwd: GARDEN_FWD },
+    tall: { url: "/assets/environments/garden_backdrop_9x16.webp", aspect: 9 / 16, tanHalfV: GARDEN_LENS_HALF, focusX: 0.52, pos: GARDEN_POS, fwd: GARDEN_FWD },
+  },
+};
+/** Environments shown as a rendered photo with the live character in front. */
+export const isBackdropEnv = (env: string): env is BackdropId => env === "picnic" || env === "garden";
+export const backdropShotFor = (id: BackdropId, viewAspect: number): PicnicShot =>
+  viewAspect < 0.85 ? BACKDROPS[id].tall : BACKDROPS[id].wide;
+export const picnicShotFor = (viewAspect: number): PicnicShot => backdropShotFor("picnic", viewAspect);
 
 /** The part of the render a viewport shows (cover-fit, never stretched). Wider screens crop top and bottom
     evenly; narrower screens crop the sides around the shot's `focusX`. All values are fractions of the render. */
@@ -224,8 +255,8 @@ export function picnicCrop(shot: PicnicShot, viewAspect: number): { x: number; y
 }
 
 /** Point the camera exactly like the Blender render, showing the same crop as the backdrop. */
-export function applyPicnicCamera(camera: PerspectiveCamera, viewAspect: number): void {
-  const shot = picnicShotFor(viewAspect);
+export function applyPicnicCamera(camera: PerspectiveCamera, viewAspect: number, id: BackdropId = "picnic"): void {
+  const shot = backdropShotFor(id, viewAspect);
   const crop = picnicCrop(shot, viewAspect);
   const fov = (2 * Math.atan(shot.tanHalfV) * 180) / Math.PI;
   const fullH = 1000;
@@ -251,19 +282,22 @@ export function clearPicnicCamera(camera: PerspectiveCamera): void {
   if (camera.view?.enabled) camera.clearViewOffset();
 }
 
-export function preloadPicnicBackdrop(): void {
+const _preloaded = new Set<string>();
+export function preloadPicnicBackdrop(id: BackdropId = "picnic"): void {
   if (typeof window === "undefined") return;
-  const tall = window.innerWidth / Math.max(1, window.innerHeight) < 0.85;
+  const url = backdropShotFor(id, window.innerWidth / Math.max(1, window.innerHeight)).url;
+  if (_preloaded.has(url)) return; // one request per photo, however many callers ask
+  _preloaded.add(url);
   const img = new Image();
-  img.src = (tall ? PICNIC_SHOTS.tall : PICNIC_SHOTS.wide).url;
+  img.src = url;
 }
 
 /** Sets the rendered photo as the scene background (cover-fit) and adds a ground that only shows shadows. */
-export function PicnicBackdrop() {
+export function PicnicBackdrop({ id = "picnic" }: { id?: BackdropId }) {
   const scene = useThree((s) => s.scene);
   const size = useThree((s) => s.size);
   const aspect = size.width / Math.max(1, size.height);
-  const shot = picnicShotFor(aspect);
+  const shot = backdropShotFor(id, aspect);
   const [tex, setTex] = useState<Texture | null>(null);
 
   useEffect(() => {

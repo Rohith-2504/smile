@@ -33,7 +33,7 @@ import {
 } from "@smile/character-engine";
 import { track } from "../lib/analytics";
 import { useSmileStore, type RenderQuality } from "../lib/store";
-import { applyPicnicCamera, clearPicnicCamera, PICNIC_CHARACTER_SCALE } from "./picnicRealism";
+import { applyPicnicCamera, clearPicnicCamera, isBackdropEnv, PICNIC_CHARACTER_SCALE } from "./picnicRealism";
 import { Portrait, type Framing, type Part, type StageEnv } from "./Stage";
 import { disposeEnvironmentCaches, EnvironmentScene } from "./environments";
 
@@ -133,13 +133,13 @@ function Character({
     while (dy > Math.PI) dy -= Math.PI * 2;
     while (dy < -Math.PI) dy += Math.PI * 2;
     instance.stage.rotation.y += dy * k;
-    const wantScale = environment === "picnic" ? PICNIC_CHARACTER_SCALE : 1;
+    const wantScale = isBackdropEnv(environment) ? PICNIC_CHARACTER_SCALE : 1;
     const sc = instance.stage.scale.x + (wantScale - instance.stage.scale.x) * k;
     if (Math.abs(sc - instance.stage.scale.x) > 1e-4) instance.stage.scale.setScalar(sc);
 
     if (shadowMesh.current) {
       // the photo glade uses a real sun shadow instead of the soft blob
-      shadowMesh.current.visible = environment !== "picnic";
+      shadowMesh.current.visible = !isBackdropEnv(environment);
       shadowMesh.current.position.set(instance.stage.position.x, placement.floorY + 0.002, instance.stage.position.z);
       const lift = Math.max(0, instance.root.position.y);
       const scale = 1 + lift * 1.4;
@@ -227,10 +227,10 @@ function Framer({ instance, framing, environment }: { instance: CharacterInstanc
       s.clips = measureClipBounds(instance, s.bones, s.pads);
     }
 
-    if (framing === "world" && environment === "picnic") {
-      // The picnic glade is a photo rendered in Blender; the camera must match that render exactly so the
-      // character stands on the rendered grass in the right perspective (see picnicRealism.tsx).
-      applyPicnicCamera(camera, size.width / Math.max(1, size.height));
+    if (framing === "world" && isBackdropEnv(environment)) {
+      // The picnic glade and the garden are photos rendered in Blender; the camera must match that render
+      // exactly so the character stands on the rendered ground in the right perspective (see picnicRealism.tsx).
+      applyPicnicCamera(camera, size.width / Math.max(1, size.height), environment);
       s.target.set(camera.position.x, camera.position.y, camera.position.z + 3);
       s.first = false;
       return;
@@ -310,7 +310,19 @@ function Framer({ instance, framing, environment }: { instance: CharacterInstanc
   return null;
 }
 
-/** Pointer → a point cleanly in front of Boss's staged facing position for eye/head tracking. */
+/* Presence: the character notices the visitor.
+   - Head (with a little chest turn) follows the mouse anywhere over the stage, even over the overlaid UI,
+     and follows a finger while it is down on touch screens; with no pointer it looks back at the viewer.
+   - Greets when the visitor arrives (pointer comes onto the stage after being away a while).
+   - Reacts when the pointer rests on the character, and giggles at a quick wiggle over it.
+   Reactions only start from a calm idle and have cool-downs, so they never interrupt chat, songs or taps. */
+const GREET_AWAY_MS = 25_000;
+const HOVER_REACT_MS = 650;
+const HOVER_COOLDOWN_MS = 7_000;
+const WIGGLE_COOLDOWN_MS = 9_000;
+const TOUCH_HOLD_MS = 1_400;
+const HOVER_CLIPS = ["happy", "ear_wiggle", "shy", "wave_big", "clap"] as const;
+
 function PointerLook({ instance, look, enabled }: { instance: CharacterInstance; look: MutableRefObject<Look>; enabled: boolean }) {
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
@@ -321,22 +333,99 @@ function PointerLook({ instance, look, enabled }: { instance: CharacterInstance;
     const ndc = new Vector2();
     const hit = new Vector3();
     const targetPt = new Vector3();
-    const move = (e: PointerEvent) => {
-      if (!enabled || e.pointerType === "touch") return;
-      const fwd = characterForward(instance.stage.rotation.y);
-      targetPt.copy(instance.stage.position).addScaledVector(fwd, 0.45);
-      plane.setFromNormalAndCoplanarPoint(fwd, targetPt);
+    const box = new Box3();
+    let inside = false;
+    let lastSeen = 0; // last time the pointer was over the stage
+    let hoverSince = 0;
+    let lastHoverReact = 0;
+    let lastWiggle = 0;
+    let wiggleTurns = 0;
+    let lastDx = 0;
+    let lastX = 0;
+    let touchTimer = 0;
+    let hoverIdx = 0;
+
+    const calm = () => {
+      const snap = instance.snapshot();
+      return snap.state === "IDLE" && !snap.animationPaused && !snap.reducedMotion && document.visibilityState === "visible";
+    };
+    const react = (clip: string) => calm() && instance.playClip(clip).accepted;
+
+    const aim = (clientX: number, clientY: number): boolean => {
       const r = el.getBoundingClientRect();
-      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      if (r.width < 2 || clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) return false;
+      const fwd = characterForward(instance.stage.rotation.y);
+      targetPt.copy(instance.stage.position).addScaledVector(fwd, 0.45 * instance.stage.scale.x);
+      plane.setFromNormalAndCoplanarPoint(fwd, targetPt);
+      ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
       if (ray.ray.intersectPlane(plane, hit)) look.current.point = hit.clone();
+      return true;
     };
-    const leave = () => (look.current.point = null);
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerleave", leave);
+    const overCharacter = () => {
+      box.setFromObject(instance.stage);
+      box.expandByScalar(-0.04 * instance.stage.scale.x);
+      return ray.ray.intersectsBox(box);
+    };
+
+    const move = (e: PointerEvent) => {
+      if (!enabled || e.pointerType === "touch") return; // fingers are handled by `touch` below
+      const now = performance.now();
+      if (!aim(e.clientX, e.clientY)) {
+        if (inside) look.current.point = null;
+        inside = false;
+        hoverSince = 0;
+        return;
+      }
+      if (!inside && (lastSeen === 0 || now - lastSeen > GREET_AWAY_MS)) react("greet_wave");
+      inside = true;
+      lastSeen = now;
+
+      if (overCharacter()) {
+        if (!hoverSince) hoverSince = now;
+        if (now - hoverSince > HOVER_REACT_MS && now - lastHoverReact > HOVER_COOLDOWN_MS) {
+          if (react(HOVER_CLIPS[hoverIdx % HOVER_CLIPS.length])) hoverIdx++;
+          lastHoverReact = now; // even when busy, wait for the next calm hover
+        }
+        // a quick side-to-side wiggle over the character tickles it
+        const dx = e.clientX - lastX;
+        if (Math.abs(dx) > 6) {
+          if (Math.sign(dx) !== Math.sign(lastDx)) wiggleTurns++;
+          lastDx = dx;
+        }
+        if (wiggleTurns >= 5 && now - lastWiggle > WIGGLE_COOLDOWN_MS) {
+          if (react("laugh")) lastWiggle = now;
+          wiggleTurns = 0;
+        }
+      } else {
+        hoverSince = 0;
+        wiggleTurns = 0;
+      }
+      lastX = e.clientX;
+    };
+    const touch = (e: PointerEvent) => {
+      if (!enabled || e.pointerType !== "touch") return;
+      if (e.type === "pointermove" && e.buttons === 0) return;
+      if (!aim(e.clientX, e.clientY)) return;
+      window.clearTimeout(touchTimer);
+      touchTimer = window.setTimeout(() => (look.current.point = null), TOUCH_HOLD_MS);
+    };
+    const leaveWindow = (e: PointerEvent) => {
+      if (e.relatedTarget) return;
+      inside = false;
+      hoverSince = 0;
+      look.current.point = null;
+    };
+    window.addEventListener("pointermove", move, { passive: true });
+    window.addEventListener("pointerdown", touch, { passive: true });
+    window.addEventListener("pointermove", touch, { passive: true });
+    document.addEventListener("pointerout", leaveWindow);
     return () => {
-      el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerleave", leave);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerdown", touch);
+      window.removeEventListener("pointermove", touch);
+      document.removeEventListener("pointerout", leaveWindow);
+      window.clearTimeout(touchTimer);
       look.current.point = null;
     };
   }, [instance, camera, gl, enabled, look]);
@@ -346,7 +435,7 @@ function PointerLook({ instance, look, enabled }: { instance: CharacterInstance;
 const ATMOS: Record<StageEnv, { hemiTop: Color; hemiBot: Color; hemiInt: number; keyCol: Color; keyInt: number; fogCol: Color; fogNear: number; fogFar: number }> = {
   room: { hemiTop: new Color("#fff6ec"), hemiBot: new Color("#e4d9ee"), hemiInt: 0.68, keyCol: new Color("#fff0dd"), keyInt: 1.45, fogCol: new Color("#f6ece0"), fogNear: 12, fogFar: 28 },
   cafe: { hemiTop: new Color("#ffe8ce"), hemiBot: new Color("#9f7c5d"), hemiInt: 0.68, keyCol: new Color("#ffe2be"), keyInt: 1.4, fogCol: new Color("#ead8c3"), fogNear: 7, fogFar: 18 },
-  garden: { hemiTop: new Color("#d8ecff"), hemiBot: new Color("#5c7d48"), hemiInt: 0.78, keyCol: new Color("#fff5de"), keyInt: 1.55, fogCol: new Color("#dce8d6"), fogNear: 8, fogFar: 21 },
+  garden: { hemiTop: new Color("#e3f1ff"), hemiBot: new Color("#56763a"), hemiInt: 0.4, keyCol: new Color("#fff2d6"), keyInt: 0.5, fogCol: new Color("#d6e4dc"), fogNear: 20, fogFar: 75 },
   rainy: { hemiTop: new Color("#b7cde0"), hemiBot: new Color("#4d6152"), hemiInt: 0.72, keyCol: new Color("#cfe0f2"), keyInt: 0.98, fogCol: new Color("#9ab0c4"), fogNear: 5, fogFar: 15 },
   picnic: { hemiTop: new Color("#e6f3ff"), hemiBot: new Color("#5d7a3c"), hemiInt: 0.4, keyCol: new Color("#fff0cf"), keyInt: 0.5, fogCol: new Color("#d3e0e6"), fogNear: 20, fogFar: 75 },
 };

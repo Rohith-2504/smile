@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   CHARACTER_RADIUS_M,
   ENVIRONMENT_STAGING,
-  characterForward,
   clearanceToBox,
   resolveEnvironmentPlacement,
   type StageEnvironmentId,
 } from "../src/staging";
+import { characterForward } from "../src/forward";
 
 const ENVS: StageEnvironmentId[] = ["room", "cafe", "garden", "rainy"];
 

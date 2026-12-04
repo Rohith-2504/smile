@@ -1,5 +1,6 @@
 import { AnimationClip, Box3, Group, Vector3, type Object3D } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { CharacterManifest, CharacterSource } from "@smile/character-engine";
 
 const CLIPS = [
@@ -8,10 +9,23 @@ const CLIPS = [
   ["curious", "Curious", "gesture", false], ["sad", "Sad", "gesture", false],
   ["dance", "Dance", "dance", true], ["sleep", "Sleep", "activity", true],
   ["excited", "Excited", "gesture", false], ["sitting", "Sitting", "activity", false],
+  // hand-keyed in Blender for the bunny's own rig (character/tools/build_bunny.py)
+  ["dance_hop", "Hop dance", "dance", true], ["dance_shuffle", "Side shuffle", "dance", true],
+  ["dance_wiggle", "Wiggle", "dance", true], ["sway_sing", "Sing sway", "dance", true],
+  ["spin", "Spin", "gesture", false], ["happy_jump", "Happy jump", "gesture", false],
+  ["ear_wiggle", "Ear wiggle", "gesture", false], ["clap", "Clap", "gesture", false],
+  ["cheer", "Cheer", "gesture", false], ["bow", "Bow", "gesture", false], ["wave_big", "Big wave", "gesture", false],
 ] as const;
 
-export async function loadBunny(base: string, variant: "blue" | "pink" = "blue"): Promise<CharacterSource> {
-  const gltf = await new GLTFLoader().loadAsync(`${base}mini_bunny.glb`);
+/**
+ * Loads the bunny. The web file is optimised by character/tools/optimize_bunny.mjs (blue bunny only, WebP skin,
+ * meshopt-compressed). Pass `data` when the file was already fetched, so the download can run in parallel with
+ * the 3D code instead of after it.
+ */
+export async function loadBunny(base: string, variant: "blue" | "pink" = "blue", data?: ArrayBuffer): Promise<CharacterSource> {
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  const gltf = data ? await loader.parseAsync(data, base) : await loader.loadAsync(`${base}mini_bunny.glb`);
   const prefix = variant === "blue" ? "B1_" : "B2_";
   const index = variant === "blue" ? "bunny1" : "bunny2";
   const selected = new Group(); selected.name = `mini_bunny_${variant}`;
@@ -41,11 +55,11 @@ export async function loadBunny(base: string, variant: "blue" | "pink" = "blue")
   }
   // Compatibility aliases keep the existing chat, music, and reaction UI on the same mixer.
   const aliases: Record<string, string> = {
-    greet_wave: "greeting", wave: "greeting", celebrate: "excited", clap: "happy", laugh: "happy",
-    dance_groove: "dance", dance_bounce: "happy", sing_idle: "dance", sing_sway: "dance",
-    dance_sing_along: "dance", sing_gesture: "dance", look_around: "curious", look_visitor: "curious",
+    greet_wave: "greeting", wave: "wave_big", celebrate: "cheer", laugh: "ear_wiggle",
+    dance_groove: "dance_hop", dance_bounce: "dance_shuffle", sing_idle: "sway_sing", sing_sway: "sway_sing",
+    dance_sing_along: "dance_wiggle", sing_gesture: "sway_sing", look_around: "curious", look_visitor: "curious",
     think_chin: "curious", scratch_head: "curious", shrug: "shy", stretch: "idle_breath",
-    thumbs_up: "happy", head_nod: "curious",
+    thumbs_up: "happy", head_nod: "curious", happy_bounce: "happy_jump", thank_you: "bow", twirl: "spin",
   };
   for (const [name, source] of Object.entries(aliases)) {
     const clip = animations.find((a) => a.name === source);
