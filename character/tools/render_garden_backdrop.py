@@ -1,6 +1,7 @@
 """Build a photoreal garden from CC0 Poly Haven assets and render it as Smile's Green Garden backdrop.
 
 blender -b --python render_garden_backdrop.py -- ASSET_DIR OUT_DIR [preview|final]
+GARDEN_WEATHER=rain renders the same garden on a wet, overcast day (garden_rain_backdrop_*.jpg) for the Rainy scene.
 
 ASSET_DIR is what fetch_garden_assets.py downloaded. Nothing is saved except the rendered images.
 The far ground is the HDRI photo projected onto the ground plane, so the lawn runs seamlessly into the
@@ -15,6 +16,7 @@ MODE = argv[2] if len(argv) > 2 else "preview"
 os.makedirs(OUT, exist_ok=True)
 random.seed(7)
 P = lambda *a: print(*a, flush=True)
+RAIN = os.environ.get("GARDEN_WEATHER", "") == "rain"
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -47,7 +49,41 @@ env = wn.new("ShaderNodeTexEnvironment"); env.image = hdr
 bg = wn.new("ShaderNodeBackground"); bg.inputs["Strength"].default_value = 1.0
 wo = wn.new("ShaderNodeOutputWorld")
 wl.new(tc.outputs["Generated"], rot.inputs["Vector"]); wl.new(rot.outputs["Vector"], env.inputs["Vector"])
-wl.new(env.outputs["Color"], bg.inputs["Color"]); wl.new(bg.outputs["Background"], wo.inputs["Surface"])
+if not RAIN:
+    wl.new(env.outputs["Color"], bg.inputs["Color"])
+else:
+    # sky key: pixels clearly bluer than they are green/red are sky; replace them with a grey overcast
+    sep = wn.new("ShaderNodeSeparateColor"); wl.new(env.outputs["Color"], sep.inputs["Color"])
+    mx = wn.new("ShaderNodeMath"); mx.operation = "MAXIMUM"; wl.new(sep.outputs["Red"], mx.inputs[0]); wl.new(sep.outputs["Green"], mx.inputs[1])
+    blu = wn.new("ShaderNodeMath"); blu.operation = "SUBTRACT"; wl.new(sep.outputs["Blue"], blu.inputs[0]); wl.new(mx.outputs["Value"], blu.inputs[1])
+    rel = wn.new("ShaderNodeMath"); rel.operation = "DIVIDE"; wl.new(blu.outputs["Value"], rel.inputs[0])
+    eps = wn.new("ShaderNodeMath"); eps.operation = "ADD"; eps.inputs[1].default_value = 0.02; wl.new(sep.outputs["Blue"], eps.inputs[0])
+    wl.new(eps.outputs["Value"], rel.inputs[1])
+    key = wn.new("ShaderNodeMapRange"); key.inputs["From Min"].default_value = 0.08; key.inputs["From Max"].default_value = 0.22
+    wl.new(rel.outputs["Value"], key.inputs["Value"])
+    # only above the horizon
+    dz = wn.new("ShaderNodeSeparateXYZ"); wl.new(tc.outputs["Generated"], dz.inputs[0])
+    up = wn.new("ShaderNodeMapRange"); up.inputs["From Min"].default_value = -0.02; up.inputs["From Max"].default_value = 0.06
+    wl.new(dz.outputs["Z"], up.inputs["Value"])
+    skym = wn.new("ShaderNodeMath"); skym.operation = "MULTIPLY"; wl.new(key.outputs["Result"], skym.inputs[0]); wl.new(up.outputs["Result"], skym.inputs[1])
+    # overcast: brighter towards the zenith, cool grey
+    grad = wn.new("ShaderNodeMapRange"); grad.inputs["From Min"].default_value = 0.0; grad.inputs["From Max"].default_value = 0.7
+    grad.inputs["To Min"].default_value = 0.55; grad.inputs["To Max"].default_value = 0.85
+    wl.new(dz.outputs["Z"], grad.inputs["Value"])
+    grey = wn.new("ShaderNodeCombineColor"); wl.new(grad.outputs["Result"], grey.inputs["Red"]); wl.new(grad.outputs["Result"], grey.inputs["Green"])
+    gb2 = wn.new("ShaderNodeMath"); gb2.operation = "MULTIPLY"; gb2.inputs[1].default_value = 1.06; wl.new(grad.outputs["Result"], gb2.inputs[0]); wl.new(gb2.outputs["Value"], grey.inputs["Blue"])
+    # the rest of the photo: no direct sun (clip highlights), cooler, less saturated, darker
+    clip = wn.new("ShaderNodeMix"); clip.data_type = "RGBA"; clip.blend_type = "DARKEN"; clip.inputs["Factor"].default_value = 1.0
+    clip.inputs["B"].default_value = (0.9, 0.9, 0.9, 1); wl.new(env.outputs["Color"], clip.inputs["A"])
+    dull = wn.new("ShaderNodeHueSaturation"); dull.inputs["Saturation"].default_value = 0.62; dull.inputs["Value"].default_value = 0.42
+    wl.new(clip.outputs["Result"], dull.inputs["Color"])
+    cool = wn.new("ShaderNodeMix"); cool.data_type = "RGBA"; cool.blend_type = "MULTIPLY"; cool.inputs["Factor"].default_value = 1.0
+    cool.inputs["B"].default_value = (0.86, 0.93, 1.0, 1); wl.new(dull.outputs["Color"], cool.inputs["A"])
+    sky = wn.new("ShaderNodeMix"); sky.data_type = "RGBA"; wl.new(skym.outputs["Value"], sky.inputs["Factor"])
+    wl.new(cool.outputs["Result"], sky.inputs["A"]); wl.new(grey.outputs["Color"], sky.inputs["B"])
+    wl.new(sky.outputs["Result"], bg.inputs["Color"])
+    WORLD_RAIN_COLOR = sky.outputs["Result"]
+wl.new(bg.outputs["Background"], wo.inputs["Surface"])
 
 # sun direction (brightest pixel of the HDRI), rotated like the world
 import numpy as np
@@ -111,11 +147,12 @@ diff, rough, nor = tex("diff"), tex("rough", True), tex("nor", True)
 bsdf = n.new("ShaderNodeBsdfPrincipled")
 hue = n.new("ShaderNodeHueSaturation"); hue.inputs["Hue"].default_value = 0.56; hue.inputs["Saturation"].default_value = 1.1; hue.inputs["Value"].default_value = 1.0
 lawn_green = n.new("ShaderNodeMix"); lawn_green.data_type = "RGBA"; lawn_green.blend_type = "MULTIPLY"
-lawn_green.inputs["Factor"].default_value = 0.85; lawn_green.inputs["B"].default_value = (0.34, 0.62, 0.16, 1)
+lawn_green.inputs["Factor"].default_value = 1.0; lawn_green.inputs["B"].default_value = (0.2, 0.36, 0.08, 1)
 if diff: l.new(diff.outputs["Color"], hue.inputs["Color"])
 l.new(hue.outputs["Color"], lawn_green.inputs["A"])
 l.new(lawn_green.outputs["Result"], bsdf.inputs["Base Color"])
-if rough: l.new(rough.outputs["Color"], bsdf.inputs["Roughness"])
+if rough and not RAIN: l.new(rough.outputs["Color"], bsdf.inputs["Roughness"])
+if RAIN: bsdf.inputs["Roughness"].default_value = 0.35
 if nor:
     nm = n.new("ShaderNodeNormalMap"); l.new(nor.outputs["Color"], nm.inputs["Color"]); l.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
 # far: the HDRI seen from a virtual tripod above the ground point (ground projection)
@@ -126,7 +163,16 @@ vr = n.new("ShaderNodeVectorRotate"); vr.rotation_type = "Z_AXIS"; vr.inputs["An
 l.new(nrm.outputs["Vector"], vr.inputs["Vector"])
 genv = n.new("ShaderNodeTexEnvironment"); genv.image = hdr; l.new(vr.outputs["Vector"], genv.inputs["Vector"])
 emit = n.new("ShaderNodeEmission"); emit.inputs["Strength"].default_value = float(os.environ.get("GARDEN_FAR_GAIN", "1.0"))
-l.new(genv.outputs["Color"], emit.inputs["Color"])
+if not RAIN:
+    l.new(genv.outputs["Color"], emit.inputs["Color"])
+else:
+    gclip = n.new("ShaderNodeMix"); gclip.data_type = "RGBA"; gclip.blend_type = "DARKEN"; gclip.inputs["Factor"].default_value = 1.0
+    gclip.inputs["B"].default_value = (0.9, 0.9, 0.9, 1); l.new(genv.outputs["Color"], gclip.inputs["A"])
+    gdull = n.new("ShaderNodeHueSaturation"); gdull.inputs["Saturation"].default_value = 0.7; gdull.inputs["Value"].default_value = 0.4
+    l.new(gclip.outputs["Result"], gdull.inputs["Color"])
+    gcool = n.new("ShaderNodeMix"); gcool.data_type = "RGBA"; gcool.blend_type = "MULTIPLY"; gcool.inputs["Factor"].default_value = 1.0
+    gcool.inputs["B"].default_value = (0.86, 0.93, 1.0, 1); l.new(gdull.outputs["Color"], gcool.inputs["A"])
+    l.new(gcool.outputs["Result"], emit.inputs["Color"])
 # blend factor by distance from the camera on the ground
 sep = n.new("ShaderNodeSeparateXYZ"); l.new(sub.outputs["Vector"], sep.inputs[0])
 dist = n.new("ShaderNodeVectorMath"); dist.operation = "LENGTH"
@@ -167,6 +213,26 @@ fall = pn.new("ShaderNodeMapRange"); fall.inputs["From Min"].default_value = 0.0
 addn = pn.new("ShaderNodeMath"); addn.operation = "MULTIPLY_ADD"; addn.inputs[1].default_value = 0.08
 pl.new(noise.outputs["Fac"], addn.inputs[0]); pl.new(edge.outputs["Value"], addn.inputs[2])
 pl.new(addn.outputs["Value"], fall.inputs["Value"]); pl.new(fall.outputs["Result"], pb.inputs["Alpha"])
+if RAIN:
+    # wet stone: darker albedo, low roughness, and puddles where a noise field dips
+    base_link = next((lk for lk in pb.inputs["Base Color"].links), None)
+    darker = pn.new("ShaderNodeHueSaturation"); darker.inputs["Value"].default_value = 0.55; darker.inputs["Saturation"].default_value = 1.15
+    if base_link: pl.new(base_link.from_socket, darker.inputs["Color"])
+    else: darker.inputs["Color"].default_value = pb.inputs["Base Color"].default_value
+    pl.new(darker.outputs["Color"], pb.inputs["Base Color"])
+    for lk in list(pb.inputs["Roughness"].links): pl.remove(lk)
+    pud = pn.new("ShaderNodeTexNoise"); pud.inputs["Scale"].default_value = 1.6; pud.inputs["Detail"].default_value = 4
+    pmask = pn.new("ShaderNodeMapRange"); pmask.inputs["From Min"].default_value = 0.47; pmask.inputs["From Max"].default_value = 0.5
+    pl.new(pud.outputs["Fac"], pmask.inputs["Value"])
+    prough = pn.new("ShaderNodeMapRange"); prough.inputs["To Min"].default_value = 0.16; prough.inputs["To Max"].default_value = 0.02
+    pl.new(pmask.outputs["Result"], prough.inputs["Value"]); pl.new(prough.outputs["Result"], pb.inputs["Roughness"])
+    pl.new(pmask.outputs["Result"], pb.inputs["Coat Weight"]); pb.inputs["Coat Roughness"].default_value = 0.02
+    # flatten the stone bumps inside puddles (standing water)
+    nl = next((lk for lk in pb.inputs["Normal"].links), None)
+    if nl:
+        flat = pn.new("ShaderNodeMix"); flat.data_type = "VECTOR"; geo_p = pn.new("ShaderNodeNewGeometry")
+        pl.new(pmask.outputs["Result"], flat.inputs["Factor"]); pl.new(nl.from_socket, flat.inputs["A"]); pl.new(geo_p.outputs["Normal"], flat.inputs["B"])
+        pl.new(flat.outputs["Result"], pb.inputs["Normal"])
 path.data.materials.append(path_mat)
 
 # ---------------------------------------------------------------- set dressing
@@ -214,8 +280,53 @@ def instance_collection(name, objs):
 
 
 gm1, gm2, gb = import_asset("grass_medium_01"), import_asset("grass_medium_02"), import_asset("grass_bermuda_01")
+
+
+def lush(obj, value=1.0):
+    """Retint a Poly Haven grass material: greener, per-clump variation, and light through the blades."""
+    for slot in obj.material_slots:
+        mat = slot.material
+        if not mat or mat.get("lush"): continue
+        mat["lush"] = True
+        gn, gl = mat.node_tree.nodes, mat.node_tree.links
+        pr = next(x for x in gn if x.type == "BSDF_PRINCIPLED")
+        outn = next(x for x in gn if x.type == "OUTPUT_MATERIAL")
+        col_link = next(iter(pr.inputs["Base Color"].links), None)
+        info = gn.new("ShaderNodeObjectInfo")
+        hue = gn.new("ShaderNodeHueSaturation")
+        hj = gn.new("ShaderNodeMapRange"); hj.inputs["To Min"].default_value = 0.46; hj.inputs["To Max"].default_value = 0.535
+        gl.new(info.outputs["Random"], hj.inputs["Value"]); gl.new(hj.outputs["Result"], hue.inputs["Hue"])
+        vj = gn.new("ShaderNodeMapRange"); vj.inputs["To Min"].default_value = 0.6 * value; vj.inputs["To Max"].default_value = 1.12 * value
+        gl.new(info.outputs["Random"], vj.inputs["Value"]); gl.new(vj.outputs["Result"], hue.inputs["Value"])
+        hue.inputs["Saturation"].default_value = 0.95 if RAIN else 1.15
+        if col_link: gl.new(col_link.from_socket, hue.inputs["Color"])
+        else: hue.inputs["Color"].default_value = pr.inputs["Base Color"].default_value
+        green = gn.new("ShaderNodeMix"); green.data_type = "RGBA"; green.blend_type = "MIX"; green.inputs["Factor"].default_value = 0.2
+        green.inputs["B"].default_value = (0.16, 0.38, 0.05, 1); gl.new(hue.outputs["Color"], green.inputs["A"])
+        gl.new(green.outputs["Result"], pr.inputs["Base Color"])
+        pr.inputs["Roughness"].default_value = 0.22 if RAIN else 0.48
+        for lk in list(pr.inputs["Roughness"].links): gl.remove(lk)
+        if RAIN: pr.inputs["Coat Weight"].default_value = 0.6; pr.inputs["Coat Roughness"].default_value = 0.05
+        # thin blades let light through: mix in a translucent lobe, keeping the cut-out alpha
+        alpha_link = next(iter(pr.inputs["Alpha"].links), None)
+        tr = gn.new("ShaderNodeBsdfTranslucent"); gl.new(green.outputs["Result"], tr.inputs["Color"])
+        both = gn.new("ShaderNodeMixShader"); both.inputs["Fac"].default_value = 0.3
+        gl.new(pr.outputs["BSDF"], both.inputs[1]); gl.new(tr.outputs["BSDF"], both.inputs[2])
+        final = both
+        if alpha_link:
+            alpha_src = alpha_link.from_socket
+            gl.remove(alpha_link); pr.inputs["Alpha"].default_value = 1.0
+            cut = gn.new("ShaderNodeMixShader"); tp = gn.new("ShaderNodeBsdfTransparent")
+            gl.new(alpha_src, cut.inputs["Fac"]); gl.new(tp.outputs["BSDF"], cut.inputs[1]); gl.new(both.outputs["Shader"], cut.inputs[2])
+            final = cut
+        for lk in list(outn.inputs["Surface"].links): gl.remove(lk)
+        gl.new(final.outputs[0], outn.inputs["Surface"])
+
+
+for o in list(gm1.values()) + list(gm2.values()) + list(gb.values()):
+    lush(o, 0.6 if RAIN else 1.0)
 grass_col = instance_collection("grass_set", [o for k, o in gm1.items() if "LOD0" in k] + list(gm2.values()) +
-                                [o for k, o in gb.items() if "medium" in k or "tall" in k or "large" in k])
+                                [o for k, o in gb.items() if "tall" in k])
 fl_col = instance_collection("flower_set", list(import_asset("dandelion_01").values())[:3] + list(import_asset("celandine_01").values()) +
                              list(import_asset("flower_gazania").values())[:5])
 
@@ -231,8 +342,8 @@ def scatter(name, col, count, group, size, size_rand=0.35):
 
 
 q = 1.0 if MODE == "final" else float(os.environ.get("GARDEN_PREVIEW_Q", "0.6"))
-scatter("grass", grass_col, int(60000 * q), "grass", 1.2)
-scatter("edge", grass_col, int(9000 * q), "edge", 1.05)
+scatter("grass", grass_col, int(85000 * q), "grass", 1.45, 0.55)
+scatter("edge", grass_col, int(11000 * q), "edge", 1.15, 0.5)
 scatter("flowers", fl_col, int(3200 * q), "flowers", 1.25)
 
 # hide the source library from rendering
@@ -267,13 +378,13 @@ s.cycles.use_adaptive_sampling = True; s.cycles.adaptive_threshold = 0.02
 s.cycles.use_denoising = True; s.cycles.max_bounces = 6
 s.render.use_simplify = True; s.cycles.texture_limit_render = "2048"
 s.view_settings.view_transform = "AgX"; s.view_settings.look = os.environ.get("GARDEN_LOOK", "AgX - Medium High Contrast")
-s.view_settings.exposure = float(os.environ.get("GARDEN_EXPOSURE", "0.8"))
+s.view_settings.exposure = float(os.environ.get("GARDEN_EXPOSURE", "1.1" if RAIN else "0.8"))
 s.render.image_settings.file_format = "JPEG"; s.render.image_settings.quality = 92
 pct = 100 if MODE == "final" else 50
 for tag, rx, ry in [("16x9", 1920, 1080), ("9x16", 1080, 1920)]:
     if MODE != "final" and tag == "9x16" and not os.environ.get("GARDEN_TALL"):
         continue
     s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = rx, ry, pct
-    s.render.filepath = os.path.join(OUT, f"garden_backdrop_{tag}.jpg")
+    s.render.filepath = os.path.join(OUT, f"garden{'_rain' if RAIN else ''}_backdrop_{tag}.jpg")
     bpy.ops.render.render(write_still=True)
     P("WROTE", s.render.filepath)

@@ -64,6 +64,21 @@
         "--strictPort"
       ],
       "port": 4174
+    },
+    {
+      "name": "smile-music",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--prefix",
+        "frontend/apps/smile",
+        "--",
+        "--port",
+        "5176",
+        "--strictPort"
+      ],
+      "port": 5176
     }
   ]
 }

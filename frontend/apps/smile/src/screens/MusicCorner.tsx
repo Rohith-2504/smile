@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { SONGS } from "@smile/character-engine";
 import { Stage, reactToPart } from "../character/Stage";
 import { useMave } from "../character/MaveProvider";
@@ -17,8 +17,12 @@ import {
 import { track } from "../lib/analytics";
 import { navigate } from "../lib/router";
 import { Icon } from "../ui/Icon";
+import { YOUTUBE_SONGS, youtubeEmbedUrl } from "../lib/youtubeTracks";
+import { api, type YouTubeResult } from "../lib/api";
 
 const PLAYLISTS = [
+  { id: "classics", title: "Telugu Golden Classics", mood: "1935–1957", cats: ["Telugu Classics"] },
+  { id: "regional", title: "Kannada & Hindi Songs", mood: "Folk & Devotional", cats: ["Kannada Songs", "Hindi Songs"] },
   { id: "rainy", title: "Rainy Chai & Melodies", mood: "Calm & Melodic", cats: ["Telugu Melodies", "Peaceful & Acoustic"] },
   { id: "hype", title: "Feel-Good & Festive", mood: "Upbeat", cats: ["Happy & Feel-Good"] },
   { id: "midnight", title: "Late Night & Sleep", mood: "Quiet & Soft", cats: ["Late Night Telugu"] },
@@ -64,6 +68,52 @@ export function MusicCorner() {
   const [search, setSearch] = useState("");
   const [viewMode, setViewMode] = useState<"browse" | "favorites" | "recent" | "playlists">("browse");
   const [activePlaylist, setActivePlaylist] = useState<string | null>(null);
+  // The YouTube player shows one video at a time: a "Songs we love" card or a search result.
+  const [yt, setYt] = useState<{ key: string; videoId: string; title: string; detail: string } | null>(null);
+  const ytSong = yt?.key ?? null;
+  const setYtSong = (id: string | null) => {
+    if (!id) return setYt(null);
+    const song = YOUTUBE_SONGS.find((x) => x.id === id);
+    if (song) setYt({ key: song.id, videoId: song.youtubeId, title: song.title, detail: `${song.subtitle} · official video by ${song.channel}` });
+  };
+  const playYouTube = (id: string) => {
+    if (playing) togglePlay(); // one song at a time: pause the local player
+    setYtSong(id);
+    track("song_played", { song: id, via: "youtube" });
+  };
+  const playResult = (r: YouTubeResult) => {
+    if (playing) togglePlay();
+    setYt({ key: `search:${r.videoId}`, videoId: r.videoId, title: r.title, detail: `${r.official ? "Official upload · " : ""}${r.channel}` });
+    track("song_played", { song: r.videoId, via: "youtube-search" });
+  };
+  // Starting a local song closes the YouTube player.
+  useEffect(() => {
+    if (playing) setYt(null);
+  }, [playing]);
+
+  // Search YouTube and play the best match straight away (official label uploads are ranked first by the API).
+  const [ytQuery, setYtQuery] = useState("");
+  const [ytResults, setYtResults] = useState<YouTubeResult[]>([]);
+  const [ytBusy, setYtBusy] = useState(false);
+  const [ytError, setYtError] = useState("");
+  const searchYouTube = async (e: FormEvent) => {
+    e.preventDefault();
+    const q = ytQuery.trim();
+    if (!q || ytBusy) return;
+    setYtBusy(true);
+    setYtError("");
+    try {
+      const { items } = await api.youtubeSearch(q);
+      setYtResults(items);
+      if (items[0]) playResult(items[0]);
+      else setYtError(`No playable songs found for "${q}".`);
+    } catch (err) {
+      setYtResults([]);
+      setYtError((err as Error).message || "Search isn't working right now.");
+    } finally {
+      setYtBusy(false);
+    }
+  };
 
   // Synchronize Mini Mave singing lip-sync, expressions, and rhythmic movement during local track playback
   useEffect(() => {
@@ -126,7 +176,7 @@ export function MusicCorner() {
         <p className="eyebrow">Music Corner</p>
         <h1 className="display">Songs across Telugu, Kannada &amp; Hindi.</h1>
         <p className="lede">
-          Enjoy verified regional favorites alongside Smile Studio tracks, with Boss dance &amp; singing sync.
+          Golden-era Telugu film songs, Kannada and Hindi songs, and Smile Studio tracks, with Boss dance &amp; singing sync.
         </p>
       </header>
 
@@ -191,10 +241,88 @@ export function MusicCorner() {
         />
       </div>
 
+      <section className="music-added-section" aria-labelledby="music-yt-title">
+        <div className="music-added-heading">
+          <div><p className="eyebrow">Film favourites</p><h2 id="music-yt-title" className="serif">Songs we love</h2></div>
+          <span className="muted small">{YOUTUBE_SONGS.length} songs · official videos on YouTube</span>
+        </div>
+        <form className="music-yt-search" role="search" onSubmit={searchYouTube}>
+          <Icon name="search" size={16} />
+          <input
+            type="search"
+            value={ytQuery}
+            onChange={(e) => setYtQuery(e.target.value)}
+            placeholder="Search any song on YouTube and it plays right away"
+            aria-label="Search YouTube for a song"
+            maxLength={100}
+          />
+          <button type="submit" className="btn small" disabled={ytBusy || !ytQuery.trim()}>
+            {ytBusy ? "Searching…" : "Play"}
+          </button>
+        </form>
+        {ytError && <p className="muted small music-yt-error" role="status">{ytError}</p>}
+        {yt && (
+          <div className="music-yt-player">
+            <div className="music-yt-frame">
+              <iframe
+                key={yt.videoId}
+                src={youtubeEmbedUrl(yt.videoId)}
+                title={`${yt.title} on YouTube`}
+                allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                allowFullScreen
+                referrerPolicy="strict-origin-when-cross-origin"
+              />
+            </div>
+            <div className="music-yt-meta">
+              <div><strong>{yt.title}</strong><span className="muted small">{yt.detail}</span></div>
+              <button type="button" className="btn small" onClick={() => setYt(null)} aria-label="Close video player">
+                <Icon name="close" size={14} /> Close
+              </button>
+            </div>
+          </div>
+        )}
+        {ytResults.length > 0 && (
+          <ul className="music-yt-results" aria-label="YouTube search results">
+            {ytResults.map((r) => {
+              const on = yt?.key === `search:${r.videoId}`;
+              return (
+                <li key={r.videoId}>
+                  <button type="button" className={on ? "music-yt-result on" : "music-yt-result"} onClick={() => playResult(r)} aria-pressed={on}>
+                    <Icon name={on ? "music" : "play"} size={14} />
+                    <span className="music-yt-result-title">{r.title}</span>
+                    <span className="muted small">{r.channel}</span>
+                    {r.official && <span className="pill soft">Official</span>}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <div className="music-song-grid">
+          {YOUTUBE_SONGS.map((song) => {
+            const active = ytSong === song.id;
+            return (
+              <article className="music-song-card" key={song.id}>
+                <div className="music-song-art" style={{ background: song.accent }} aria-hidden="true">
+                  <Icon name="music" size={25} /><span className="music-song-language">{song.language.toUpperCase()}</span>
+                </div>
+                <div className="music-song-info"><h3>{song.title}</h3><p>{song.artist}</p><span className="muted small">{song.subtitle}</span></div>
+                <div className="music-song-footer"><span className="music-awaiting">{active ? "Playing on YouTube" : `YouTube · ${song.channel}`}</span>
+                  <button type="button" className="btn small" onClick={() => (active ? setYtSong(null) : playYouTube(song.id))} aria-label={`${active ? "Stop" : "Play"} ${song.title}`}>
+                    <Icon name={active ? "pause" : "play"} size={14} /> {active ? "Stop" : "Play"}
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      {FEATURED_SONGS.length > 0 && (
       <section className="music-added-section" aria-labelledby="music-added-title">
         <div className="music-added-heading">
-          <div><p className="eyebrow">New in the library</p><h2 id="music-added-title" className="serif">Songs we love</h2></div>
-          <span className="muted small">7 songs · verified versions</span>
+          <div><p className="eyebrow">New in the library</p><h2 id="music-added-title" className="serif">Golden classics &amp; folk</h2></div>
+          <span className="muted small">{FEATURED_SONGS.length} songs · free to play here</span>
         </div>
         <div className="music-song-grid">
           {FEATURED_SONGS.map((song) => {
@@ -205,7 +333,7 @@ export function MusicCorner() {
               <div className="music-song-art" style={{ background: song.accent }} aria-hidden="true">
                 <Icon name="music" size={25} /><span className="music-song-language">{song.language.toUpperCase()}</span>
               </div>
-              <div className="music-song-info"><h3>{song.title}</h3><p>{song.artist}</p><span className="muted small">{song.subtitle}</span></div>
+              <div className="music-song-info"><h3>{song.title}</h3><p>{song.artist}</p><span className="muted small">{song.subtitle}{song.license ? ` · ${song.license}` : ""}</span></div>
               <div className="music-song-footer"><span className="music-awaiting">{unavailable ? `Awaiting audio · ${song.durationSec > 0 ? song.duration : "duration unverified"}` : active && playing ? "Now playing" : song.duration}</span>
                 <button type="button" className="btn small" disabled={unavailable} onClick={() => active ? togglePlay() : start(song)} aria-label={`${active && playing ? "Pause" : "Play"} ${song.title}`}>
                   <Icon name={active && playing ? "pause" : "play"} size={14} /> {active && playing ? "Pause" : "Play"}
@@ -216,6 +344,7 @@ export function MusicCorner() {
           })}
         </div>
       </section>
+      )}
 
       {viewMode === "browse" && !activePlaylist && (
         <div className="chips music-cats" role="group" aria-label="Filter by music category">
@@ -423,11 +552,11 @@ export function MusicCorner() {
             <>
               <div className="music-list-heading">
                 <Icon name="music" size={15} />
-                <span>Songs &amp; Melodies</span>
+                <span>Telugu, Kannada &amp; Hindi Songs</span>
               </div>
               <div className="stack-tight">
                 {teluguList.length === 0 ? (
-                  <p className="muted small">No matching Telugu tracks.</p>
+                  <p className="muted small">No matching songs.</p>
                 ) : (
                   teluguList.map((t) => (
                     <TrackRow
@@ -515,6 +644,12 @@ function TrackRow({
           {t.artist} · {t.duration === "0:00" ? "Duration pending" : t.duration}
         </span>
       </button>
+      {t.license && (
+        <a className="music-credit muted small" href={t.sourceUrl ?? t.licenseUrl} target="_blank" rel="noopener noreferrer"
+          title={`${t.title} by ${t.artist}, ${t.license}`}>
+          {t.license}
+        </a>
+      )}
       {unavailable && <span className="music-awaiting">Audio pending</span>}
       {!unavailable && active && <span className="pill soft">Now playing</span>}
       <button type="button" className={fav ? "icon-btn on" : "icon-btn"} onClick={onFav} aria-label="Toggle favorite" aria-pressed={fav}>

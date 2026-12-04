@@ -8,8 +8,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { REGIONAL_TRACKS } from "./regionalTracks";
 
 export type AudioCategory =
+  | "Telugu Classics"
+  | "Kannada Songs"
+  | "Hindi Songs"
   | "Telugu Melodies"
   | "Peaceful & Acoustic"
   | "Happy & Feel-Good"
@@ -19,6 +23,9 @@ export type AudioCategory =
 export type TeluguCategory = AudioCategory;
 
 export const TELUGU_CATEGORIES: AudioCategory[] = [
+  "Telugu Classics",
+  "Kannada Songs",
+  "Hindi Songs",
   "Telugu Melodies",
   "Peaceful & Acoustic",
   "Happy & Feel-Good",
@@ -44,6 +51,10 @@ export interface LocalTrack {
   version?: string;
   artwork?: string | null;
   metadataSource?: string;
+  /** Free-licensed recordings: shown as a credit next to the song. */
+  license?: string;
+  licenseUrl?: string;
+  sourceUrl?: string;
 }
 
 export type TeluguTrack = LocalTrack;
@@ -55,63 +66,10 @@ function fmtDuration(sec: number): string {
   return `${m}:${r.toString().padStart(2, "0")}`;
 }
 
+// The film songs listed here before had no licensed audio and could never play; the regional library is now
+// free-licensed recordings (public-domain vintage Telugu film songs, Creative Commons Hindi & Kannada songs).
 export const TELUGU_TRACKS: LocalTrack[] = [
-  {
-    id: "vellipomake", source: "telugu", title: "Vellipomake", subtitle: "Sahasam Swasaga Sagipo (2016)",
-    artist: "Sid Sriram, Dinesh Kanagaratnam", language: "te", category: "Telugu Melodies", mood: "Romantic & Melodic",
-    durationSec: 266, duration: fmtDuration(266), src: "/music/vellipomake.mp3", accent: "linear-gradient(135deg, #fbe8dc 0%, #f8c8d8 100%)",
-    description: "Telugu original soundtrack version; vocals by Sid Sriram and Dinesh Kanagaratnam.", availability: "awaiting-audio",
-    album: "Sahasam Swasaga Sagipo (Original Motion Picture Soundtrack)", version: "2016 Telugu film version", artwork: null,
-    metadataSource: "https://music.apple.com/us/song/1440643439",
-  },
-  {
-    id: "gaali-vaaluga", source: "telugu", title: "Gaali Vaaluga", subtitle: "Agnyaathavaasi (2018)",
-    artist: "Anirudh Ravichander", language: "te", category: "Telugu Melodies", mood: "Romantic & Breezy",
-    durationSec: 0, duration: "—", src: "/music/gaali-vaaluga.mp3", accent: "linear-gradient(135deg, #d8ece8 0%, #e9ddf8 100%)",
-    description: "Telugu film soundtrack version, sung and composed by Anirudh Ravichander.", availability: "awaiting-audio",
-    album: "Agnyaathavaasi (Original Motion Picture Soundtrack)", version: "2017 Telugu film version", artwork: null,
-    metadataSource: "https://music.apple.com/us/song/1327314759",
-  },
-  {
-    id: "maate-vinadhuga", source: "telugu", title: "Maate Vinadhuga", subtitle: "Taxiwaala (2018)",
-    artist: "Sid Sriram", language: "te", category: "Telugu Melodies", mood: "Warm & Romantic",
-    durationSec: 0, duration: "—", src: "/music/maate-vinadhuga.mp3", accent: "linear-gradient(135deg, #f8c8d8 0%, #fbe8dc 100%)",
-    description: "Telugu film soundtrack version, sung by Sid Sriram.", availability: "awaiting-audio",
-    album: "Taxiwaala (Original Motion Picture Soundtrack)", version: "2018 Telugu film version", artwork: null,
-    metadataSource: "https://music.apple.com/us/song/1441393541",
-  },
-  {
-    id: "innunu-bekagide", source: "telugu", title: "Innunu Bekagide", subtitle: "Mundina Nildana (2019)",
-    artist: "Vasuki Vaibhav", language: "kn", category: "Peaceful & Acoustic", mood: "Tender & Melodic",
-    durationSec: 207, duration: fmtDuration(207), src: "/music/innunu-bekagide.mp3", accent: "linear-gradient(135deg, #e7effb 0%, #f8d9e6 100%)",
-    description: "Kannada film soundtrack version, sung and composed by Vasuki Vaibhav.", availability: "awaiting-audio",
-    album: "Mundina Nildana (Original Motion Picture Soundtrack)", version: "2019 Kannada film version", artwork: null,
-    metadataSource: "https://www.raaga.com/kannada/songs/innunu-bekagide-630621",
-  },
-  {
-    id: "inkem-inkem-inkem-kaavaale", source: "telugu", title: "Inkem Inkem Inkem Kaavaale", subtitle: "Geetha Govindam (2018)",
-    artist: "Sid Sriram", language: "te", category: "Telugu Melodies", mood: "Romantic & Dreamy",
-    durationSec: 266, duration: fmtDuration(266), src: "/music/inkem-inkem-inkem-kaavaale.mp3", accent: "linear-gradient(135deg, #ffe4d6 0%, #f2b99a 100%)",
-    description: "Telugu film soundtrack version, sung by Sid Sriram; composed by Gopi Sundar.", availability: "awaiting-audio",
-    album: "Geetha Govindam (Original Motion Picture Soundtrack)", version: "2018 Telugu film version", artwork: null,
-    metadataSource: "https://music.apple.com/us/album/inkem-inkem-inkem-kaavaale-from-geetha-govindam-single/1410298467",
-  },
-  {
-    id: "adento-gaani-vunnapaatuga", source: "telugu", title: "Adento Gaani Vunnapaatuga", subtitle: "Jersey (2019)",
-    artist: "Anirudh Ravichander", language: "te", category: "Telugu Melodies", mood: "Gentle & Romantic",
-    durationSec: 0, duration: "—", src: "/music/adento-gaani-vunnapaatuga.mp3", accent: "linear-gradient(135deg, #f4ece1 0%, #e7dcc8 100%)",
-    description: "Telugu film soundtrack version; composed by Anirudh Ravichander.", availability: "awaiting-audio",
-    album: "Jersey (Original Motion Picture Soundtrack)", version: "2019 Telugu film version", artwork: null,
-    metadataSource: "https://www.youtube.com/watch?v=U7uYYwHOcmA",
-  },
-  {
-    id: "aankhon-mein-doob-jaane-ko", source: "telugu", title: "Aankhon Mein Doob Jaane Ko", subtitle: "Single (2024)",
-    artist: "THE 9TEEN & Sandesh Shandilya", language: "hi", category: "Peaceful & Acoustic", mood: "Dreamy",
-    durationSec: 125, duration: fmtDuration(125), src: "/music/aankhon-mein-doob-jaane-ko.mp3", accent: "linear-gradient(135deg, #e9ddf8 0%, #d8e6f8 100%)",
-    description: "2024 Hindi single version by THE 9TEEN and Sandesh Shandilya.", availability: "awaiting-audio",
-    album: "Aankhon Mein Doob Jaane Ko - Single", version: "2024 Hindi single version", artwork: null,
-    metadataSource: "https://music.apple.com/us/album/aankhon-mein-doob-jaane-ko-single/1762032129",
-  },
+  ...REGIONAL_TRACKS,
   {
     id: "nannu-palimpa",
     source: "telugu",
@@ -298,7 +256,8 @@ export const ORIGINAL_TRACKS: LocalTrack[] = [
 ];
 
 export const ALL_TRACKS: LocalTrack[] = [...TELUGU_TRACKS, ...ORIGINAL_TRACKS];
-export const FEATURED_SONGS = TELUGU_TRACKS.slice(0, 7);
+const FEATURED_IDS = ["mabbullo-jaabilli", "pasidi-merungula", "aaduthu-paaduthu", "dilli-mein-ude-re", "honge-kaamyab", "desha-desha-nannadu", "nammamma-shaarade"];
+export const FEATURED_SONGS = FEATURED_IDS.map((id) => REGIONAL_TRACKS.find((t: LocalTrack) => t.id === id)).filter(Boolean) as LocalTrack[];
 
 interface MusicContextValue {
   current: LocalTrack | null;

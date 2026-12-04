@@ -142,9 +142,9 @@ export const ENVIRONMENT_STAGING: Record<StageEnvironmentId, EnvironmentStagingS
   },
   rainy: {
     id: "rainy",
-    // Positioned on dry textured flagstone clear of puddles, bench, and tree trunk in rainy monsoon garden
-    anchor: [0.34, 0, -0.58],
-    yaw: -0.18,
+    // The Green Garden photo re-rendered on a wet, overcast day: same camera, same spot on the stone path.
+    anchor: [0.2, 0, 0.55],
+    yaw: 0,
     floorY: 0,
     defaultPose: "idle_pocket_one",
     poses: [
@@ -164,12 +164,7 @@ export const ENVIRONMENT_STAGING: Record<StageEnvironmentId, EnvironmentStagingS
       mobileMargin: 0.19,
       upperMargin: 0.09,
     },
-    obstacles: [
-      { id: "bench", label: "Garden bench", minX: -2.62, maxX: -1.06, minZ: -2.50, maxZ: -1.55 },
-      { id: "lantern", label: "Garden lantern", minX: -1.24, maxX: -0.88, minZ: -2.38, maxZ: -2.02 },
-      { id: "tree_trunk", label: "Walnut tree trunk", minX: 1.32, maxX: 2.15, minZ: -2.85, maxZ: -2.05 },
-      { id: "fence", label: "Garden fence", minX: -6, maxX: 6, minZ: -4.4, maxZ: -3.75 },
-    ],
+    obstacles: [],
   },
   picnic: {
     id: "picnic",

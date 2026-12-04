@@ -436,7 +436,7 @@ const ATMOS: Record<StageEnv, { hemiTop: Color; hemiBot: Color; hemiInt: number;
   room: { hemiTop: new Color("#fff6ec"), hemiBot: new Color("#e4d9ee"), hemiInt: 0.68, keyCol: new Color("#fff0dd"), keyInt: 1.45, fogCol: new Color("#f6ece0"), fogNear: 12, fogFar: 28 },
   cafe: { hemiTop: new Color("#ffe8ce"), hemiBot: new Color("#9f7c5d"), hemiInt: 0.68, keyCol: new Color("#ffe2be"), keyInt: 1.4, fogCol: new Color("#ead8c3"), fogNear: 7, fogFar: 18 },
   garden: { hemiTop: new Color("#e3f1ff"), hemiBot: new Color("#56763a"), hemiInt: 0.4, keyCol: new Color("#fff2d6"), keyInt: 0.5, fogCol: new Color("#d6e4dc"), fogNear: 20, fogFar: 75 },
-  rainy: { hemiTop: new Color("#b7cde0"), hemiBot: new Color("#4d6152"), hemiInt: 0.72, keyCol: new Color("#cfe0f2"), keyInt: 0.98, fogCol: new Color("#9ab0c4"), fogNear: 5, fogFar: 15 },
+  rainy: { hemiTop: new Color("#c9d6e3"), hemiBot: new Color("#46553f"), hemiInt: 0.38, keyCol: new Color("#dfe8f2"), keyInt: 0.3, fogCol: new Color("#aebbc6"), fogNear: 20, fogFar: 75 },
   picnic: { hemiTop: new Color("#e6f3ff"), hemiBot: new Color("#5d7a3c"), hemiInt: 0.4, keyCol: new Color("#fff0cf"), keyInt: 0.5, fogCol: new Color("#d3e0e6"), fogNear: 20, fogFar: 75 },
 };
 

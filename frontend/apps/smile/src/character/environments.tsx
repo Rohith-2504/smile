@@ -427,8 +427,7 @@ export async function preloadEnvironment(env: StageEnv): Promise<void> {
   } else if (env === "garden") {
     preloadPicnicBackdrop("garden");
   } else if (env === "rainy") {
-    getGardenAssets(true);
-    await loadNormalizedGlb("/assets/environments/garden.glb", 5.2, true);
+    preloadPicnicBackdrop("rainy");
   } else if (env === "picnic") {
     preloadPicnicBackdrop();
   } else if (env === "cafe") {
@@ -794,7 +793,7 @@ function GrassTufts({ rainy, animate }: { rainy: boolean; animate: boolean }) {
 
 function RainStreaks({ animate }: { animate: boolean }) {
   const ref = useRef<LineSegments>(null);
-  const count = 300;
+  const count = 900;
   const geo = useMemo(() => {
     const g = new BufferGeometry();
     const pos = new Float32Array(count * 6);
@@ -843,7 +842,7 @@ function RainStreaks({ animate }: { animate: boolean }) {
 
   return (
     <lineSegments ref={ref} geometry={geo}>
-      <lineBasicMaterial color="#d2e3f5" transparent opacity={0.4} />
+      <lineBasicMaterial color="#e4eef8" transparent opacity={0.55} />
     </lineSegments>
   );
 }
@@ -989,9 +988,9 @@ export function EnvironmentScene({ environment, animate = true }: { environment:
 
   const showRoom = environment === "room";
   const showCafe = environment === "cafe";
-  const showGarden = environment === "rainy"; // the Green Garden is a rendered photo (below)
   const showPhotoGarden = environment === "garden";
   const showPicnic = environment === "picnic";
+  const showRainy = environment === "rainy";
 
   return (
     <>
@@ -1011,11 +1010,6 @@ export function EnvironmentScene({ environment, animate = true }: { environment:
           <CafeScene active={showCafe} />
         </group>
       )}
-      {(visited.has("rainy") || showGarden) && (
-        <group visible={showGarden}>
-          <GardenScene rainy={environment === "rainy"} animate={animate} active={showGarden} />
-        </group>
-      )}
       {showPicnic && (
         <group>
           {/* the glade is a photo rendered in Blender (fast + realistic); the character is live in front of it */}
@@ -1030,6 +1024,15 @@ export function EnvironmentScene({ environment, animate = true }: { environment:
           <PicnicBackdrop id="garden" />
           <PicnicRealism root={null} dome={false} sunDir={GARDEN_SUN} focus={[0.2, 0, 0.55]} />
           <hemisphereLight args={["#e3f1ff", "#56763a", 0.24]} />
+        </group>
+      )}
+      {showRainy && (
+        <group>
+          {/* the same garden on a wet, overcast day; the light is soft and cool, and rain falls in front */}
+          <PicnicBackdrop id="rainy" />
+          <PicnicRealism root={null} dome={false} sunDir={[-0.15, 1, -0.25]} focus={[0.2, 0, 0.55]} sunIntensity={0.9} sunColor="#dfe8f2" softness={14} envIntensity={0.26} />
+          <hemisphereLight args={["#c9d6e3", "#46553f", 0.32]} />
+          <RainStreaks animate={animate} />
         </group>
       )}
     </>

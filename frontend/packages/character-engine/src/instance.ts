@@ -214,7 +214,8 @@ export class CharacterInstance {
     this.root.traverse((o) => {
       o.frustumCulled = false; // skinned meshes move outside their bind-pose bounds
       if ((o as { isMesh?: boolean }).isMesh) {
-        o.castShadow = true;
+        // fur layers only receive light: casting from every layer would cost N shadow passes and puff up the shadow
+        o.castShadow = !o.userData.furShell;
         o.receiveShadow = true;
       }
     });

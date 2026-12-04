@@ -56,6 +56,7 @@ import {
   X,
   Zap,
   type LucideIcon,
+  Search,
 } from "lucide-react";
 
 const ICONS = {
@@ -95,6 +96,7 @@ const ICONS = {
   play: Play,
   retry: RefreshCw,
   repeat: Repeat,
+  search: Search,
   room: Armchair,
   send: Send,
   gear: Settings,

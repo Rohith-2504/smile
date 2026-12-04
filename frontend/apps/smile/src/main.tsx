@@ -1,3 +1,4 @@
+import "./lib/zodConfig"; // first: keeps zod from probing eval, which the CSP blocks
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 // Fonts are self-hosted (bundled from npm, SIL Open Font License) — no requests to third-party font services.

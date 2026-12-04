@@ -35,6 +35,7 @@ __pycache__/
 !/character/tools/slim_bunny.mjs
 !/character/tools/optimize_bunny.mjs
 !/character/tools/fetch_garden_assets.py
+!/character/tools/fetch_interior_assets.py
 !/character/tools/render_garden_backdrop.py
 !/character/sources/
 /character/sources/*

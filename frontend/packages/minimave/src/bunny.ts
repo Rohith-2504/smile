@@ -2,6 +2,7 @@ import { AnimationClip, Box3, Group, Vector3, type Object3D } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { CharacterManifest, CharacterSource } from "@smile/character-engine";
+import { applyBunnyLook, furShellsForDevice } from "./bunnyLook";
 
 const CLIPS = [
   ["idle_breath", "Idle", "core", true], ["greeting", "Greeting", "gesture", false],
@@ -43,6 +44,8 @@ export async function loadBunny(base: string, variant: "blue" | "pink" = "blue",
   const bounds = new Box3().setFromObject(selected, true);
   const centre = bounds.getCenter(new Vector3());
   selected.position.set(-centre.x, -bounds.min.y, -centre.z);
+  // soft fur, glossy eyes, velvety sheen (after centring, so the fur layers don't change the bounds)
+  applyBunnyLook(selected, { shells: furShellsForDevice() });
   const scene = new Group(); scene.name = "mini_bunny"; scene.add(selected);
   const animations: AnimationClip[] = [];
   for (const [id] of CLIPS) {
@@ -69,7 +72,7 @@ export async function loadBunny(base: string, variant: "blue" | "pink" = "blue",
     version: "1.0.0", character: "mini-bunny", glb: "assets/character/bunny/mini_bunny.glb",
     defaultOutfit: "original", outfits: [], accessories: [], props: [], morphs: ["blink_L", "blink_R", "eyeHappy"],
     expressions: {
-      neutral: {}, friendly: { eyeHappy: 0.25 }, happy: { eyeHappy: 0.65 },
+      neutral: {}, friendly: {}, happy: { eyeHappy: 0.55 },
       sleepy: { blink_L: 1, blink_R: 1 },
     },
     clips: [...CLIPS.map(([id,label,group,loop]) => ({id,label,group,loop,duration:gltf.animations.find(a=>a.name===`${prefix}${id}`)?.duration ?? 1})),

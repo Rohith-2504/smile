@@ -1,6 +1,6 @@
 """Download the CC0 Poly Haven assets used for the photoreal garden backdrop (local only, not committed).
 python fetch_garden_assets.py OUTDIR"""
-import json, os, sys, urllib.request
+import json, os, sys, urllib.error, urllib.request
 
 OUT = sys.argv[1]
 UA = {"User-Agent": "smile-garden-build"}
@@ -16,9 +16,21 @@ def get(url, dest):
     if os.path.exists(dest) and os.path.getsize(dest) > 0:
         return 0
     os.makedirs(os.path.dirname(dest), exist_ok=True)
-    with urllib.request.urlopen(urllib.request.Request(url, headers=UA)) as r, open(dest + ".part", "wb") as f:
-        f.write(r.read())
-    os.replace(dest + ".part", dest)
+    part = dest + ".part"
+    # stream to disk and resume an interrupted download (slow links drop out)
+    for attempt in range(30):
+        have = os.path.getsize(part) if os.path.exists(part) else 0
+        headers = dict(UA, Range=f"bytes={have}-") if have else UA
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r, open(part, "ab" if have and r.status == 206 else "wb") as f:
+                while chunk := r.read(1 << 20):
+                    f.write(chunk)
+            break
+        except (OSError, urllib.error.URLError) as e:
+            print("retry", os.path.basename(dest), attempt + 1, e, flush=True)
+    else:
+        raise SystemExit(f"could not download {url}")
+    os.replace(part, dest)
     return os.path.getsize(dest)
 
 

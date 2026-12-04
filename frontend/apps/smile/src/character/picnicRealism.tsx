@@ -54,6 +54,10 @@ export function PicnicRealism({
   dome = true,
   sunDir,
   focus = [0.2, 0, 3],
+  sunIntensity = 3.4,
+  sunColor = "#fff1d6",
+  softness = 4,
+  envIntensity = 0.5,
 }: {
   root: Group | null;
   dome?: boolean;
@@ -61,6 +65,13 @@ export function PicnicRealism({
   sunDir?: [number, number, number];
   /** centre of the area the sun's shadow covers */
   focus?: [number, number, number];
+  /** key light strength and colour (an overcast day wants a dim, cool, very soft light) */
+  sunIntensity?: number;
+  sunColor?: string;
+  /** shadow blur radius */
+  softness?: number;
+  /** strength of the sky's image-based light on the character */
+  envIntensity?: number;
 }) {
   const quality = useSmileStore((s) => s.quality);
   const gl = useThree((s) => s.gl);
@@ -79,7 +90,7 @@ export function PicnicRealism({
     const prevIntensity = scene.environmentIntensity;
     const prevExposure = gl.toneMappingExposure;
     scene.environment = env;
-    scene.environmentIntensity = 0.5;
+    scene.environmentIntensity = envIntensity;
     gl.toneMappingExposure = 0.95;
     return () => {
       if (scene.environment === env) scene.environment = prevEnv;
@@ -88,7 +99,7 @@ export function PicnicRealism({
       env.dispose();
       pmrem.dispose();
     };
-  }, [gl, scene]);
+  }, [gl, scene, envIntensity]);
 
   // 2) shadows, waterfall texture and grass breeze on the loaded model
   useEffect(() => {
@@ -183,13 +194,13 @@ export function PicnicRealism({
       <directionalLight
         ref={sun}
         position={sunPos.toArray()}
-        intensity={3.4}
-        color={new Color("#fff1d6")}
+        intensity={sunIntensity}
+        color={new Color(sunColor)}
         castShadow={quality !== "lite"}
         shadow-mapSize={[mapSize, mapSize]}
         shadow-bias={-0.0004}
         shadow-normalBias={0.03}
-        shadow-radius={4}
+        shadow-radius={softness}
       />
       {/* soft sky bounce from the front so faces toward the camera aren't flat-black */}
       <directionalLight position={[1, 3, -8]} intensity={0.35} color="#dbe8ff" />
@@ -228,16 +239,21 @@ const GARDEN_POS: [number, number, number] = [0, 0.98, 4.6];
 const GARDEN_FWD: [number, number, number] = [0.0241, -0.074, -0.997];
 /** Direction towards the sun in the garden photo (from the HDRI), web space. */
 export const GARDEN_SUN: [number, number, number] = [-0.2428, 0.9003, -0.3611];
-export type BackdropId = "picnic" | "garden";
+export type BackdropId = "picnic" | "garden" | "rainy";
 export const BACKDROPS: Record<BackdropId, { wide: PicnicShot; tall: PicnicShot }> = {
   picnic: PICNIC_SHOTS,
   garden: {
-    wide: { url: "/assets/environments/garden_backdrop_16x9.webp", aspect: 16 / 9, tanHalfV: GARDEN_LENS_HALF * (9 / 16), focusX: 0.5, pos: GARDEN_POS, fwd: GARDEN_FWD },
-    tall: { url: "/assets/environments/garden_backdrop_9x16.webp", aspect: 9 / 16, tanHalfV: GARDEN_LENS_HALF, focusX: 0.52, pos: GARDEN_POS, fwd: GARDEN_FWD },
+    wide: { url: "/assets/environments/garden2_backdrop_16x9.webp", aspect: 16 / 9, tanHalfV: GARDEN_LENS_HALF * (9 / 16), focusX: 0.5, pos: GARDEN_POS, fwd: GARDEN_FWD },
+    tall: { url: "/assets/environments/garden2_backdrop_9x16.webp", aspect: 9 / 16, tanHalfV: GARDEN_LENS_HALF, focusX: 0.52, pos: GARDEN_POS, fwd: GARDEN_FWD },
+  },
+  // the same garden on a wet, overcast day (GARDEN_WEATHER=rain render_garden_backdrop.py); live rain falls in front
+  rainy: {
+    wide: { url: "/assets/environments/garden_rain_backdrop_16x9.webp", aspect: 16 / 9, tanHalfV: GARDEN_LENS_HALF * (9 / 16), focusX: 0.5, pos: GARDEN_POS, fwd: GARDEN_FWD },
+    tall: { url: "/assets/environments/garden_rain_backdrop_9x16.webp", aspect: 9 / 16, tanHalfV: GARDEN_LENS_HALF, focusX: 0.52, pos: GARDEN_POS, fwd: GARDEN_FWD },
   },
 };
 /** Environments shown as a rendered photo with the live character in front. */
-export const isBackdropEnv = (env: string): env is BackdropId => env === "picnic" || env === "garden";
+export const isBackdropEnv = (env: string): env is BackdropId => env in BACKDROPS;
 export const backdropShotFor = (id: BackdropId, viewAspect: number): PicnicShot =>
   viewAspect < 0.85 ? BACKDROPS[id].tall : BACKDROPS[id].wide;
 export const picnicShotFor = (viewAspect: number): PicnicShot => backdropShotFor("picnic", viewAspect);

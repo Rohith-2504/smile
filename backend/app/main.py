@@ -20,7 +20,7 @@ from .admin import routes as admin_routes
 from .admin.gate import gate_middleware
 from .config import settings
 from .web import mount_website
-from .routes import bookings, chat, events, experience, history, library, plans, privacy, profile, thoughts
+from .routes import bookings, chat, events, experience, history, library, music, plans, privacy, profile, thoughts
 from .services import ai, rag
 
 _REQ_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,32}$")
@@ -152,6 +152,7 @@ app.include_router(plans.invitations_router)
 app.include_router(experience.router)
 app.include_router(thoughts.router)
 app.include_router(library.router)
+app.include_router(music.router)
 app.include_router(privacy.router)
 app.include_router(profile.router)
 app.include_router(bookings.router)

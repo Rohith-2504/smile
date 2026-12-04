@@ -151,6 +151,14 @@ export interface SavedMessage {
   at: string;
 }
 
+export interface YouTubeResult {
+  videoId: string;
+  title: string;
+  channel: string;
+  thumbnail: string;
+  official: boolean;
+}
+
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) {
     super(message);
@@ -229,6 +237,9 @@ const json = (method: string, body?: unknown): RequestInit => ({ method, body: b
 
 export const api = {
   health: () => call<Health>("/api/health", {}, 5000),
+  /** Music Corner: search YouTube for a song (server-side key; embeddable videos, official uploads first). */
+  youtubeSearch: (q: string) =>
+    call<{ query: string; items: YouTubeResult[] }>(`/api/music/youtube-search?q=${encodeURIComponent(q)}`, {}, 12_000),
   site: () => cached("site", 120_000, () => call<SiteInfo>("/api/site")),
   consent: () => call<Consent>("/api/consent"),
   setConsent: (c: Partial<Pick<Consent, "analytics" | "memory" | "history">>) => call<Consent>("/api/consent", json("PUT", c)),

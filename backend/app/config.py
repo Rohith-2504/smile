@@ -116,6 +116,9 @@ class Settings:
     # requests per minute, per client
     chat_rate_per_min: int = field(default_factory=lambda: int(os.environ.get("SMILE_CHAT_RATE_PER_MIN", "20")))
     api_rate_per_min: int = field(default_factory=lambda: int(os.environ.get("SMILE_API_RATE_PER_MIN", "120")))
+    # YouTube Data API v3 key for Music Corner's song search (server-side only; never sent to the browser).
+    youtube_api_key: str = field(default_factory=lambda: os.environ.get("YOUTUBE_API_KEY", "").strip(), repr=False)
+    youtube_search_per_min: int = field(default_factory=lambda: int(os.environ.get("SMILE_YOUTUBE_SEARCH_PER_MIN", "12")))
     # analytics events older than this are deleted (days)
     event_retention_days: int = field(default_factory=lambda: int(os.environ.get("SMILE_EVENT_RETENTION_DAYS", "90")))
     # owner dashboard (/me): only allow-listed networks may reach it (off by default: password sign-in from anywhere)
