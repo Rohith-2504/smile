@@ -104,8 +104,13 @@ def test_full_booking_reaches_the_owner_by_email(sink):
     msg = email.message_from_bytes(m["data"], policy=policy.default)
     assert msg["Subject"] == "[Smile Booking Request] Biryani mission"
     html = msg.get_body(("html",)).get_content()
-    assert "Someone wants to book the Boss!" in html and "&lt;b&gt;this&lt;/b&gt;" in html and "<b>this</b>" not in html
-    assert [p.get_filename() for p in msg.iter_attachments()] == ["plan.png"]
+    assert "A Little Something Has Been" in html and "Booked!" in html and "Hey Rohith!" in html
+    assert "Here's what anitha has planned:" in html and "Biryani mission" in html
+    assert "&lt;b&gt;this&lt;/b&gt;" in html and "<b>this</b>" not in html  # visitor text escaped
+    assert 'src="cid:' in html  # thumbnail shown inside the email
+    inline = [p for p in msg.walk() if p.get("Content-ID")]
+    assert len(inline) == 1 and inline[0].get_content_type() == "image/png"
+    assert [p.get_filename() for p in msg.iter_attachments()] == ["plan.png"]  # and attached for download
     row = db.q("SELECT submission_status, visitor_name FROM booking_requests")[0]
     assert row["submission_status"] == "sent" and row["visitor_name"] == "anitha"
 

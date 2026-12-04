@@ -296,53 +296,168 @@ def _one_line(s: str, limit: int = 160) -> str:
     return " ".join((s or "").split())[:limit]
 
 
+def _site_url() -> str:
+    """Public address of the site, for the dashboard button (SMILE_PUBLIC_URL, else Vercel's production URL)."""
+    u = os.environ.get("SMILE_PUBLIC_URL", "").strip().rstrip("/")
+    if u:
+        return u
+    host = os.environ.get("VERCEL_PROJECT_PRODUCTION_URL", "").strip()
+    return f"https://{host}" if host else ""
+
+
+def _pretty_date(d: str) -> str:
+    try:
+        return datetime.strptime(d, "%Y-%m-%d").strftime("%a, %-d %b %Y") if os.name != "nt" else datetime.strptime(d, "%Y-%m-%d").strftime("%a, %#d %b %Y")
+    except ValueError:
+        return d
+
+
+def _pretty_time(t: str) -> str:
+    try:
+        return datetime.strptime(t, "%H:%M").strftime("%I:%M %p").lstrip("0")
+    except ValueError:
+        return t
+
+
+# colours from the Smile email design
+_INK, _MUTED, _ORANGE, _CREAM, _PAPER, _PEACH, _BROWN = "#3b2418", "#7a5a48", "#e8792b", "#f7ead9", "#fdf6ec", "#f6c9a8", "#6b3a1f"
+_HAND = "'Segoe Script','Bradley Hand','Comic Sans MS',cursive"
+_SANS = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
+
+
 def booking_email(b: dict, attachments: list[dict]) -> EmailMessage:
-    """b: the stored booking (snake_case columns). Every visitor value is escaped before it goes into HTML."""
+    """b: the stored booking (snake_case columns). Every visitor value is escaped before it goes into HTML.
+    Layout: email-safe tables + inline styles (Gmail, Outlook, phone mail apps); attachment thumbnails are inline
+    (cid) images, and the images are also attached for download."""
     e = lambda v: html.escape(v or "—")  # noqa: E731
+    name = b["visitor_name"]
     msg = EmailMessage()
     msg["Subject"] = f"[Smile Booking Request] {_one_line(b['subject'], 150)}"
-    msg["Reply-To"] = formataddr((_one_line(b["visitor_name"], 80), b["visitor_email"]))
+    msg["Reply-To"] = formataddr((_one_line(name, 80), b["visitor_email"]))
+
+    when = " · ".join(x for x in (_pretty_date(b.get("preferred_date") or ""), _pretty_time(b.get("preferred_time") or "")) if x)
     rows = [
-        ("From", f"{b['visitor_name']} <{b['visitor_email']}>"),
+        ("From", f"{name} <{b['visitor_email']}>"),
         ("Other contact", b.get("contact") or ""),
         ("Category", b.get("category") or ""),
-        ("Preferred date", b.get("preferred_date") or ""),
-        ("Preferred time", b.get("preferred_time") or ""),
-        ("Location", b.get("location") or ""),
+        ("When", when),
+        ("Where", b.get("location") or ""),
         ("Attachments", ", ".join(a["filename"] for a in attachments) or "none"),
         ("Submitted", b["created_at"]),
         ("Reference", b["reference"]),
     ]
-    text = [f"Someone wants to book the Boss!\n\n{b['subject']}\n", b["description"], ""]
+    text = [f"A little something has been booked!\n\nHey Rohith! {name} sent you a booking request on Smile.\n",
+            f"What's the plan? {b['subject']}\n", b["description"], ""]
     text += [f"{k}: {v or '—'}" for k, v in rows]
     text.append("\nThis is a booking REQUEST only — nothing is confirmed until you reply. Reply to this email to answer the visitor.")
+    site = _site_url()
+    if site:
+        text.append(f"Open your booking dashboard: {site}/me/bookings")
     msg.set_content("\n".join(text))
+
     desc = e(b["description"]).replace("\n", "<br>")
-    table = "".join(
-        f'<tr><td style="padding:8px 12px;color:#8a7a70;font-size:13px;white-space:nowrap;vertical-align:top">{html.escape(k)}</td>'
-        f'<td style="padding:8px 12px;color:#38302e;font-size:14px">{e(v)}</td></tr>'
-        for k, v in rows
+    cids = [make_msgid(domain="smile.booking")[1:-1] for _ in attachments]
+
+    def detail(icon: str, label: str, value: str) -> str:
+        return (
+            f'<tr><td width="38" valign="top" style="padding:10px 0 10px 4px;font-size:22px;line-height:1">{icon}</td>'
+            f'<td valign="top" style="padding:10px 6px 10px 0;font-family:{_SANS}">'
+            f'<div style="font-size:13px;color:{_MUTED}">{label}</div>'
+            f'<div style="font-size:16px;font-weight:700;color:{_INK};margin-top:2px">{value}</div></td></tr>'
+        )
+
+    left = (
+        detail("👤", "Name", e(name))
+        + detail("🔖", "What's the Plan?", e(b["subject"]) + (f' <span style="font-weight:400;color:{_MUTED};font-size:13px">· {e(b["category"])}</span>' if b.get("category") else ""))
+        + detail("📅", "When", e(when) if when else "Whenever works")
+        + detail("📍", "Where", e(b.get("location")) if b.get("location") else "Up to you")
+        + detail("✉️", "Reply to", f'<a href="mailto:{html.escape(b["visitor_email"], quote=True)}" style="color:{_BROWN}">{e(b["visitor_email"])}</a>'
+                 + (f'<br><span style="font-weight:400">{e(b["contact"])}</span>' if b.get("contact") else ""))
     )
-    msg.add_alternative(
-        f"""<!doctype html><html><body style="margin:0;background:#f6efe6;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f6efe6;padding:24px 12px"><tr><td align="center">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#fffcf8;border-radius:18px;overflow:hidden;border:1px solid #e9ddd0">
-<tr><td style="background:#38302e;color:#fffcf8;padding:22px 24px">
-<div style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;opacity:.8">Smile ✿ booking desk</div>
-<div style="font-size:22px;font-weight:700;margin-top:6px">Someone wants to book the Boss! 🎉</div></td></tr>
-<tr><td style="padding:22px 24px 6px">
-<div style="font-size:12px;color:#8a7a70;text-transform:uppercase;letter-spacing:.06em">The mission</div>
-<div style="font-size:20px;font-weight:700;color:#38302e;margin-top:4px">{e(b['subject'])}</div>
-<div style="margin-top:14px;padding:14px 16px;background:#f6efe6;border-radius:12px;color:#38302e;font-size:15px;line-height:1.55">{desc}</div>
+    thumbs = "".join(
+        f'<td width="50%" style="padding:6px" valign="top"><img src="cid:{cid}" alt="{html.escape(a["filename"], quote=True)}" width="130" '
+        f'style="display:block;width:100%;max-width:130px;height:auto;border-radius:12px;border:3px solid #fff"></td>'
+        + ("</tr><tr>" if i % 2 == 1 and i < len(attachments) - 1 else "")
+        for i, (a, cid) in enumerate(zip(attachments, cids))
+    )
+    files = (
+        f'<div style="font-family:{_SANS};font-size:15px;color:{_INK};margin:18px 0 6px">📎 Attachments ({len(attachments)})</div>'
+        f'<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>{thumbs}</tr></table>'
+        if attachments else ""
+    )
+    button = (
+        f'<tr><td align="center" style="padding:8px 24px 6px">'
+        f'<a href="{html.escape(site, quote=True)}/me/bookings" style="display:inline-block;background:{_BROWN};color:#fff;text-decoration:none;'
+        f'font-family:{_SANS};font-size:17px;font-weight:700;padding:16px 34px;border-radius:999px;box-shadow:0 6px 16px rgba(232,121,43,.35)">'
+        f"↗&nbsp; Open Your Booking Dashboard &nbsp;→</a></td></tr>"
+        if site else ""
+    )
+    html_body = f"""<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"></head>
+<body style="margin:0;padding:0;background:{_CREAM}">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:{_CREAM};background-image:linear-gradient(180deg,#f9ecdc,#f3dcc4)"><tr><td align="center" style="padding:28px 12px">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px">
+
+<tr><td align="center" style="padding:4px 0 2px;font-family:{_HAND};font-size:40px;color:{_INK}">Smile <span style="color:{_ORANGE}">♡</span></td></tr>
+<tr><td align="center" style="font-family:{_SANS};font-size:11px;letter-spacing:.32em;color:{_MUTED};text-transform:uppercase">A little unexpected happiness</td></tr>
+
+<tr><td align="center" style="padding:26px 12px 0;font-family:{_HAND};font-size:34px;line-height:1.15;color:{_INK}">📅&nbsp; A Little Something Has Been</td></tr>
+<tr><td align="center" style="padding:2px 12px 0;font-family:{_HAND};font-size:58px;font-weight:700;line-height:1.1;color:{_ORANGE}">Booked!</td></tr>
+<tr><td align="center" style="padding:0 0 18px"><div style="width:240px;height:5px;border-radius:5px;background:{_ORANGE};opacity:.85"></div></td></tr>
+
+<tr><td style="padding:6px 28px 0">
+  <div style="display:inline-block;background:{_PEACH};border-radius:6px;padding:4px 12px;font-family:{_SANS};font-size:24px;font-weight:800;color:{_INK}">Hey Rohith!</div>
+  <p style="font-family:{_SANS};font-size:16px;line-height:1.55;color:{_INK};margin:16px 0 6px">Well, well, well… looks like someone has decided to book some of your precious time! 😄</p>
+  <p style="font-family:{_SANS};font-size:16px;line-height:1.55;color:{_INK};margin:0 0 18px">You've got a new booking request on Smile, and this one might just make your day a little more interesting. <span style="color:{_ORANGE}">♡</span></p>
 </td></tr>
-<tr><td style="padding:10px 12px 4px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0">{table}</table></td></tr>
-<tr><td style="padding:14px 24px 22px;color:#8a7a70;font-size:12px;line-height:1.5">
-This is a booking <b>request</b> only — nothing is confirmed until you reply. Reply to this email to answer {e(b['visitor_name'])}.
-Manage it in /me → Bookings.</td></tr>
-</table></td></tr></table></body></html>""",
-        subtype="html",
-    )
-    for a in attachments:
+
+<tr><td style="padding:0 14px">
+  <div style="display:inline-block;margin:0 0 -14px 14px;position:relative;background:#f3a9a0;color:{_INK};font-family:{_HAND};font-size:20px;padding:6px 18px;border-radius:4px;transform:rotate(-2deg)">Here's what {e(name)} has planned:</div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:{_PAPER};border:1px solid #ecd9c4;border-radius:14px;box-shadow:0 10px 28px rgba(107,58,31,.12)">
+  <tr><td style="padding:22px 8px 10px;font-size:0" align="center">
+    <!--[if mso]><table role="presentation" width="600"><tr><td width="290" valign="top"><![endif]-->
+    <div style="display:inline-block;vertical-align:top;width:100%;max-width:290px;font-size:16px;text-align:left">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:0 10px">{left}</table>
+    </div>
+    <!--[if mso]></td><td width="300" valign="top"><![endif]-->
+    <div style="display:inline-block;vertical-align:top;width:100%;max-width:300px;font-size:16px;text-align:left">
+      <div style="padding:6px 10px 8px">
+      <div style="font-family:{_SANS};font-size:15px;color:{_INK};margin:4px 0 8px">📝 A Little Description</div>
+      <div style="background:#f8e3cf;border-radius:12px;padding:14px 16px;font-family:{_SANS};font-size:15px;line-height:1.6;color:{_INK}">{desc} <span style="color:{_ORANGE}">♡</span></div>
+      {files}
+      </div>
+    </div>
+    <!--[if mso]></td></tr></table><![endif]-->
+  </td></tr>
+  </tr></table>
+</td></tr>
+
+<tr><td style="padding:24px 34px 4px;font-family:{_SANS};font-size:16px;line-height:1.55;color:{_INK}">
+  Now, Boss, the ball is in your court!<br>Someone has taken a little time to plan something, so make sure you give it a look.
+  Maybe it's a simple coffee, a little adventure, a random conversation, or something completely unexpected.
+</td></tr>
+<tr><td align="center" style="padding:14px 24px 22px">
+  <div style="display:inline-block;background:#f8dcc4;padding:10px 18px;border-radius:6px;font-family:{_HAND};font-size:19px;line-height:1.5;color:{_INK}">
+  Whatever it is, don't forget to enjoy the little moments.<br>Sometimes, the best plans are the ones we never really planned. :)</div>
+</td></tr>
+{button}
+<tr><td style="padding:22px 34px 0;font-family:{_SANS};font-size:16px;line-height:1.55;color:{_INK}">Until then…<br>Keep smiling, Boss. You've got plans to make! 😄</td></tr>
+<tr><td style="padding:18px 34px 8px"><table role="presentation" cellspacing="0" cellpadding="0"><tr>
+  <td style="border-left:3px solid {_ORANGE};padding:2px 0 2px 14px">
+    <div style="font-family:{_HAND};font-size:30px;color:{_INK}">— Smile <span style="color:{_ORANGE}">♡</span></div>
+    <div style="font-family:{_SANS};font-size:11px;letter-spacing:.3em;color:{_MUTED};text-transform:uppercase">Your little happiness desk</div>
+  </td></tr></table></td></tr>
+<tr><td style="padding:18px 34px 4px;font-family:{_SANS};font-size:12px;line-height:1.5;color:{_MUTED}">
+  This is a booking <b>request</b> — nothing is confirmed until you reply. Reply to this email to answer {e(name)}.
+  Reference {e(b['reference'])} · submitted {e(b['created_at'])}.
+</td></tr>
+</table></td></tr></table>
+</body></html>"""
+    msg.add_alternative(html_body, subtype="html")
+    html_part = msg.get_payload()[1]
+    for a, cid in zip(attachments, cids):  # thumbnails shown inside the email
+        maintype, subtype = a["content_type"].split("/", 1)
+        html_part.add_related(a["data"], maintype=maintype, subtype=subtype, cid=f"<{cid}>", filename=a["filename"], disposition="inline")
+    for a in attachments:  # and attached for download
         maintype, subtype = a["content_type"].split("/", 1)
         msg.add_attachment(a["data"], maintype=maintype, subtype=subtype, filename=a["filename"])
     return msg
