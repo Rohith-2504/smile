@@ -5,7 +5,7 @@ import { z } from "zod";
 import { ApiError } from "../lib/api";
 import { track } from "../lib/analytics";
 import { reducedMotion, usePrefs } from "../lib/prefs";
-import { markAsked, saveName, useProfile, wasAsked } from "../lib/profile";
+import { markAsked, saveName, useProfile } from "../lib/profile";
 
 const nameSchema = z
   .string()
@@ -13,7 +13,7 @@ const nameSchema = z
   .min(1, "Please enter a name or nickname.")
   .max(40, "Please keep your name under 40 characters.");
 
-/** First visit: Boss asks what to call the visitor. Optional — "Skip" (or Esc) closes it for good. */
+/** Compulsory first-visit prompt: Boss asks what to call the visitor before chatting/exploring. */
 export function NamePrompt({ onSaved }: { onSaved?: (name: string) => void }) {
   const profile = useProfile();
   const prefs = usePrefs();
@@ -24,16 +24,13 @@ export function NamePrompt({ onSaved }: { onSaved?: (name: string) => void }) {
 
   useEffect(() => {
     // the booking desk asks for a name itself — never ask twice there
-    if (!profile.loaded || profile.name || wasAsked() || location.pathname.startsWith("/book-rohith")) return;
-    const t = setTimeout(() => setOpen(true), 900);
+    if (!profile.loaded || profile.name || location.pathname.startsWith("/book-rohith")) {
+      if (profile.name && open) setOpen(false);
+      return;
+    }
+    const t = setTimeout(() => setOpen(true), 400);
     return () => clearTimeout(t);
-  }, [profile.loaded, profile.name]);
-
-  const skip = () => {
-    markAsked();
-    setOpen(false);
-    track("name_prompt", { action: "skip" });
-  };
+  }, [profile.loaded, profile.name, open]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -47,6 +44,7 @@ export function NamePrompt({ onSaved }: { onSaved?: (name: string) => void }) {
     setError("");
     try {
       const name = await saveName(parsed.data);
+      markAsked();
       setOpen(false);
       track("name_prompt", { action: "saved" });
       onSaved?.(name);
@@ -60,7 +58,7 @@ export function NamePrompt({ onSaved }: { onSaved?: (name: string) => void }) {
   const d = reducedMotion(prefs) ? 0 : 0.22;
 
   return (
-    <Dialog.Root open={open} onOpenChange={(next) => !next && skip()}>
+    <Dialog.Root open={open}>
       <AnimatePresence>
         {open && (
           <Dialog.Portal forceMount>
@@ -74,7 +72,12 @@ export function NamePrompt({ onSaved }: { onSaved?: (name: string) => void }) {
               />
             </Dialog.Overlay>
             <div className="modal-center-layer">
-              <Dialog.Content asChild>
+              <Dialog.Content
+                asChild
+                onEscapeKeyDown={(e) => e.preventDefault()}
+                onPointerDownOutside={(e) => e.preventDefault()}
+                onInteractOutside={(e) => e.preventDefault()}
+              >
                 <motion.form
                   className="name-card card"
                   onSubmit={submit}
@@ -89,12 +92,14 @@ export function NamePrompt({ onSaved }: { onSaved?: (name: string) => void }) {
                       What should I call you?
                     </h2>
                   </Dialog.Title>
+                  <p className="muted small">Enter your name or nickname to start chatting with Boss.</p>
                   <label className="sr-only" htmlFor="name-input">
                     Your name or nickname
                   </label>
                   <input
                     id="name-input"
                     className="input"
+                    required
                     maxLength={40}
                     autoComplete="given-name"
                     placeholder="Your name or nickname"
@@ -113,10 +118,7 @@ export function NamePrompt({ onSaved }: { onSaved?: (name: string) => void }) {
                   )}
                   <div className="row">
                     <button className="btn primary" type="submit" disabled={busy || !value.trim()}>
-                      {busy ? "Saving…" : "Save"}
-                    </button>
-                    <button className="btn ghost" type="button" onClick={skip}>
-                      Skip
+                      {busy ? "Saving…" : "Continue"}
                     </button>
                   </div>
                   <Dialog.Description asChild>
