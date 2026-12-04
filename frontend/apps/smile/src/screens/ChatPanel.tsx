@@ -1,15 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { motion } from "motion/react";
+import { z } from "zod";
 import { detectIntent } from "@smile/character-engine";
 import { useHasCharacter, useMave } from "../character/MaveProvider";
 import { answering, react, thinking } from "../character/actions";
 import { api, streamChat, newSessionId, type Action, type ConversationSummary, type Mode, type PlanProposal, type Thought } from "../lib/api";
 import { track } from "../lib/analytics";
-import { setPrefs, usePrefs } from "../lib/prefs";
+import { reducedMotion, setPrefs, usePrefs } from "../lib/prefs";
 import { onLink } from "../lib/router";
 import { Drawer } from "../ui/Chrome";
 import { CollectionBrowser } from "../ui/CollectionBrowser";
 import { Icon } from "../ui/Icon";
 import { ThoughtCard } from "../ui/ThoughtCard";
+
+const ChatMessageInputSchema = z
+  .string()
+  .trim()
+  .min(1, "Type a message first.")
+  .max(2000, "Please keep your message under 2,000 characters.");
 
 interface Bubble {
   id: number;
@@ -43,11 +51,11 @@ const QUICK_ACTIONS = [
   { label: "Surprise me", prompt: "Surprise me with something fun!" },
 ];
 const ACTION_CLIPS: Record<Action, string[]> = {
-  dance: ["dance_groove", "dance_happy", "dance_goofy", "dance_sway", "dance_shoulder", "dance_cute"],
-  sing: ["sing_gesture", "sing_idle"],
-  celebrate: ["celebrate"],
-  wave: ["wave"],
-  think: ["think_glance"],
+  dance: ["dance_mocap_cool", "dance_mocap_freestyle", "dance_mocap_neutral", "dance_groove", "dance_happy", "dance_goofy", "dance_sway", "dance_shoulder", "dance_cute"],
+  sing: ["sing_gesture", "sing_idle", "sing_mic"],
+  celebrate: ["mocap_cheer", "celebrate"],
+  wave: ["mocap_wave", "greet_wave"],
+  think: ["mocap_think", "think_glance"],
 };
 
 export function currentMood(): string | null {
@@ -78,6 +86,9 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
   const [showJump, setShowJump] = useState(false);
   const [saved, setSaved] = useState<ConversationSummary[]>([]);
   const [copied, setCopied] = useState<number | null>(null);
+  const [speakingId, setSpeakingId] = useState<number | null>(null);
+  const [composerError, setComposerError] = useState<string | null>(null);
+  const [replySuggestions, setReplySuggestions] = useState<string[]>([]);
   const [archiveToken] = useState<string | null>(() => {
     try {
       return new URLSearchParams(window.location.search).get("archive_key");
@@ -131,6 +142,18 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
   }, [controller, archiveToken]);
 
   useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const onResize = () => {
+      if (nearBottomRef.current && listRef.current) {
+        listRef.current.scrollTo({ top: listRef.current.scrollHeight });
+      }
+    };
+    vv.addEventListener("resize", onResize);
+    return () => vv.removeEventListener("resize", onResize);
+  }, []);
+
+  useEffect(() => {
     session.bubbles = bubbles;
     const el = listRef.current;
     if (!el) return;
@@ -141,6 +164,14 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
       setShowJump(true);
     }
   }, [bubbles]);
+
+  // Auto-grow composer textarea cleanly
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 116)}px`;
+  }, [text]);
 
   const update = (id: number, patch: Partial<Bubble>) => setBubbles((bs) => bs.map((b) => (b.id === id ? { ...b, ...patch } : b)));
 
@@ -154,8 +185,14 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
   );
 
   const send = async (content: string, history?: Bubble[]) => {
-    const msg = content.trim();
-    if (!msg || busy) return;
+    if (busy) return;
+    const check = ChatMessageInputSchema.safeParse(content);
+    if (!check.success) {
+      setComposerError(check.error.issues[0]?.message ?? "Please type a valid message.");
+      return;
+    }
+    const msg = check.data;
+    setComposerError(null);
     nearBottomRef.current = true;
     const base = (history ?? bubbles).filter((b) => !b.kind);
     const userB: Bubble = { id: session.nextId++, role: "user", content: msg, at: Date.now() };
@@ -207,11 +244,15 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
         },
         onDone: (d) => {
           update(replyB.id, { streaming: false, thought: d.thought, plan: d.plan ?? null, planStatus: d.plan ? "draft" : undefined });
+          if (d.suggestions?.length) setReplySuggestions(d.suggestions.slice(0, 3));
           const voice = prefs.voiceReplies && prefs.sound;
           if (d.action && !voice) act(d.action);
           else react(instance, d.reaction, voice);
           if (!d.action && d.mode && !voice) controller?.setCharacterMode(d.mode === "chill" ? "caring" : d.mode);
-          if (voice && instance && reply) instance.speak(reply);
+          if (voice && instance && reply) {
+            setSpeakingId(replyB.id);
+            instance.speak(reply);
+          }
         },
         onError: (e) => {
           setBubbles((bs) => bs.map((b) => (b.id === replyB.id ? { ...b, content: e.message, kind: "error", streaming: false } : b)));
@@ -252,6 +293,30 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
       /* clipboard blocked */
     }
   };
+  const toggleSpeak = (b: Bubble) => {
+    if (!b.content) return;
+    if (speakingId === b.id) {
+      instance?.audio.stop();
+      if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+      setSpeakingId(null);
+      return;
+    }
+    if (!prefs.sound) setPrefs({ sound: true });
+    setSpeakingId(b.id);
+    if (instance) {
+      instance.audio.setMuted(false);
+      const ok = instance.speak(b.content);
+      if (ok) return;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(b.content);
+      u.onend = () => setSpeakingId((cur) => (cur === b.id ? null : cur));
+      u.onerror = () => setSpeakingId((cur) => (cur === b.id ? null : cur));
+      window.speechSynthesis.speak(u);
+    }
+  };
+
   const openHistory = async () => {
     setHistoryOpen(true);
     const r = await api.conversations().catch(() => ({ enabled: false, items: [] }));
@@ -293,17 +358,20 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
     <div className="chat">
       <div className="chat-header">
         <div className="chat-header-id">
-          <div className="studio-avatar" aria-hidden="true">😄</div>
+          <div className="studio-avatar" aria-hidden="true">
+            <Icon name="smile" size={19} />
+          </div>
           <div>
             <div className="chat-header-title">Chat with Boss</div>
             <div className="chat-header-status">
               <span className={`status-dot${offline ? " warn" : ""}`} />
-              <span>{offline === null ? "Connecting…" : offline ? "Offline" : "Online"}</span>
+              <span>{offline === null ? "Connecting…" : offline ? "Offline · Fallback" : "Online"}</span>
+              {mode && <span className="chat-mode-tag">· {mode}</span>}
             </div>
           </div>
         </div>
         <div className="chat-header-actions" ref={optionsMenuRef}>
-          <button type="button" className="icon-btn" onClick={fresh} disabled={!bubbles.length} title="New chat" aria-label="Start a new chat">
+          <button type="button" className="icon-btn" onClick={fresh} disabled={!bubbles.length} title="Clear & start new chat" aria-label="Start a new chat">
             <Icon name="edit" size={16} />
           </button>
           <button
@@ -392,6 +460,16 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
         </div>
       </div>
 
+      <div className="chat-privacy-bar" role="status" aria-label="Chat storage status">
+        <span className="chat-privacy-pill">
+          <Icon name={historyOn ? "checks" : "info"} size={13} />
+          <span>{historyOn ? "Saved with consent" : memoryOn ? "Session-only · memories active" : "Session-only · not saved"}</span>
+        </span>
+        <a href="/settings#chat" className="chat-privacy-link" onClick={(e) => onLink(e, "/settings#chat")}>
+          Privacy
+        </a>
+      </div>
+
       <div
         className="messages"
         ref={listRef}
@@ -448,12 +526,43 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
             </div>
           </div>
         )}
+        {bubbles.length > 0 && (
+          <div className="chat-date-divider" aria-hidden="true">
+            <span>Today</span>
+          </div>
+        )}
         {bubbles.map((b) => {
           const intro = b.thought && b.content.includes(b.thought.text) ? b.content.split(b.thought.text)[0].trim() : null;
+          const isReduced = reducedMotion(prefs);
           return (
-            <div key={b.id} className={`msg ${b.role} ${b.kind ?? ""}`}>
+            <motion.div
+              key={b.id}
+              className={`msg ${b.role} ${b.kind ?? ""}`}
+              initial={isReduced ? false : { opacity: 0, y: 8, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: isReduced ? 0 : 0.16, ease: [0.22, 1, 0.36, 1] }}
+            >
               <div className="msg-body">
-                {b.thought ? (
+                {b.kind === "error" ? (
+                  <div className="msg-error-card" role="alert">
+                    <div className="msg-error-head">
+                      <Icon name="warn" size={15} />
+                      <span>{b.content}</span>
+                    </div>
+                    <div className="row tight">
+                      <button type="button" className="btn small soft" onClick={retry} disabled={busy}>
+                        <Icon name="retry" size={14} /> Retry
+                      </button>
+                      <button
+                        type="button"
+                        className="btn small ghost"
+                        onClick={() => setBubbles((bs) => bs.filter((x) => x.id !== b.id))}
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  </div>
+                ) : b.thought ? (
                   <>
                     {intro && <p>{intro}</p>}
                     <ThoughtCard t={b.thought} size="sm" />
@@ -481,15 +590,32 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
                   />
                 )}
               </div>
-              <div className="msg-meta">
+              <div className="msg-meta ui-num">
                 <time dateTime={new Date(b.at).toISOString()}>{time(b.at)}</time>
+                {b.role === "user" && (
+                  <span className="msg-delivery" aria-label={historyOn ? "Saved" : "Delivered in tab"}>
+                    <Icon name={historyOn ? "checks" : "check"} size={12} />
+                  </span>
+                )}
                 {b.role === "assistant" && !b.streaming && b.content && b.kind !== "error" && (
-                  <button type="button" className="msg-act" onClick={() => void copy(b)} aria-label="Copy message">
-                    <Icon name={copied === b.id ? "check" : "copy"} size={14} />
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className={`msg-act${speakingId === b.id ? " on" : ""}`}
+                      onClick={() => toggleSpeak(b)}
+                      aria-label={speakingId === b.id ? "Stop reading aloud" : "Read reply aloud"}
+                      aria-pressed={speakingId === b.id}
+                      title={speakingId === b.id ? "Stop voice" : "Read aloud"}
+                    >
+                      <Icon name={speakingId === b.id ? "stop" : "soundOn"} size={14} />
+                    </button>
+                    <button type="button" className="msg-act" onClick={() => void copy(b)} aria-label="Copy message" title="Copy">
+                      <Icon name={copied === b.id ? "check" : "copy"} size={14} />
+                    </button>
+                  </>
                 )}
               </div>
-            </div>
+            </motion.div>
           );
         })}
       </div>
@@ -516,7 +642,13 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
 
       {!busy && (
         <div className="chat-suggestions" role="region" aria-label="Suggested prompts">
-          {contextualQuick.map((qa) => (
+          {(replySuggestions.length
+            ? [
+                ...replySuggestions.map((s) => ({ label: s, prompt: s })),
+                ...contextualQuick.slice(0, 3),
+              ]
+            : contextualQuick
+          ).map((qa) => (
             <button key={qa.label} type="button" className="chip" onClick={() => void send(qa.prompt)}>
               {qa.label}
             </button>
@@ -531,9 +663,15 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
               else setStartersOpen(true);
             }}
           >
-            Surprise prompt ↻
+            <Icon name="shuffle" size={13} /> Surprise prompt
           </button>
         </div>
+      )}
+
+      {composerError && (
+        <p className="chat-composer-error" role="alert">
+          {composerError}
+        </p>
       )}
 
       <form
@@ -553,7 +691,15 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
           rows={1}
           maxLength={2000}
           placeholder="Message Boss…"
-          onChange={(e) => onType(e.target.value)}
+          onChange={(e) => {
+            if (composerError) setComposerError(null);
+            onType(e.target.value);
+          }}
+          onFocus={() => {
+            if (nearBottomRef.current && listRef.current) {
+              requestAnimationFrame(() => listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" }));
+            }
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();

@@ -1,17 +1,144 @@
 import {
-  ArrowLeft, ArrowRight, Bike, Bookmark, Check, ChevronLeft, ChevronRight, Copy, Download, Flower2, Gift, Heart, History, Info, Mail,
-  Menu, MessageCircle, Mic, Moon, Music, Pause, Pencil, Play, RefreshCw, Send, Settings, Shirt, Shuffle, Smile, Sparkles, Square,
-  Sun, Trash2, Volume2, VolumeX, X, type LucideIcon,
+  AlertCircle,
+  Armchair,
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  Backpack,
+  Bike,
+  Bookmark,
+  BookOpen,
+  Check,
+  CheckCheck,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  CloudRain,
+  Coffee,
+  Compass,
+  Copy,
+  Download,
+  Flower2,
+  Gamepad2,
+  Gift,
+  Glasses,
+  Headphones,
+  Heart,
+  History,
+  Info,
+  Mail,
+  Menu,
+  MessageCircle,
+  Mic,
+  Moon,
+  Music,
+  Palette,
+  Pause,
+  Pencil,
+  Play,
+  RefreshCw,
+  Repeat,
+  Send,
+  Settings,
+  Shirt,
+  Shuffle,
+  SlidersHorizontal,
+  Smile,
+  Sparkles,
+  Square,
+  Sun,
+  Trash2,
+  Trees,
+  Volume2,
+  VolumeX,
+  Watch,
+  WifiOff,
+  X,
+  Zap,
+  type LucideIcon,
 } from "lucide-react";
 
-const ICONS: Record<string, LucideIcon> = {
-  back: ArrowLeft, next: ArrowRight, prev: ChevronLeft, forward: ChevronRight, bike: Bike, save: Bookmark, check: Check, copy: Copy,
-  download: Download, flower: Flower2, gift: Gift, heart: Heart, history: History, info: Info, mail: Mail, menu: Menu, chat: MessageCircle,
-  mic: Mic, moon: Moon, music: Music, pause: Pause, edit: Pencil, play: Play, retry: RefreshCw, send: Send, gear: Settings, shirt: Shirt,
-  shuffle: Shuffle, smile: Smile, sparkles: Sparkles, stop: Square, sun: Sun, trash: Trash2, soundOn: Volume2, soundOff: VolumeX, close: X,
-};
+const ICONS = {
+  back: ArrowLeft,
+  next: ArrowRight,
+  prev: ChevronLeft,
+  forward: ChevronRight,
+  down: ArrowDown,
+  bike: Bike,
+  save: Bookmark,
+  book: BookOpen,
+  check: Check,
+  checks: CheckCheck,
+  clock: Clock,
+  rain: CloudRain,
+  coffee: Coffee,
+  compass: Compass,
+  copy: Copy,
+  download: Download,
+  flower: Flower2,
+  game: Gamepad2,
+  gift: Gift,
+  glasses: Glasses,
+  headphones: Headphones,
+  heart: Heart,
+  history: History,
+  info: Info,
+  mail: Mail,
+  menu: Menu,
+  chat: MessageCircle,
+  mic: Mic,
+  moon: Moon,
+  music: Music,
+  palette: Palette,
+  pause: Pause,
+  edit: Pencil,
+  play: Play,
+  retry: RefreshCw,
+  repeat: Repeat,
+  room: Armchair,
+  send: Send,
+  gear: Settings,
+  shirt: Shirt,
+  shuffle: Shuffle,
+  sliders: SlidersHorizontal,
+  smile: Smile,
+  sparkles: Sparkles,
+  stop: Square,
+  sun: Sun,
+  trash: Trash2,
+  garden: Trees,
+  soundOn: Volume2,
+  soundOff: VolumeX,
+  watch: Watch,
+  backpack: Backpack,
+  warn: AlertCircle,
+  offline: WifiOff,
+  close: X,
+  zap: Zap,
+} as const satisfies Record<string, LucideIcon>;
 
-export function Icon({ name, size = 20, filled = false }: { name: keyof typeof ICONS | string; size?: number; filled?: boolean }) {
-  const C = ICONS[name] ?? Sparkles;
-  return <C size={size} strokeWidth={1.75} aria-hidden="true" focusable="false" fill={filled ? "currentColor" : "none"} />;
+export type IconName = keyof typeof ICONS;
+
+export function Icon({
+  name,
+  size = 18,
+  filled = false,
+  className,
+}: {
+  name: IconName | (string & {});
+  size?: number;
+  filled?: boolean;
+  className?: string;
+}) {
+  const C = ICONS[name as IconName] ?? Sparkles;
+  return (
+    <C
+      size={size}
+      strokeWidth={1.75}
+      aria-hidden="true"
+      focusable="false"
+      fill={filled ? "currentColor" : "none"}
+      className={className}
+    />
+  );
 }

@@ -12,15 +12,28 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { buildClips } from "./clips";
 import { analyseTarget, retargetClip } from "./retarget";
-import { applyIdentityLook, buildBeard } from "./identity";
+import { applyIdentityLook, applyOutfitStyle, buildBeard, recessOccludedBodySkin } from "./identity";
 import { PoseRig } from "./rig";
 import { buildLibrary, buildMotionClips, idleVariants } from "./library";
 import { buildObjects } from "./objects";
 import { mocapName } from "./mocap";
-import { MOCAP_DANCES } from "./dances";
+import { MOCAP_DANCES, type MocapDance } from "./dances";
 import { EXPRESSIONS } from "./expressions";
 import { MOMENTS } from "./moments";
 import type { MiniMaveManifest, MiniMaveSource } from "./index";
+
+const _MOCAP_GLTF_CACHE = new Map<string, Promise<{ scene: Group; animations: AnimationClip[] }>>();
+function loadCached(url: string): Promise<{ scene: Group; animations: AnimationClip[] }> {
+  let hit = _MOCAP_GLTF_CACHE.get(url);
+  if (!hit) {
+    hit = load(url).catch((e) => {
+      _MOCAP_GLTF_CACHE.delete(url);
+      throw e;
+    });
+    _MOCAP_GLTF_CACHE.set(url, hit);
+  }
+  return hit;
+}
 
 function load(url: string): Promise<{ scene: Group; animations: AnimationClip[] }> {
   const l = new GLTFLoader();
@@ -86,8 +99,9 @@ export async function loadMiniMave(baseUrl: string): Promise<MiniMaveSource> {
   });
   rig.measureLandmarks(skinned);
 
-  // identity pass: reference colours, beard & moustache shell (glasses are the acc_glasses accessory)
+  // identity pass: reference colours, beard & moustache shell, and garment inner-skin recess preventing elbow/torso clipping
   applyIdentityLook(model);
+  recessOccludedBodySkin(model, rig);
   buildBeard(model, rig);
 
   // clips: the rig-authored library; any id it doesn't define yet falls back to the retargeted legacy clip
@@ -105,25 +119,38 @@ export async function loadMiniMave(baseUrl: string): Promise<MiniMaveSource> {
   });
   rig.reset();
 
-  // motion-capture dances (optional files): retargeted onto this skeleton; missing assets are skipped
-  const mocap = await Promise.all(
-    MOCAP_DANCES.filter((d) => d.enabled).map(async (d) => {
-      try {
-        const [g, rest] = await Promise.all([load(`${baseUrl}${d.file}`), d.rest ? load(`${baseUrl}${d.rest}`).catch(() => null) : Promise.resolve(null)]);
-        if (!g.animations[0]) return null;
-        const clip = rig.retarget(d.id, g.scene, g.animations[0], mocapName, { inPlace: d.inPlace, start: d.start, end: d.end, restFrom: rest?.scene });
-        return { d, clip };
-      } catch {
-        return null; // not downloaded yet
-      }
-    }),
-  );
-  for (const r of mocap) {
+  const retargetOneMocap = async (d: MocapDance): Promise<{ d: MocapDance; clip: AnimationClip } | null> => {
+    try {
+      const [g, rest] = await Promise.all([
+        loadCached(`${baseUrl}${d.file}`),
+        d.rest ? loadCached(`${baseUrl}${d.rest}`).catch(() => null) : Promise.resolve(null),
+      ]);
+      const srcClip = d.clipName ? g.animations.find((a) => a.name === d.clipName) ?? g.animations[0] : g.animations[0];
+      if (!srcClip) return null;
+      const restClip = d.restClip ? g.animations.find((a) => a.name === d.restClip) : undefined;
+      const clip = rig.retarget(d.id, g.scene, srcClip, mocapName, {
+        inPlace: d.inPlace,
+        start: d.start,
+        end: d.end,
+        restFrom: rest?.scene,
+        restClip,
+      });
+      return { d, clip };
+    } catch {
+      return null;
+    }
+  };
+
+  // Eagerly load only the hero signature Rocketbox dance + shared rest pose (small & fast) so initial load stays snappy;
+  // remaining MIT & CC0 mocap clips warm gently in the background via loadExtendedMocaps().
+  const initialIds = new Set(["dance_mocap_neutral"]);
+  const eager = await Promise.all(MOCAP_DANCES.filter((d) => d.enabled && initialIds.has(d.id)).map(retargetOneMocap));
+  for (const r of eager) {
     if (!r) continue;
     clips.push(r.clip);
-    meta.push({ id: r.d.id, label: r.d.label, group: "dance", loop: true, duration: r.clip.duration });
+    meta.push({ id: r.d.id, label: r.d.label, group: r.d.group, loop: r.d.loop, duration: r.clip.duration });
   }
-  const mocapCredits = mocap.filter((r) => r).map((r) => r!.d.credit);
+  const mocapCredits = [...new Set(MOCAP_DANCES.filter((d) => d.enabled).map((d) => d.credit))];
 
   // the character's own performance capture (bones only), shipped inside the GLB
   for (const a of base.animations) {
@@ -176,86 +203,149 @@ export async function loadMiniMave(baseUrl: string): Promise<MiniMaveSource> {
     const g = (o as Mesh).geometry;
     if ((o as Mesh).isMesh && g) triangles += (g.index ? g.index.count : g.getAttribute("position").count) / 3;
   });
-  return { manifest, scene, animations: clips, objects, stats: { meshes: 1, triangles: Math.round(triangles), buildMs: performance.now() - t0 } };
+  let deferredLoaded = false;
+  const loadExtendedMocaps: MiniMaveSource["loadExtendedMocaps"] = async (onClip) => {
+    if (deferredLoaded) return;
+    deferredLoaded = true;
+    const queue = MOCAP_DANCES.filter((d) => d.enabled && !initialIds.has(d.id));
+    for (const d of queue) {
+      const r = await retargetOneMocap(d);
+      if (r) {
+        onClip(
+          r.clip,
+          { id: r.d.id, label: r.d.label, group: r.d.group, loop: r.d.loop, duration: r.clip.duration },
+          r.d,
+        );
+      }
+    }
+  };
+
+  return {
+    manifest,
+    scene,
+    animations: clips,
+    objects,
+    applyOutfitStyle: (style) => applyOutfitStyle(model, style),
+    loadExtendedMocaps,
+    stats: { meshes: 1, triangles: Math.round(triangles), buildMs: performance.now() - t0 },
+  };
 }
 
 /** Legacy clips that are not carried over (they belonged to the old cartoon rig or to removed pets). */
 const LEGACY_DROPPED = new Set(["look_cat", "look_dog", "sleep", "sit", "stand", "laptop_type", "laptop_think", "book_read", "relax_lean_back"]);
 
-let _cottonBump: CanvasTexture | null = null;
-let _denimBump: CanvasTexture | null = null;
+const _FABRIC_TEX_CACHE: Partial<Record<"cotton" | "denim", { bump: CanvasTexture; rough: CanvasTexture }>> = {};
 
-function fabricBump(kind: "cotton" | "denim"): CanvasTexture | undefined {
+function fabricTextures(kind: "cotton" | "denim"): { bump: CanvasTexture; rough: CanvasTexture } | undefined {
   if (typeof document === "undefined") return undefined;
-  if (kind === "cotton" && _cottonBump) return _cottonBump;
-  if (kind === "denim" && _denimBump) return _denimBump;
-  const c = document.createElement("canvas");
-  c.width = 64;
-  c.height = 64;
-  const ctx = c.getContext("2d");
-  if (!ctx) return undefined;
-  ctx.fillStyle = "#808080";
-  ctx.fillRect(0, 0, 64, 64);
+  const hit = _FABRIC_TEX_CACHE[kind];
+  if (hit) return hit;
+
+  const S = 128;
+  const bc = document.createElement("canvas");
+  const rc = document.createElement("canvas");
+  bc.width = bc.height = S;
+  rc.width = rc.height = S;
+  const bctx = bc.getContext("2d");
+  const rctx = rc.getContext("2d");
+  if (!bctx || !rctx) return undefined;
+
+  bctx.fillStyle = "#808080";
+  bctx.fillRect(0, 0, S, S);
+  rctx.fillStyle = kind === "cotton" ? "#e2e2e2" : "#ececec";
+  rctx.fillRect(0, 0, S, S);
+
   if (kind === "cotton") {
-    for (let y = 0; y < 64; y += 2) {
-      ctx.fillStyle = y % 4 === 0 ? "rgba(255,255,255,0.14)" : "rgba(0,0,0,0.12)";
-      ctx.fillRect(0, y, 64, 1);
+    // Fine Oxford basketweave normal/bump + subtle micro-thread matte variation
+    for (let y = 0; y < S; y += 2) {
+      bctx.fillStyle = y % 4 === 0 ? "rgba(255,255,255,0.16)" : "rgba(0,0,0,0.14)";
+      bctx.fillRect(0, y, S, 1);
+      rctx.fillStyle = y % 4 === 0 ? "rgba(255,255,255,0.08)" : "rgba(180,180,180,0.08)";
+      rctx.fillRect(0, y, S, 1);
     }
-    for (let x = 0; x < 64; x += 2) {
-      ctx.fillStyle = x % 4 === 0 ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)";
-      ctx.fillRect(x, 0, 1, 64);
+    for (let x = 0; x < S; x += 2) {
+      bctx.fillStyle = x % 4 === 0 ? "rgba(255,255,255,0.14)" : "rgba(0,0,0,0.12)";
+      bctx.fillRect(x, 0, 1, S);
     }
   } else {
-    ctx.strokeStyle = "rgba(255,255,255,0.22)";
-    ctx.lineWidth = 1;
-    for (let i = -64; i < 128; i += 4) {
-      ctx.beginPath();
-      ctx.moveTo(i, 0);
-      ctx.lineTo(i + 64, 64);
-      ctx.stroke();
+    // 3x1 diagonal warp denim twill
+    bctx.strokeStyle = "rgba(255,255,255,0.22)";
+    bctx.lineWidth = 1.2;
+    rctx.strokeStyle = "rgba(210,210,210,0.14)";
+    rctx.lineWidth = 1.2;
+    for (let i = -S; i < S * 2; i += 4) {
+      bctx.beginPath();
+      bctx.moveTo(i, 0);
+      bctx.lineTo(i + S, S);
+      bctx.stroke();
+      rctx.beginPath();
+      rctx.moveTo(i, 0);
+      rctx.lineTo(i + S, S);
+      rctx.stroke();
     }
   }
-  const t = new CanvasTexture(c);
-  t.wrapS = RepeatWrapping;
-  t.wrapT = RepeatWrapping;
-  t.repeat.set(kind === "cotton" ? 18 : 24, kind === "cotton" ? 18 : 24);
-  if (kind === "cotton") _cottonBump = t;
-  else _denimBump = t;
-  return t;
+
+  const setup = (c: HTMLCanvasElement, rep: number) => {
+    const t = new CanvasTexture(c);
+    t.wrapS = RepeatWrapping;
+    t.wrapT = RepeatWrapping;
+    t.repeat.set(rep, rep);
+    return t;
+  };
+  const rep = kind === "cotton" ? 22 : 28;
+  const pair = { bump: setup(bc, rep), rough: setup(rc, rep) };
+  _FABRIC_TEX_CACHE[kind] = pair;
+  return pair;
 }
 
-/** Character Creator materials → clean real-time materials (cut-out hair/lashes, soft woven fabrics, no stray metal). */
+/** Character Creator materials → crisp matte real-time cotton/denim, lifelike cornea catchlight, clean hair alpha. */
 function fixMaterial(m: MeshPhysicalMaterial) {
   const n = m.name || "";
   if ("metalness" in m) m.metalness = 0;
   if (/Fit_shirts/i.test(n)) {
-    m.roughness = Math.max(m.roughness ?? 0.7, 0.88);
-    const bump = fabricBump("cotton");
-    if (bump && !m.bumpMap) {
-      m.bumpMap = bump;
-      m.bumpScale = 0.008;
+    m.roughness = Math.max(m.roughness ?? 0.7, 0.91);
+    const tex = fabricTextures("cotton");
+    if (tex) {
+      if (!m.bumpMap) {
+        m.bumpMap = tex.bump;
+        m.bumpScale = 0.009;
+      }
+      if (!m.roughnessMap) m.roughnessMap = tex.rough;
     }
+    if ("specularIntensity" in m) m.specularIntensity = 0.22;
     if ("sheen" in m) {
-      m.sheen = 0.35;
-      m.sheenRoughness = 0.85;
-      m.sheenColor = new Color("#f7efe4");
+      m.sheen = 0.24;
+      m.sheenRoughness = 0.88;
+      m.sheenColor = new Color("#f5ecdf");
     }
   }
   if (/Slim_Jeans/i.test(n)) {
-    m.roughness = Math.max(m.roughness ?? 0.7, 0.9);
-    const bump = fabricBump("denim");
-    if (bump && !m.bumpMap) {
-      m.bumpMap = bump;
-      m.bumpScale = 0.012;
+    m.roughness = Math.max(m.roughness ?? 0.75, 0.94);
+    const tex = fabricTextures("denim");
+    if (tex) {
+      if (!m.bumpMap) {
+        m.bumpMap = tex.bump;
+        m.bumpScale = 0.014;
+      }
+      if (!m.roughnessMap) m.roughnessMap = tex.rough;
     }
+    if ("specularIntensity" in m) m.specularIntensity = 0.18;
     if ("sheen" in m) {
-      m.sheen = 0.22;
-      m.sheenRoughness = 0.9;
+      m.sheen = 0.14;
+      m.sheenRoughness = 0.92;
       m.sheenColor = new Color("#dce6f2");
     }
   }
   if (/Canvas_shoes/i.test(n)) {
-    m.roughness = Math.max(m.roughness ?? 0.6, 0.76);
+    m.roughness = Math.max(m.roughness ?? 0.65, 0.8);
+    if ("specularIntensity" in m) m.specularIntensity = 0.28;
+  }
+  if (/Std_Cornea/i.test(n)) {
+    m.roughness = 0.05;
+    if ("clearcoat" in m) {
+      m.clearcoat = 1;
+      m.clearcoatRoughness = 0.04;
+    }
   }
   if (/Hair|Eyelash/i.test(n)) {
     m.transparent = false;

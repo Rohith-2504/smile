@@ -110,20 +110,22 @@ export const blendHand = (a: HandSpec, b: HandSpec, u: number): HandSpec => {
 };
 
 // ------------------------------------------------------------------ shared body layers
-/** Living stance: breathing, tiny sway, natural weight shift, relaxed shoulders. `k` scales motion. */
+/** Living stance: breathing, gentle contrapposto weight shift, natural sloped shoulders. `k` scales motion. */
 export function stance(r: PoseRig, t: number, k = 1, weight = 0): void {
   const br = wave(t, per(r, 4.6)) * k; // breath
   const sway = wave(t, per(r, 9.2), 0.25) * k;
-  const effW = weight === 0 ? 0.22 * k : weight;
-  r.hips([0.01 * sway + effW * 0.028, -0.004 * Math.abs(effW) + 0.002 * br, 0], [0, 1.1 * sway + effW * 1.4, -1.4 * sway - effW * 2.8]);
-  r.spine([0.9 * br - 0.6, -0.9 * sway - effW * 0.8, 1.3 * sway + effW * 3.2]);
-  r.look([-0.6 * br + 0.4 * wave(t, per(r, 6.9), 0.1) * k, 1.4 * wave(t, per(r, 11.5)) * k, -0.8 * sway - effW * 1.4]);
-  r.shoulder(1, -2.4 + 0.55 * (br + 1) * 0.5, 0.9);
-  r.shoulder(-1, -2.4 + 0.55 * (br + 1) * 0.5, 0.9);
-  // relaxed knee on the unweighted leg
+  const effW = weight === 0 ? 0.34 * k + 0.1 * sway : weight;
+  r.hips([0.008 * sway + effW * 0.026, -0.004 * Math.abs(effW) + 0.002 * br, 0], [0, 1.0 * sway + effW * 1.4, -1.2 * sway - effW * 2.5]);
+  r.spine([0.85 * br - 0.8, -0.8 * sway - effW * 0.9, 1.1 * sway + effW * 2.8]);
+  r.look([-0.55 * br + 0.4 * wave(t, per(r, 6.9), 0.1) * k, 1.4 * wave(t, per(r, 11.5)) * k, -0.7 * sway - effW * 1.3]);
+  // Natural relaxed shoulder slope (-4.2 deg) eliminating squared mannequin cap look
+  r.shoulder(1, -4.2 + 0.45 * (br + 1) * 0.5, 0.4);
+  r.shoulder(-1, -4.0 + 0.45 * (br + 1) * 0.5, 0.4);
+  // Softly unlocked knee & natural external foot turn on the lighter leg
   if (effW) {
     const s: Side = effW > 0 ? -1 : 1;
-    r.leg(s, { move: [0, 0.008 * Math.abs(effW), 0.015 * Math.abs(effW)], footRot: [0, -s * 5 * Math.abs(effW), 0] });
+    r.leg(s, { move: [s * 0.012, 0.004 * Math.abs(effW), 0.026 * Math.abs(effW)], footRot: [0, -s * 6 * Math.abs(effW), 0] });
+    r.leg(-s as Side, { footRot: [0, s * 2.5 * Math.abs(effW), 0] });
   }
 }
 export function relaxedArms(r: PoseRig, t: number, k = 1): void {

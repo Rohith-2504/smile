@@ -17,6 +17,7 @@ import { track } from "../lib/analytics";
 import { useExperience } from "../lib/experience";
 import { reducedMotion, usePrefs } from "../lib/prefs";
 import { useProfile } from "../lib/profile";
+import { useSmileStore } from "../lib/store";
 import { useMave } from "./MaveProvider";
 
 export type Framing = "full" | "upper";
@@ -260,9 +261,29 @@ export function Stage({
   useLayoutEffect(() => {
     const id = idRef.current;
     return () => {
+      useSmileStore.getState().setStageOnScreen(true);
       host?.unmountSlot(id);
     };
   }, [host]);
+
+  useEffect(() => {
+    const el = slotRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry) return;
+        if (entry.boundingClientRect.height > 0) {
+          useSmileStore.getState().setStageOnScreen(entry.isIntersecting);
+        }
+      },
+      { rootMargin: "80px 0px", threshold: 0.01 },
+    );
+    io.observe(el);
+    return () => {
+      io.disconnect();
+      useSmileStore.getState().setStageOnScreen(true);
+    };
+  }, []);
 
   const ready3D = Boolean(host && glOk && available === "yes" && instance && phase === "ready");
   let fallback = null;

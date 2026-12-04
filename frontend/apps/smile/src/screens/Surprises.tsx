@@ -8,14 +8,22 @@ import { onLink } from "../lib/router";
 import { Reveal, useAsync } from "../ui/Chrome";
 import { CollectionBrowser } from "../ui/CollectionBrowser";
 import { Icon } from "../ui/Icon";
+import { PillTabs } from "../ui/Primitives";
 import { ThoughtCard } from "../ui/ThoughtCard";
 import { FunExtras } from "./FunExtras";
+
+const VAULT_TABS = [
+  { id: "surprises" as const, label: "Surprises", count: 165 },
+  { id: "challenges" as const, label: "Micro-Challenges", count: 120 },
+  { id: "playful_reactions" as const, label: "Playful Reactions", count: 115 },
+  { id: "poems_shayari" as const, label: "Poems & Shayari", count: 120 },
+];
 
 export function Surprises() {
   const acts = useAsync(() => api.activities(), []);
   const hasChar = useHasCharacter();
   const site = useSite();
-  const [vaultTab, setVaultTab] = useState<"surprises" | "challenges" | "poems_shayari">("surprises");
+  const [vaultTab, setVaultTab] = useState<"surprises" | "challenges" | "playful_reactions" | "poems_shayari">("surprises");
   return (
     <div className="page surprises">
       <header className="page-hero">
@@ -66,30 +74,13 @@ export function Surprises() {
         </Reveal>
       </div>
       <FunExtras />
-      <section className="band" style={{ marginTop: 28 }}>
-        <div className="stack" style={{ gap: 14 }}>
+      <section className="band band-spaced">
+        <div className="stack">
           <div>
             <p className="eyebrow">Expanded Archive</p>
-            <h2 className="h2" style={{ margin: "4px 0 0" }}>Surprises, Challenges &amp; Short Verses</h2>
+            <h2 className="h2">Surprises, Challenges &amp; Short Verses</h2>
           </div>
-          <div className="chips" role="tablist">
-            {[
-              ["surprises", "Surprises (165)"],
-              ["challenges", "Micro-Challenges (120)"],
-              ["poems_shayari", "Poems & Shayari (120)"],
-            ].map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={vaultTab === id}
-                className={vaultTab === id ? "chip on" : "chip"}
-                onClick={() => setVaultTab(id as "surprises" | "challenges" | "poems_shayari")}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <PillTabs value={vaultTab} onChange={setVaultTab} options={VAULT_TABS} label="Surprises collections" />
           <CollectionBrowser collection={vaultTab} initialLimit={9} />
         </div>
       </section>

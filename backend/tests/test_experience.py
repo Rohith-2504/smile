@@ -166,17 +166,20 @@ def test_activities_catalogue_and_events(env):
 def test_character_config_is_honest_and_owner_controlled(env):
     c = client(VISITOR)
     cfg = c.get("/api/character/config").json()
-    assert len(cfg["outfits"]) == 21
-    assert [o["id"] for o in cfg["outfits"] if o["status"] == "ready"] == ["signature"]
+    assert len(cfg["outfits"]) == 14
+    ready_ids = {o["id"] for o in cfg["outfits"] if o["status"] == "ready"}
+    planned_ids = {o["id"] for o in cfg["outfits"] if o["status"] == "planned"}
+    assert ready_ids == {"signature", "everyday_casual", "smart_casual", "college", "office", "travel", "winter", "formal"}
+    assert planned_ids == {"streetwear", "traditional_indian", "festive", "sporty", "homewear", "vacation"}
     assert cfg["bike"]["status"] == "planned" and "never automatically" in cfg["bike"]["note"]
     owner = client(LOCAL)
     login(owner, env)
     assert owner.put("/api/me/site", json={"disabledClips": ["idle_breath"]}, headers=H).status_code == 422
     assert owner.put("/api/me/site", json={"disabledClips": ["nope"]}, headers=H).status_code == 422
-    r = owner.put("/api/me/site", json={"disabledItems": ["acc_scarf"], "disabledClips": ["goodnight_yawn"], "greeting": "Hello hello ✿"}, headers=H)
+    r = owner.put("/api/me/site", json={"disabledItems": ["acc_scarf"], "disabledClips": ["stretch"], "greeting": "Hello hello ✿"}, headers=H)
     assert r.status_code == 200
     cfg = c.get("/api/character/config").json()
-    assert next(a for a in cfg["accessories"] if a["id"] == "acc_scarf")["enabled"] is False and cfg["disabledClips"] == ["goodnight_yawn"]
+    assert next(a for a in cfg["accessories"] if a["id"] == "acc_scarf")["enabled"] is False and cfg["disabledClips"] == ["stretch"]
     assert c.get("/api/site").json()["greeting"] == "Hello hello ✿"
     assert c.post("/api/character/events", json={"sessionId": "sess_char_1", "event": "character_clicked", "props": {"part": "head"}}).status_code == 204
     assert db.q("SELECT props FROM events WHERE name = 'character_clicked'")[0][0] == '{"part": "head"}'

@@ -2,11 +2,12 @@ import { Euler, Group, Quaternion, Vector3, type AnimationClip, type Bone, type 
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { AnimationController, IDLE_CLIP } from "./animation";
+import { AnimationRegistry, type AnimationRegistryEntry } from "./animationRegistry";
 import { AudioController, type AudioStatus, type Caption } from "./audio";
 import { detectIntent, type ConversationReaction } from "./conversation";
 import { BlinkController } from "./blink";
 import { ExpressionController } from "./expression";
-import { VisemeScheduler } from "./lipsync";
+import { textToVisemeTimeline, VisemeScheduler } from "./lipsync";
 import { AssetsNotBuiltError, fetchManifest, resolveAssetUrl } from "./manifest";
 import { OutfitController } from "./outfit";
 import { SceneObjectRegistry, type SceneObjectDef } from "./registry";
@@ -87,6 +88,7 @@ export interface CharacterSource {
   animations: AnimationClip[];
   /** Props/accessories/furniture, created only when first shown. */
   objects?: SceneObjectDef[];
+  applyOutfitStyle?: (style: OutfitStyleSpec) => void;
 }
 
 /** Wraps a code-built character (e.g. @smile/minimave) in a CharacterInstance. */
@@ -94,13 +96,31 @@ export function createCharacter(source: CharacterSource, opts: LoadOptions = {})
   const report = opts.onProgress ?? (() => {});
   const perf = new PerfStats();
   report({ asset: "character", status: "loaded", progress: 1 });
-  return new CharacterInstance("code:", source.manifest, { scene: source.scene, animations: source.animations, objects: source.objects }, perf, report);
+  return new CharacterInstance(
+    "code:",
+    source.manifest,
+    { scene: source.scene, animations: source.animations, objects: source.objects, applyOutfitStyle: source.applyOutfitStyle },
+    perf,
+    report,
+  );
+}
+
+export interface OutfitStyleSpec {
+  id: string;
+  shirtTint?: string;
+  jeansTint?: string;
+  shoesTint?: string;
+  shirtContrast?: number;
+  shirtLum?: number;
+  weave?: "oxford" | "denim" | "knit" | "linen";
+  pattern?: "solid" | "microcheck" | "heather" | "stripe";
 }
 
 export interface CharacterSceneSource {
   scene: Object3D;
   animations: AnimationClip[];
   objects?: SceneObjectDef[];
+  applyOutfitStyle?: (style: OutfitStyleSpec) => void;
 }
 
 export interface CharacterSnapshot {
@@ -143,10 +163,15 @@ export class CharacterInstance {
   readonly expression: ExpressionController;
   readonly blink = new BlinkController();
   readonly animation: AnimationController;
+  readonly animRegistry: AnimationRegistry;
   readonly sm = new CharacterStateMachine();
   readonly audio = new AudioController();
   readonly lipSync = new VisemeScheduler({ approximate: true, source: "none", cues: [] });
   readonly hipsRest = new Vector3();
+  private externalAudioPlaying = false;
+  private externalAudioTime = 0;
+  private externalLipSync = new VisemeScheduler({ approximate: true, source: "none", cues: [] });
+  private requestedSpeed = 1;
   private _moment: string | null = null;
   private _lastReaction: ConversationReaction | null = null;
   private _expressionOverride: string | null = null;
@@ -157,10 +182,14 @@ export class CharacterInstance {
   /** A clip to play when the current once-clip ends (e.g. sit down → the seated moment). */
   private chain: string | null = null;
   // idle behaviour (variations with cooldowns)
-  private idleNextMs = 9000;
+  private idleNextMs = 11000;
   /** 1 = default; 0.5 = calm (idle variations half as often); 0 = no idle variations at all. */
   idleLiveliness = 1;
   private idleRecent: string[] = [];
+  private _ambientPose: string | null = null;
+  private footBones: Bone[] = [];
+  private restFootY = 0;
+  private baseRootY = 0;
   // look-at layer (head + eyes toward the viewer)
   private lookTarget: Vector3 | null = null;
   private lookOn = true;
@@ -168,6 +197,7 @@ export class CharacterInstance {
   private headBone: Bone | null = null;
   private neckBone: Bone | null = null;
   private headRestFwd = new Quaternion();
+  private outfitStyler: ((style: OutfitStyleSpec) => void) | null = null;
 
   constructor(
     readonly manifestUrl: string,
@@ -194,6 +224,7 @@ export class CharacterInstance {
     this.outfit = new OutfitController(this.root, manifest, this.objects);
     this.expression = new ExpressionController(this.root, manifest.expressions);
     this.animation = new AnimationController(this.root, gltf.animations, manifest.clips);
+    this.animRegistry = new AnimationRegistry(manifest.clips);
 
     this.animation.onProps((props) => this.outfit.setClipProps(props));
     this.animation.onFinished((id) => this.handleClipFinished(id));
@@ -209,8 +240,12 @@ export class CharacterInstance {
     this.root.traverse((o) => {
       if ((o as Bone).isBone && o.name === "Head") this.headBone = o as Bone;
       if ((o as Bone).isBone && o.name === "Neck") this.neckBone = o as Bone;
+      if ((o as Bone).isBone && /^(Left|Right)(Foot|ToeBase)$/.test(o.name)) this.footBones.push(o as Bone);
     });
     if (this.headBone) this.headBone.getWorldQuaternion(this.headRestFwd);
+    this.baseRootY = this.root.position.y;
+    this.restFootY = this.measureFootLocalY();
+    this.outfitStyler = gltf.applyOutfitStyle ?? null;
     this.sm.loaded();
   }
 
@@ -228,6 +263,28 @@ export class CharacterInstance {
   setOutfit(id: string): void {
     this.outfit.setOutfit(id);
     this.emitChange();
+  }
+
+  applyOutfitStyle(style: OutfitStyleSpec): boolean {
+    if (!this.outfitStyler) return false;
+    this.outfitStyler(style);
+    this.emitChange();
+    return true;
+  }
+
+  /** Set the environment-matched ambient resting pose (e.g. "idle_breath", "idle_casual_forward", "idle_pocket_one"). */
+  setAmbientPose(clip: string | null): void {
+    const prevIdle = this.activeIdleClip;
+    this._ambientPose = clip && this.animation.has(clip) ? clip : null;
+    const nextIdle = this.activeIdleClip;
+    if (this.sm.state === "IDLE" && (this.animation.current === prevIdle || this.animation.current === IDLE_CLIP)) {
+      this.animation.play(nextIdle, { fade: 0.58 });
+      this.emitChange();
+    }
+  }
+
+  get activeIdleClip(): string {
+    return this._ambientPose && this.animation.has(this._ambientPose) ? this._ambientPose : IDLE_CLIP;
   }
 
   setAccessory(id: string, visible: boolean): void {
@@ -248,8 +305,9 @@ export class CharacterInstance {
   }
 
   /** Request a state (UI buttons, chat reactions). */
-  requestState(state: CharacterState, priority: Priority = Priority.USER, clip?: string): TransitionResult {
+  requestState(state: CharacterState, priority: Priority = Priority.USER, clip?: string, speed?: number): TransitionResult {
     if (state !== "MOMENT" && priority >= Priority.USER) this._moment = null;
+    this.requestedSpeed = speed ?? this.animRegistry.get(clip ?? "")?.transition.speed ?? 1;
     const r = this.sm.request(state, { priority, clip });
     this.lastRejection = r.accepted ? null : r.reason;
     this.emitChange();
@@ -257,20 +315,52 @@ export class CharacterInstance {
   }
 
   /** Play any manifest clip as a user action, routed through the state machine. */
-  playClip(id: string): TransitionResult {
+  playClip(id: string, opts: { speed?: number } = {}): TransitionResult {
     const meta = this.clipMeta(id);
-    if (meta?.group === "dance") return this.requestState("DANCING", Priority.USER, id);
-    if (meta?.group === "sing") return this.requestState("SINGING", Priority.USER, id);
+    if (meta?.group === "dance") return this.requestState("DANCING", Priority.USER, id, opts.speed);
+    if (meta?.group === "sing") return this.requestState("SINGING", Priority.USER, id, opts.speed);
     // seated clips: sit down into the armchair first when standing
     if (this.needsSitDown(id)) {
-      const r = this.requestState(CLIP_STATE[id] ?? "SITTING", Priority.USER, "sit_down");
+      const r = this.requestState(CLIP_STATE[id] ?? "SITTING", Priority.USER, "sit_down", opts.speed);
       if (r.accepted) this.chain = id;
       return r;
     }
     const mapped = CLIP_STATE[id] ?? (meta?.group === "gesture" ? "GESTURING" : undefined);
-    if (mapped) return this.requestState(mapped, Priority.USER, id);
+    if (mapped) return this.requestState(mapped, Priority.USER, id, opts.speed);
     // Other gestures/activities play under IDLE, held at USER priority until they finish or stop().
-    return this.requestState("IDLE", Priority.USER, id);
+    return this.requestState("IDLE", Priority.USER, id, opts.speed);
+  }
+
+  /** Register a lazy-loaded motion-capture clip into animation controller, manifest, and AnimationRegistry. */
+  registerMocapClip(clip: AnimationClip, meta: ManifestClip, extra: Partial<AnimationRegistryEntry> = {}): void {
+    this.animation.registerClip(clip, meta);
+    if (!this.manifest.clips.some((c) => c.id === meta.id)) {
+      this.manifest.clips.push(meta);
+    }
+    this.animRegistry.registerManifestClip(meta, extra.assetPath ?? "/assets/character/matt/mocap/", extra);
+    this.emitChange();
+  }
+
+  /** Drive musical lip-sync & expressive singing pose when playing local Music Corner tracks. */
+  driveExternalMusicSync(active: boolean, currentTimeSec: number, durationSec: number, lyricsHint = "la la na na raagam smile"): void {
+    if (!active) {
+      if (this.externalAudioPlaying) {
+        this.externalAudioPlaying = false;
+        if (this.sm.state === "SINGING" && this.audio.state === "idle") {
+          this.sm.stop("music ended");
+        }
+      }
+      return;
+    }
+    if (!this.externalAudioPlaying) {
+      this.externalAudioPlaying = true;
+      const phrase = Array.from({ length: 16 }, () => lyricsHint).join(" ");
+      this.externalLipSync.setTimeline(textToVisemeTimeline(phrase, { duration: Math.max(8, durationSec || 32) }));
+      if (this.sm.state !== "SINGING" && this.sm.state !== "DANCING") {
+        this.requestState("SINGING", Priority.AUDIO, "sing_gesture");
+      }
+    }
+    this.externalAudioTime = currentTimeSec;
   }
 
   async playSong(def: SongDef): Promise<void> {
@@ -389,9 +479,10 @@ export class CharacterInstance {
     this.sm.tick();
 
     // Reduced motion: freeze the ambient idle loop once the crossfade has settled.
-    const freezeIdle = this._reducedMotion && this.sm.state === "IDLE" && this.animation.current === IDLE_CLIP && this.sm.timeInState() > 500;
+    const freezeIdle = this._reducedMotion && this.sm.state === "IDLE" && this.animation.current === this.activeIdleClip && this.sm.timeInState() > 500;
     this.animation.setTimeScale(freezeIdle ? 0 : 1);
     this.animation.update(dt);
+    this.enforceFootGrounding(dt);
     this.idleBehaviour();
     if (!this.animation.paused) this.applyLook(dt);
 
@@ -399,6 +490,8 @@ export class CharacterInstance {
     if (this.audio.state !== "idle") {
       if (this.lipSync.timeline !== this.audio.timeline) this.lipSync.setTimeline(this.audio.timeline);
       visemes = this.lipSync.sample(this.audio.currentTime());
+    } else if (this.externalAudioPlaying) {
+      visemes = this.externalLipSync.sample(this.externalAudioTime);
     }
     if (this.animation.paused || !this.lookOn) this.expression.gaze = { x: 0, y: 0 };
     const blink = this.blink.update(dt, this.expression.eyesClosed());
@@ -452,9 +545,35 @@ export class CharacterInstance {
     return this.clipSeated(id) && id !== "sit_down" && id !== "stand_up" && !this.isSeated() && this.animation.has("sit_down");
   }
 
-  /** Idle variations: every 8–16 s of plain idling, one short variation (never the same twice in a row). */
+  private measureFootLocalY(): number {
+    if (!this.footBones.length) return 0;
+    this.stage.updateMatrixWorld(true);
+    const v = new Vector3();
+    let minY = Infinity;
+    for (const f of this.footBones) {
+      f.getWorldPosition(v);
+      const y = v.y - this.stage.position.y;
+      if (Number.isFinite(y)) minY = Math.min(minY, y);
+    }
+    return Number.isFinite(minY) ? minY : 0;
+  }
+
+  /** Prevents mid-crossfade or minor joint blends from sinking shoe soles below the stage floor. */
+  private enforceFootGrounding(dt: number): void {
+    if (!this.footBones.length || this.isSeated()) {
+      this.root.position.y += (this.baseRootY - this.root.position.y) * Math.min(1, dt * 12);
+      return;
+    }
+    const lift = this.root.position.y - this.baseRootY;
+    const unshiftedMinY = this.measureFootLocalY() - lift;
+    const sink = this.restFootY - unshiftedMinY;
+    const targetY = sink > 0.002 ? this.baseRootY + sink : this.baseRootY;
+    this.root.position.y += (targetY - this.root.position.y) * Math.min(1, dt * 18);
+  }
+
+  /** Idle variations: every 10–18 s of plain idling, one calm short variation (never the same twice in a row). */
   private idleBehaviour(): void {
-    if (this.sm.state !== "IDLE" || this.animation.current !== IDLE_CLIP || this._reducedMotion || this.animation.paused) return;
+    if (this.sm.state !== "IDLE" || this.animation.current !== this.activeIdleClip || this._reducedMotion || this.animation.paused) return;
     if (this.idleLiveliness <= 0 || this.sm.timeInState() < this.idleNextMs / Math.max(0.05, this.idleLiveliness)) return;
     const pool = (this.manifest.idleVariants ?? []).filter((v) => this.animation.has(v) && !this.idleRecent.includes(v));
     if (!pool.length) {
@@ -523,10 +642,12 @@ export class CharacterInstance {
 
   private handleEnter(info: EnterInfo): void {
     this.lastTransition = info;
-    if (info.state === "IDLE" && info.clip === IDLE_CLIP) this.idleNextMs = 8000 + Math.random() * 8000;
+    const targetClip = info.state === "IDLE" && info.clip === IDLE_CLIP ? this.activeIdleClip : info.clip;
+    if (info.state === "IDLE" && targetClip === this.activeIdleClip) this.idleNextMs = 10000 + Math.random() * 8000;
     if (info.state !== "MOMENT") this._moment = null;
-    const res = this.animation.play(info.clip);
-    if (res.fallback) this.lastRejection = `clip "${info.clip}" missing — playing ${res.played || "nothing"}`;
+    const res = this.animation.play(targetClip, { speed: this.requestedSpeed });
+    this.requestedSpeed = 1;
+    if (res.fallback) this.lastRejection = `clip "${targetClip}" missing — playing ${res.played || "nothing"}`;
     if (!this._expressionOverride) this.expression.setPreset(info.expression);
     if (info.state === "SLEEPY" || info.state === "GOODNIGHT") this.blink.trigger();
     this.emitChange();
@@ -557,14 +678,14 @@ const CLIP_STATE: Record<string, CharacterState> = {
   run: "RUNNING",
   sleep: "SLEEPING",
   celebrate: "CELEBRATING",
-  greet_wave: "GREETING",
+  mocap_cheer: "CELEBRATING",
+  greet_wave: "WAVING",
+  mocap_wave: "WAVING",
   listen_nod: "LISTENING",
-  think_glance: "THINKING",
-  hand_chin: "THINKING",
-  laugh_soft: "LAUGHING",
-  happy_bounce: "HAPPY",
-  clap: "HAPPY",
-  shrug_playful: "MISCHIEVOUS",
-  goodnight_yawn: "SLEEPY",
+  mocap_think: "THINKING",
+  mocap_clap: "HAPPY",
+  talk_gesture: "TALKING",
+  mocap_talk: "TALKING",
+  idle_pocket_one: "RELAXED",
   goodbye_wave: "GOODNIGHT",
 };

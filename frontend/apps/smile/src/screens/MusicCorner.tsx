@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
+import { SONGS } from "@smile/character-engine";
 import { Stage, reactToPart } from "../character/Stage";
 import { useMave } from "../character/MaveProvider";
 import { useExperience } from "../lib/experience";
+import { CollectionBrowser } from "../ui/CollectionBrowser";
+import { setPrefs, usePrefs } from "../lib/prefs";
 import {
   ALL_TRACKS,
   ORIGINAL_TRACKS,
@@ -31,6 +34,7 @@ function fmtTime(sec: number): string {
 export function MusicCorner() {
   const { instance, controller } = useMave();
   const { environment } = useExperience();
+  const prefs = usePrefs();
   const {
     current,
     playing,
@@ -60,17 +64,26 @@ export function MusicCorner() {
   const [viewMode, setViewMode] = useState<"browse" | "favorites" | "recent" | "playlists">("browse");
   const [activePlaylist, setActivePlaylist] = useState<string | null>(null);
 
-  // Sync Mini Mave reaction when playing local audio
+  // Synchronize Mini Mave singing lip-sync, expressions, and rhythmic movement during local track playback
   useEffect(() => {
-    if (!playing || !current || !controller) return;
-    if (danceSync) {
-      const clip =
-        current.category === "Happy & Feel-Good" || current.mood.includes("Bouncy")
-          ? "dance_happy"
-          : "sing_gesture";
-      controller.playAnimation(clip, { forMs: 8000 });
+    if (!instance || !controller) return;
+    if (!playing || !current || !danceSync) {
+      instance.driveExternalMusicSync(false, 0, 0);
+      return;
     }
-  }, [playing, current?.id, danceSync, controller]);
+    const lyricsHint = `${current.title} ${current.mood} la la na na saa ri ga ma`;
+    instance.driveExternalMusicSync(true, currentTime, duration || current.durationSec, lyricsHint);
+  }, [playing, current?.id, currentTime, duration, danceSync, instance, controller]);
+
+  useEffect(() => {
+    if (!playing || !current || !controller || !danceSync) return;
+    const isUpbeat = current.category === "Happy & Feel-Good" || /bouncy|festive|sunny/i.test(current.mood);
+    const clip = isUpbeat ? "dance_sing_along" : "sing_gesture";
+    controller.playAnimation(clip, { forMs: 14_000 });
+    return () => {
+      instance?.driveExternalMusicSync(false, 0, 0);
+    };
+  }, [playing, current?.id, danceSync, controller, instance]);
 
   const filterTracks = (list: LocalTrack[]) => {
     let base = list;
@@ -109,90 +122,87 @@ export function MusicCorner() {
   return (
     <div className="page music">
       <header className="page-hero">
-        <p className="eyebrow">Music Corner ♫</p>
+        <p className="eyebrow">Music Corner</p>
         <h1 className="display">Telugu-inspired melodies &amp; Boss originals.</h1>
         <p className="lede">
-          100% locally hosted Smile Studio tracks — instant playback with zero ads, zero external embeds, and Boss dance sync.
+          100% locally hosted Smile Studio tracks — instant playback with zero ads, zero external embeds, and Boss dance &amp; singing sync.
         </p>
       </header>
 
-      {/* Search + View Switcher */}
-      <div
-        className="row"
-        style={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}
-      >
-        <div className="chips">
+      <div className="music-toolbar">
+        <div className="chips" role="tablist" aria-label="Music library views">
           <button
             type="button"
+            role="tab"
+            aria-selected={viewMode === "browse" && !activePlaylist}
             className={viewMode === "browse" && !activePlaylist ? "chip on" : "chip"}
             onClick={() => {
               setViewMode("browse");
               setActivePlaylist(null);
             }}
           >
-            All Music
+            <Icon name="music" size={14} /> All Music
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={viewMode === "playlists"}
             className={viewMode === "playlists" ? "chip on" : "chip"}
             onClick={() => {
               setViewMode("playlists");
               setActivePlaylist(null);
             }}
           >
-            Mood Playlists
+            <Icon name="headphones" size={14} /> Mood Playlists
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={viewMode === "favorites"}
             className={viewMode === "favorites" ? "chip on" : "chip"}
             onClick={() => {
               setViewMode("favorites");
               setActivePlaylist(null);
             }}
           >
-            ❤️ Favorites ({favorites.length})
+            <Icon name="heart" size={14} filled={viewMode === "favorites"} /> Favorites ({favorites.length})
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={viewMode === "recent"}
             className={viewMode === "recent" ? "chip on" : "chip"}
             onClick={() => {
               setViewMode("recent");
               setActivePlaylist(null);
             }}
           >
-            🕒 Recently Played ({recent.length})
+            <Icon name="clock" size={14} /> Recently Played ({recent.length})
           </button>
         </div>
         <input
           type="search"
+          className="music-search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search track, mood, or style…"
           aria-label="Search local music library"
-          style={{
-            padding: "8px 14px",
-            borderRadius: 999,
-            border: "1px solid var(--line)",
-            background: "var(--card)",
-            minWidth: 240,
-            flex: "0 1 300px",
-          }}
         />
       </div>
 
-      {/* Category Pills */}
       {viewMode === "browse" && !activePlaylist && (
-        <div className="chips" style={{ marginBottom: 18 }}>
-          <button type="button" className={category === "All" ? "chip on" : "chip"} onClick={() => setCategory("All")}>
+        <div className="chips music-cats" role="group" aria-label="Filter by music category">
+          <button type="button" aria-pressed={category === "All"} className={category === "All" ? "chip on" : "chip"} onClick={() => setCategory("All")}>
             All Categories
           </button>
           {TELUGU_CATEGORIES.map((c) => (
-            <button key={c} type="button" className={category === c ? "chip on" : "chip"} onClick={() => setCategory(c)}>
+            <button key={c} type="button" aria-pressed={category === c} className={category === c ? "chip on" : "chip"} onClick={() => setCategory(c)}>
               {c}
             </button>
           ))}
           <button
             type="button"
+            aria-pressed={category === "Boss Original"}
             className={category === "Boss Original" ? "chip on" : "chip"}
             onClick={() => setCategory("Boss Original")}
           >
@@ -201,21 +211,21 @@ export function MusicCorner() {
         </div>
       )}
 
-      {/* Mood Playlists View */}
       {viewMode === "playlists" && !activePlaylist && (
-        <div className="mosaic" style={{ marginBottom: 22 }}>
+        <div className="mosaic music-playlists">
           {PLAYLISTS.map((pl) => (
             <button
               key={pl.id}
               type="button"
-              className="tile tone-lavender"
-              style={{ textAlign: "left" }}
+              className="tile tone-lavender music-playlist-tile"
               onClick={() => {
                 setActivePlaylist(pl.id);
                 setViewMode("browse");
               }}
             >
-              <span className="tile-icon">🎧</span>
+              <span className="tile-icon">
+                <Icon name="headphones" size={20} />
+              </span>
               <span className="tile-title">{pl.title}</span>
               <span className="tile-text">
                 {pl.mood} · {ALL_TRACKS.filter((t) => pl.cats.includes(t.category)).length} tracks
@@ -226,7 +236,7 @@ export function MusicCorner() {
       )}
 
       {activePlaylist && (
-        <div className="callout" style={{ marginBottom: 16, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div className="callout music-playlist-banner">
           <span>
             Playlist: <strong>{PLAYLISTS.find((p) => p.id === activePlaylist)?.title}</strong>
           </span>
@@ -237,24 +247,19 @@ export function MusicCorner() {
       )}
 
       <div className="music-studio">
-        {/* Left: Now Playing + Local Audio Controls */}
         <div className="studio-panel">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <strong className="serif" style={{ fontSize: "1.1em" }}>
-              {current ? current.title : "Pick a track"}
-            </strong>
-            <span className="pill soft">{playing ? "Playing ♫" : current ? "Paused" : "Idle"}</span>
+          <div className="music-np-head">
+            <strong className="serif music-np-title">{current ? current.title : "Pick a track"}</strong>
+            <span className="pill soft">{playing ? "Playing" : current ? "Paused" : "Idle"}</span>
           </div>
           {current ? (
             <>
-              <div style={{ borderRadius: 16, padding: 14, background: current.accent, border: "1px solid var(--line)" }}>
-                <div style={{ fontWeight: 600 }}>{current.subtitle}</div>
+              <div className="music-np-card" style={{ background: current.accent }}>
+                <div className="music-np-sub">{current.subtitle}</div>
                 <div className="muted small">
                   {current.artist} · {current.mood}
                 </div>
-                <div className="muted small" style={{ marginTop: 4 }}>
-                  {current.description}
-                </div>
+                <div className="muted small music-np-desc">{current.description}</div>
               </div>
 
               {audioError && (
@@ -263,31 +268,30 @@ export function MusicCorner() {
                 </div>
               )}
 
-              {/* Seek Bar */}
-              <div style={{ display: "grid", gap: 4 }}>
+              <div className="music-seek-wrap">
                 <input
                   type="range"
+                  className="music-range"
                   min={0}
                   max={effectiveDuration}
                   step={0.1}
                   value={Math.min(currentTime, effectiveDuration)}
                   onChange={(e) => seek(Number(e.target.value))}
                   aria-label="Seek track position"
-                  style={{ width: "100%", accentColor: "var(--rose)" }}
                 />
-                <div style={{ display: "flex", justifyContent: "space-between" }} className="muted small">
+                <div className="music-seek-times muted small ui-num">
                   <span>{fmtTime(currentTime)}</span>
                   <span>{fmtTime(effectiveDuration)}</span>
                 </div>
               </div>
 
-              {/* Transport Controls */}
-              <div className="row tight" style={{ justifyContent: "center", gap: 8, paddingTop: 4 }}>
+              <div className="row tight music-transport">
                 <button
                   type="button"
                   className={shuffle ? "icon-btn on" : "icon-btn"}
                   onClick={toggleShuffle}
                   aria-label="Shuffle"
+                  aria-pressed={shuffle}
                 >
                   <Icon name="shuffle" size={16} />
                 </button>
@@ -295,7 +299,8 @@ export function MusicCorner() {
                   <Icon name="prev" size={16} />
                 </button>
                 <button type="button" className="btn small primary" onClick={togglePlay}>
-                  {playing ? "Pause" : "Play"}
+                  <Icon name={playing ? "pause" : "play"} size={14} />
+                  <span>{playing ? "Pause" : "Play"}</span>
                 </button>
                 <button type="button" className="icon-btn" onClick={next} aria-label="Next">
                   <Icon name="forward" size={16} />
@@ -305,31 +310,32 @@ export function MusicCorner() {
                   className={repeat ? "icon-btn on" : "icon-btn"}
                   onClick={toggleRepeat}
                   aria-label="Repeat"
+                  aria-pressed={repeat}
                 >
-                  🔁
+                  <Icon name="repeat" size={16} />
                 </button>
                 <button
                   type="button"
                   className={favorites.includes(current.id) ? "icon-btn on" : "icon-btn"}
                   onClick={() => toggleFavorite(current.id)}
                   aria-label="Favorite"
+                  aria-pressed={favorites.includes(current.id)}
                 >
                   <Icon name="heart" size={16} filled={favorites.includes(current.id)} />
                 </button>
               </div>
 
-              {/* Volume */}
-              <label style={{ display: "flex", alignItems: "center", gap: 8 }} className="small muted">
-                <span>🔊</span>
+              <label className="music-vol-row small muted ui-num">
+                <Icon name="soundOn" size={15} />
                 <input
                   type="range"
+                  className="music-range"
                   min={0}
                   max={1}
                   step={0.02}
                   value={volume}
                   onChange={(e) => setVolume(Number(e.target.value))}
                   aria-label="Volume"
-                  style={{ flex: 1, accentColor: "var(--rose)" }}
                 />
                 <span>{Math.round(volume * 100)}%</span>
               </label>
@@ -339,37 +345,38 @@ export function MusicCorner() {
           )}
           <label className="toggle small">
             <input type="checkbox" checked={danceSync} onChange={toggleDanceSync} />
-            Sync Boss dance/singing reactions
+            Sync Boss dance &amp; singing expressions
           </label>
         </div>
 
-        {/* Center: Live Boss Stage */}
-        <div className="studio-center env-cafe" style={{ minHeight: 400 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", zIndex: 2 }}>
-            <span className="pill soft">● Boss&apos;s Music Corner ♡</span>
+        <div className="studio-center env-cafe music-center-stage">
+          <div className="music-stage-badge">
+            <span className="pill soft">Boss&apos;s Music Corner</span>
           </div>
-          <div className="studio-stage-box" style={{ minHeight: 310 }}>
+          <div className="studio-stage-box music-stage-box">
             <Stage framing="full" environment={environment} onPart={(p) => controller && reactToPart(p, instance, (c) => controller.playAnimation(c))} />
           </div>
           <div className="studio-dock">
             <button type="button" className="dock-pill" onClick={() => controller?.playAnimation("dance_happy", { forMs: 7000 })}>
-              💃 Dance
+              <Icon name="sparkles" size={15} /> Dance
             </button>
             <button type="button" className="dock-pill blush" onClick={() => navigate("/mave/chat")}>
-              Request a Song ♫
+              <Icon name="music" size={15} /> Request a Song
             </button>
           </div>
         </div>
 
-        {/* Right: Separated Local Libraries */}
-        <div className="studio-panel" style={{ maxHeight: 620, overflowY: "auto" }}>
+        <div className="studio-panel music-track-list">
           {viewMode === "favorites" || viewMode === "recent" ? (
             <>
-              <div style={{ fontWeight: 600 }}>{viewMode === "favorites" ? "❤️ Favorites" : "🕒 Recently Played"}</div>
+              <div className="music-list-heading">
+                <Icon name={viewMode === "favorites" ? "heart" : "clock"} size={15} />
+                <span>{viewMode === "favorites" ? "Favorites" : "Recently Played"}</span>
+              </div>
               {teluguList.length === 0 && originalList.length === 0 ? (
                 <p className="muted small">Nothing here yet.</p>
               ) : (
-                <div className="stack" style={{ gap: 8 }}>
+                <div className="stack-tight">
                   {ALL_TRACKS.filter((t) =>
                     viewMode === "favorites" ? favorites.includes(t.id) : recent.includes(t.id),
                   ).map((t) => (
@@ -387,8 +394,11 @@ export function MusicCorner() {
             </>
           ) : (
             <>
-              <div style={{ fontWeight: 600 }}>🎵 Telugu-Inspired Melodies (Local)</div>
-              <div className="stack" style={{ gap: 8 }}>
+              <div className="music-list-heading">
+                <Icon name="music" size={15} />
+                <span>Telugu-Inspired Melodies (Local)</span>
+              </div>
+              <div className="stack-tight">
                 {teluguList.length === 0 ? (
                   <p className="muted small">No matching Telugu tracks.</p>
                 ) : (
@@ -404,8 +414,11 @@ export function MusicCorner() {
                   ))
                 )}
               </div>
-              <div style={{ fontWeight: 600, marginTop: 10 }}>🎶 Boss Originals &amp; Instrumentals</div>
-              <div className="stack" style={{ gap: 8 }}>
+              <div className="music-list-heading music-list-heading-gap">
+                <Icon name="sparkles" size={15} />
+                <span>Boss Originals &amp; Instrumentals</span>
+              </div>
+              <div className="stack-tight">
                 {originalList.length === 0 ? (
                   <p className="muted small">No matching original tracks.</p>
                 ) : (
@@ -425,6 +438,30 @@ export function MusicCorner() {
           )}
         </div>
       </div>
+
+      <section className="band band-spaced">
+        <CollectionBrowser
+          collection="singing_performances"
+          title="Singing Performances & Jingles (110)"
+          subtitle="Pick any acoustic chorus, Telugu motif, or silly studio song for Boss to perform live with lip-sync."
+          actionLabel="Sing Now"
+          initialLimit={9}
+          onAction={(item) => {
+            const songId = typeof item.meta?.songId === "string" ? item.meta.songId : null;
+            const clip = typeof item.meta?.clip === "string" ? item.meta.clip : "sing_gesture";
+            const song = songId ? SONGS.find((s) => s.id === songId) : null;
+            if (song && instance) {
+              if (!prefs.sound) setPrefs({ sound: true });
+              instance.audio.setMuted(false);
+              void instance.playSong(song);
+            } else {
+              controller?.playAnimation(clip, { forMs: 9000 });
+              instance?.driveExternalMusicSync(true, 0, 12, item.title);
+              window.setTimeout(() => instance?.driveExternalMusicSync(false, 0, 0), 9000);
+            }
+          }}
+        />
+      </section>
     </div>
   );
 }
@@ -443,31 +480,14 @@ function TrackRow({
   onFav: () => void;
 }) {
   return (
-    <div
-      className="callout"
-      style={{
-        padding: "8px 10px",
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        gap: 8,
-        borderColor: active ? "var(--rose)" : undefined,
-        background: active ? "var(--rose-wash)" : undefined,
-      }}
-    >
-      <button
-        type="button"
-        onClick={onPlay}
-        style={{ background: "none", border: 0, textAlign: "left", cursor: "pointer", flex: 1, minWidth: 0, padding: 0 }}
-      >
-        <strong style={{ display: "block", fontSize: "0.9rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-          {t.title}
-        </strong>
-        <span className="muted small" style={{ display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+    <div className={active ? "music-track-row active" : "music-track-row"}>
+      <button type="button" onClick={onPlay} className="music-track-btn">
+        <strong className="music-track-title">{t.title}</strong>
+        <span className="muted small music-track-sub ui-num">
           {t.mood} · {t.duration}
         </span>
       </button>
-      <button type="button" className={fav ? "icon-btn on" : "icon-btn"} onClick={onFav} aria-label="Toggle favorite">
+      <button type="button" className={fav ? "icon-btn on" : "icon-btn"} onClick={onFav} aria-label="Toggle favorite" aria-pressed={fav}>
         <Icon name="heart" size={14} filled={fav} />
       </button>
     </div>

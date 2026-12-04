@@ -16,8 +16,8 @@ describe("CharacterStateMachine", () => {
     expect(sm.state).toBe("IDLE");
   });
 
-  it("defines all 22 states with a clip and expression", () => {
-    expect(STATES).toHaveLength(22);
+  it("defines all 26 states with a clip and expression", () => {
+    expect(STATES).toHaveLength(26);
     for (const s of STATES) {
       expect(STATE_TABLE[s].clip).toBeTruthy();
       expect(STATE_TABLE[s].expression).toBeTruthy();
@@ -135,7 +135,7 @@ describe("CharacterStateMachine", () => {
     sm.onEnter((i) => seen.push(`${i.state}:${i.clip}:${i.expression}`));
     sm.loaded();
     sm.request("LAUGHING", { priority: Priority.USER });
-    expect(seen).toEqual(["IDLE:idle_breath:friendly", "LAUGHING:laugh_soft:laughing"]);
+    expect(seen).toEqual(["IDLE:idle_breath:friendly", "LAUGHING:celebrate:happy"]);
   });
 
   it("sitting, walking and sleeping are reachable from idle and always return to idle on stop", () => {

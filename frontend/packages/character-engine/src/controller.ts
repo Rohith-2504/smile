@@ -23,24 +23,26 @@ export interface Capabilities {
 }
 
 const MOOD_LOOK: Record<Mood, { expression: string; clip?: string }> = {
-  happy: { expression: "happy", clip: "happy_bounce" },
-  calm: { expression: "relaxed" },
+  happy: { expression: "happy", clip: "celebrate" },
+  calm: { expression: "relaxed", clip: "idle_pocket_one" },
   tired: { expression: "sleepy", clip: "stretch" },
   meh: { expression: "curious" },
   stressed: { expression: "caring" },
   low: { expression: "caring" },
-  playful: { expression: "mischievous", clip: "shrug_playful" },
+  playful: { expression: "mischievous", clip: "look_around" },
 };
 const MODE_LOOK: Record<CharacterMode, string> = { goofy: "happy", caring: "caring", mischievous: "mischievous" };
 
 /** Closest substitute for a clip the model doesn't have (by family), else null. */
 const FALLBACKS: [RegExp, string[]][] = [
-  [/^dance_/, ["dance_groove", "dance_happy", "happy_bounce"]],
+  [/^dance_/, ["dance_mocap_cool", "dance_mocap_freestyle", "dance_mocap_neutral", "dance_groove", "dance_happy", "dance_sway"]],
   [/^sing_/, ["sing_idle", "sing_gesture", "talk_gesture"]],
-  [/wave|goodbye/, ["wave", "goodbye"]],
-  [/laugh/, ["laugh", "happy_bounce"]],
-  [/think|chin/, ["think_glance", "hand_chin"]],
-  [/celebr/, ["celebrate", "happy_bounce"]],
+  [/wave|goodbye/, ["mocap_wave", "greet_wave", "goodbye_wave"]],
+  [/laugh/, ["mocap_cheer", "celebrate"]],
+  [/think|chin/, ["mocap_think", "look_around"]],
+  [/celebr|cheer/, ["mocap_cheer", "celebrate"]],
+  [/clap/, ["mocap_clap", "celebrate"]],
+  [/talk/, ["mocap_talk", "talk_gesture"]],
 ];
 
 export class CharacterController {
@@ -77,10 +79,10 @@ export class CharacterController {
   }
 
   /** Play a clip (or its closest substitute). `forMs` returns a looping clip to idle after that long. */
-  playAnimation(id: string, opts: { forMs?: number } = {}): boolean {
+  playAnimation(id: string, opts: { forMs?: number; speed?: number } = {}): boolean {
     const clip = this.resolveClip(id);
     if (!clip) return false;
-    const r = this.inst.playClip(clip);
+    const r = this.inst.playClip(clip, { speed: opts.speed });
     if (!r.accepted) return false;
     this.onEvent?.("animation_triggered", { clip });
     clearTimeout(this.stopTimer);
@@ -90,6 +92,17 @@ export class CharacterController {
       }, opts.forMs);
     }
     return true;
+  }
+
+  /** Pick and play an animation from AnimationRegistry matching `category` and `mood`. */
+  playMoodAnimation(category: "dance" | "sing" | "gesture" | "reaction", mood?: string | null, opts: { forMs?: number; speed?: number } = {}): boolean {
+    const pick = this.inst.animRegistry.pickForMood(category, mood, [this.inst.animation.current]);
+    const id = pick?.id ?? (category === "dance" ? "dance_groove" : category === "sing" ? "sing_gesture" : "greet_wave");
+    return this.playAnimation(id, opts);
+  }
+
+  setPlaybackSpeed(speed: number): void {
+    this.inst.animation.setPlaybackSpeed(speed);
   }
 
   stopAnimation(): void {

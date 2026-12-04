@@ -14,6 +14,8 @@
     "@fontsource/cormorant-garamond": "5.1.0",
     "@fontsource/dm-sans": "5.1.0",
     "@fontsource/playfair-display": "5.1.0",
+    "@radix-ui/react-dialog": "^1.3.1",
+    "@radix-ui/react-tabs": "^1.2.1",
     "@react-three/fiber": "8.17.10",
     "@smile/character-engine": "0.1.0",
     "@smile/minimave": "0.1.0",
@@ -21,7 +23,9 @@
     "motion": "11.11.17",
     "react": "18.3.1",
     "react-dom": "18.3.1",
-    "three": "0.169.0"
+    "three": "0.169.0",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@types/react": "18.3.12",

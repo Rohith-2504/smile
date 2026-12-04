@@ -8,6 +8,8 @@ export interface PlayOptions {
   fade?: number;
   /** Force loop mode regardless of manifest. */
   loop?: boolean;
+  /** Playback time scale multiplier (default 1). */
+  speed?: number;
 }
 
 export interface PlayResult {
@@ -49,6 +51,13 @@ export class AnimationController {
     return this._current;
   }
 
+  /** Register or replace a clip at runtime (for lazy-loaded MIT/CC0 mocap animations). */
+  registerClip(clip: AnimationClip, meta?: ManifestClip): void {
+    this.clips.set(clip.name, clip);
+    this.missing.delete(clip.name);
+    if (meta) this.meta.set(meta.id, meta);
+  }
+
   has(id: string): boolean {
     return this.clips.has(id);
   }
@@ -86,13 +95,19 @@ export class AnimationController {
     }
     const meta = this.meta.get(target);
     const loop = opts.loop ?? meta?.loop ?? target === IDLE_CLIP;
-    const fade = opts.fade ?? 0.45;
+    const isCorePose = loop && (meta?.group === "core" || target === IDLE_CLIP);
+    const fade = opts.fade ?? (isCorePose ? 0.58 : 0.45);
     const next = this.mixer.clipAction(clip);
-    if (next === this.currentAction && next.isRunning() && loop) return { played: target, requested: id, fallback };
+    const speed = opts.speed ?? 1;
+    if (next === this.currentAction && next.isRunning() && loop) {
+      next.setEffectiveTimeScale(speed);
+      return { played: target, requested: id, fallback };
+    }
     next.reset();
     next.setLoop(loop ? LoopRepeat : LoopOnce, loop ? Infinity : 1);
     next.clampWhenFinished = !loop;
     next.enabled = true;
+    next.setEffectiveTimeScale(speed);
     next.setEffectiveWeight(1);
     // Fade out EVERY other active action (not only the current one). Interrupted crossfades and
     // clamped once-clips otherwise keep a residual weight and drag the new pose toward old ones.
@@ -118,6 +133,10 @@ export class AnimationController {
 
   setTimeScale(s: number): void {
     this.mixer.timeScale = s;
+  }
+
+  setPlaybackSpeed(speed: number): void {
+    if (this.currentAction) this.currentAction.setEffectiveTimeScale(speed);
   }
 
   update(dt: number): void {

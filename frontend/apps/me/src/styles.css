@@ -1898,6 +1898,31 @@ fieldset.attrib legend {
   }
 }
 
+
+/* Cohesive Smile surface polish for /me owner dashboard */
+::selection {
+  background: var(--accent-wash);
+  color: var(--ink);
+}
+@keyframes me-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.page {
+  animation: me-page-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .page {
+    animation: none;
+  }
+}
+
 /* ---- bookings */
 .booking-list { display: grid; gap: 12px; }
 .booking-head { all: unset; cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; width: 100%; }

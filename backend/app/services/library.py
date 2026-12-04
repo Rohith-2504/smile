@@ -13,9 +13,27 @@ COLLECTION_IDS = set(COLLECTIONS.keys())
 def seed_library_if_empty() -> int:
     """Seed content_entries idempotently across SQLite, PostgreSQL, and MySQL in chunks."""
     try:
-        existing = {r["id"] for r in db.q("SELECT id FROM content_entries")}
+        existing_rows = db.q("SELECT id, collection, category, meta_json FROM content_entries")
+        existing = {r["id"] for r in existing_rows}
     except Exception:  # noqa: BLE001 — table may not exist before migration 0007
         return 0
+
+    # Sync structured outfit catalog entries so wardrobe categories & PBR styling specs stay current
+    outfits_map = {e["id"]: e for e in COLLECTIONS["outfits"]}
+    existing_outfits = {r["id"]: r for r in existing_rows if r["collection"] == "outfits"}
+    stale_outfits = [oid for oid in existing_outfits if oid not in outfits_map]
+    if stale_outfits:
+        placeholders = ", ".join(["?"] * len(stale_outfits))
+        db.x(f"DELETE FROM content_entries WHERE id IN ({placeholders})", stale_outfits)
+    for oid, item in outfits_map.items():
+        cur = existing_outfits.get(oid)
+        want_meta = json.dumps(item.get("meta", {}), ensure_ascii=False)
+        if cur and (cur["category"] != item["category"] or (cur["meta_json"] or "") != want_meta):
+            db.x(
+                "UPDATE content_entries SET title = ?, category = ?, body = ?, tags = ?, mood = ?, meta_json = ?, sort_order = ? WHERE id = ?",
+                (item["title"], item["category"], item["body"], item["tags"], item["mood"], want_meta, int(item.get("sort_order", 0)), oid),
+            )
+
     missing = [e for e in ALL_ENTRIES if e["id"] not in existing]
     if not missing:
         return 0

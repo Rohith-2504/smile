@@ -32,34 +32,40 @@ export function MiniPlayer() {
 
   return (
     <aside className="mini-player" aria-label="Music mini-player">
-      <div className="mini-player-info" onClick={() => navigate("/music")} style={{ cursor: "pointer" }}>
+      <button
+        type="button"
+        className="mini-player-info"
+        onClick={() => navigate("/music")}
+        aria-label={`Open ${current.title} in Music Corner`}
+      >
         <div className="mini-art" style={{ background: current.accent }}>
-          {current.source === "telugu" ? "🎵" : "🎶"}
+          <Icon name={current.source === "telugu" ? "music" : "sparkles"} size={18} />
         </div>
-        <div style={{ minWidth: 0 }}>
+        <div className="mini-meta">
           <div className="mini-title">{current.title}</div>
-          <div className="muted small" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          <div className="muted small mini-sub">
             {current.mood} · {fmtTime(currentTime)} / {fmtTime(total)}
           </div>
         </div>
-      </div>
+      </button>
       <div className="mini-controls">
-        <button type="button" className={shuffle ? "icon-btn on" : "icon-btn"} onClick={toggleShuffle} aria-label="Shuffle">
+        <button type="button" className={shuffle ? "icon-btn on" : "icon-btn"} onClick={toggleShuffle} aria-label="Shuffle" aria-pressed={shuffle}>
           <Icon name="shuffle" size={15} />
         </button>
         <button type="button" className="icon-btn" onClick={prev} aria-label="Previous track">
           <Icon name="prev" size={16} />
         </button>
         <button type="button" className="btn small primary" onClick={togglePlay} aria-label={playing ? "Pause" : "Play"}>
-          {playing ? "Pause" : "Play"}
+          <Icon name={playing ? "pause" : "play"} size={14} />
+          <span>{playing ? "Pause" : "Play"}</span>
         </button>
         <button type="button" className="icon-btn" onClick={next} aria-label="Next track">
           <Icon name="forward" size={16} />
         </button>
-        <button type="button" className={repeat ? "icon-btn on" : "icon-btn"} onClick={toggleRepeat} aria-label="Repeat">
-          🔁
+        <button type="button" className={repeat ? "icon-btn on" : "icon-btn"} onClick={toggleRepeat} aria-label="Repeat" aria-pressed={repeat}>
+          <Icon name="repeat" size={15} />
         </button>
-        <button type="button" className={isFav ? "icon-btn on" : "icon-btn"} onClick={() => toggleFavorite(current.id)} aria-label="Favorite">
+        <button type="button" className={isFav ? "icon-btn on" : "icon-btn"} onClick={() => toggleFavorite(current.id)} aria-label="Favorite" aria-pressed={isFav}>
           <Icon name="heart" size={15} filled={isFav} />
         </button>
         <button type="button" className="icon-btn" onClick={closePlayer} aria-label="Close player">

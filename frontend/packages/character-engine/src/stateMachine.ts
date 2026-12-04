@@ -22,16 +22,20 @@ export const STATES = [
   "LOADING",
   "IDLE",
   "GREETING",
+  "WAVING",
   "LISTENING",
   "THINKING",
   "SPEAKING",
+  "TALKING",
   "HAPPY",
   "LAUGHING",
   "CARING",
   "MISCHIEVOUS",
+  "SURPRISED",
   "SINGING",
   "DANCING",
   "SLEEPY",
+  "RELAXED",
   "GOODNIGHT",
   "MOMENT",
   "SITTING",
@@ -74,54 +78,72 @@ export const STATE_TABLE: Record<CharacterState, StateDefinition> = {
   },
   IDLE: {
     clip: "idle_breath", expression: "friendly", returnOnClipEnd: false,
-    next: ["GREETING", "LISTENING", "THINKING", "SPEAKING", "HAPPY", "LAUGHING", "CARING", "MISCHIEVOUS",
-      "SINGING", "DANCING", "SLEEPY", "GOODNIGHT", "MOMENT", "SITTING", "WALKING", "RUNNING", "SLEEPING", "CELEBRATING", "GESTURING"],
+    next: ["GREETING", "WAVING", "LISTENING", "THINKING", "SPEAKING", "TALKING", "HAPPY", "LAUGHING", "CARING", "MISCHIEVOUS",
+      "SURPRISED", "SINGING", "DANCING", "SLEEPY", "RELAXED", "GOODNIGHT", "MOMENT", "SITTING", "WALKING", "RUNNING", "SLEEPING", "CELEBRATING", "GESTURING"],
     description: "Breathing, blinking, subtle weight shift. Home state every temporary state returns to.",
   },
   GREETING: {
     clip: "greet_wave", expression: "gentle_smile", returnOnClipEnd: true, maxDurationMs: 6_000,
     next: ["LISTENING"], description: "Wave + smile on arrival. Exit: clip end → IDLE.",
   },
+  WAVING: {
+    clip: "greet_wave", expression: "happy", returnOnClipEnd: true, maxDurationMs: 6_000,
+    next: ["LISTENING", "SPEAKING", "TALKING"], description: "Explicit wave greeting. Exit: clip end → IDLE.",
+  },
   LISTENING: {
     clip: "listen_nod", expression: "listening", returnOnClipEnd: false, maxDurationMs: 60_000,
-    next: ["THINKING", "SPEAKING", "CARING", "HAPPY"], description: "Visitor typing/speaking. Attentive, occasional nod.",
+    next: ["THINKING", "SPEAKING", "TALKING", "CARING", "HAPPY", "SURPRISED"], description: "Visitor typing/speaking. Attentive, occasional nod.",
   },
   THINKING: {
-    clip: "think_glance", expression: "thinking", returnOnClipEnd: false, maxDurationMs: 20_000,
-    next: ["SPEAKING"], description: "Waiting on the AI response. Exit: response starts → SPEAKING.",
+    clip: "look_around", expression: "thinking", returnOnClipEnd: false, maxDurationMs: 20_000,
+    next: ["SPEAKING", "TALKING"], description: "Waiting on the AI response. Exit: response starts → SPEAKING.",
   },
   SPEAKING: {
     clip: "idle_breath", expression: "speaking", returnOnClipEnd: false, maxDurationMs: 300_000,
-    next: ["LISTENING", "HAPPY", "LAUGHING", "CARING", "MISCHIEVOUS"],
+    next: ["LISTENING", "HAPPY", "LAUGHING", "CARING", "MISCHIEVOUS", "SURPRISED"],
     description: "Voice/text reply with lip-sync. Exit: audio end → IDLE.",
   },
+  TALKING: {
+    clip: "talk_gesture", expression: "speaking", returnOnClipEnd: false, maxDurationMs: 120_000,
+    next: ["LISTENING", "HAPPY", "LAUGHING", "CARING", "MISCHIEVOUS"],
+    description: "Expressive talking gestures during active speech or conversational emphasis.",
+  },
   HAPPY: {
-    clip: "happy_bounce", expression: "happy", returnOnClipEnd: true, maxDurationMs: 8_000,
+    clip: "celebrate", expression: "happy", returnOnClipEnd: true, maxDurationMs: 8_000,
     next: ["DANCING", "LAUGHING"], description: "Small celebration. Exit: clip end → IDLE.",
   },
   LAUGHING: {
-    clip: "laugh_soft", expression: "laughing", returnOnClipEnd: true, maxDurationMs: 6_000,
-    next: [], description: "Short natural laugh. Exit: clip end → IDLE.",
+    clip: "celebrate", expression: "happy", returnOnClipEnd: true, maxDurationMs: 6_000,
+    next: [], description: "Warm joyful reaction. Exit: clip end → IDLE.",
   },
   CARING: {
     clip: "idle_breath", expression: "caring", returnOnClipEnd: false, maxDurationMs: 60_000,
     next: ["LISTENING", "SPEAKING"], description: "Visitor shares difficulty. Soft eyes, calm posture.",
   },
   MISCHIEVOUS: {
-    clip: "shrug_playful", expression: "mischievous", returnOnClipEnd: true, maxDurationMs: 8_000,
+    clip: "look_around", expression: "mischievous", returnOnClipEnd: true, maxDurationMs: 8_000,
     next: ["LAUGHING"], description: "Friendly teasing. Exit: clip end → IDLE.",
+  },
+  SURPRISED: {
+    clip: "look_around", expression: "surprised", returnOnClipEnd: true, maxDurationMs: 6_000,
+    next: ["HAPPY", "LAUGHING", "SPEAKING", "TALKING"], description: "Wide-eyed surprise reaction. Exit: clip end → IDLE.",
   },
   SINGING: {
     clip: "sing_idle", expression: "singing", returnOnClipEnd: false, maxDurationMs: 300_000,
-    next: ["DANCING"], description: "Song playback with lip-sync. Exit: song end/stop → IDLE.",
+    next: ["DANCING", "CELEBRATING"], description: "Song playback with lip-sync. Exit: song end/stop → IDLE.",
   },
   DANCING: {
-    clip: "dance_goofy", expression: "excited", returnOnClipEnd: false, maxDurationMs: 180_000,
-    next: ["SINGING"], description: "Selected dance loop. Exit: stop or 3-minute guard → IDLE.",
+    clip: "dance_groove", expression: "excited", returnOnClipEnd: false, maxDurationMs: 180_000,
+    next: ["SINGING", "CELEBRATING"], description: "Selected dance loop. Exit: stop or 3-minute guard → IDLE.",
   },
   SLEEPY: {
-    clip: "goodnight_yawn", expression: "sleepy", returnOnClipEnd: true, maxDurationMs: 15_000,
-    next: ["GOODNIGHT"], description: "Yawn, slow blink. Exit: clip end → IDLE.",
+    clip: "idle_breath", expression: "sleepy", returnOnClipEnd: true, maxDurationMs: 15_000,
+    next: ["GOODNIGHT", "RELAXED"], description: "Slow blink, resting stance. Exit: clip end → IDLE.",
+  },
+  RELAXED: {
+    clip: "idle_pocket_one", expression: "relaxed", returnOnClipEnd: false, maxDurationMs: 600_000,
+    next: ["IDLE", "LISTENING", "SPEAKING", "SLEEPY", "SINGING"],
+    description: "Unhurried relaxed resting stance with calm blinking.",
   },
   GOODNIGHT: {
     clip: "goodbye_wave", expression: "sleepy", returnOnClipEnd: true, maxDurationMs: 8_000,
@@ -267,9 +289,9 @@ export class CharacterStateMachine {
     return this.enter("IDLE", { priority: Priority.SAFETY, reason: `clip ${clipId} finished` }, false, Priority.AMBIENT);
   }
 
-  /** Audio for SPEAKING/SINGING ended. */
+  /** Audio for SPEAKING/TALKING/SINGING ended. */
   audioEnded(): EnterInfo | null {
-    if (this._state !== "SPEAKING" && this._state !== "SINGING") return null;
+    if (this._state !== "SPEAKING" && this._state !== "TALKING" && this._state !== "SINGING") return null;
     return this.enter("IDLE", { priority: Priority.SAFETY, reason: "audio ended" }, false, Priority.AMBIENT);
   }
 

@@ -94,7 +94,7 @@ const SLICES = [
   { label: "Kindness", color: "#e9f2e6", cat: "kindness", anim: "clap" },
   { label: "Mave Dance", color: "#fbe8dc", cat: "mave_move", anim: "dance_groove" },
   { label: "Reflect", color: "#ece6f6", cat: "reflection", anim: "head_nod" },
-  { label: "Wildcard", color: "#f6e1e0", cat: "silly", anim: "laugh_soft" },
+  { label: "Wildcard", color: "#f6e1e0", cat: "silly", anim: "celebrate" },
 ];
 
 export function WheelOfChaosGame() {
@@ -458,7 +458,7 @@ export function KnowMaveQuizGame() {
   const nextStep = () => {
     if (step + 1 >= questions.length) {
       setDone(true);
-      controller?.playAnimation(score >= 3 ? "celebrate" : "laugh_soft", { forMs: 4000 });
+      controller?.playAnimation(score >= 3 ? "celebrate" : "thumbs_up", { forMs: 4000 });
       void api.activity(TAB_SESSION, "know_mini_mave", "complete");
     } else {
       setStep((s) => s + 1);

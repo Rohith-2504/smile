@@ -4,13 +4,13 @@ import { Stage, reactToPart, type StageEnv } from "../character/Stage";
 import { useMave } from "../character/MaveProvider";
 import { useExperience } from "../lib/experience";
 import { CollectionBrowser } from "../ui/CollectionBrowser";
-import { Icon } from "../ui/Icon";
+import { Icon, type IconName } from "../ui/Icon";
 
-const WORLDS: { id: StageEnv; name: string; bg: string; desc: string; clip: string; prop: string }[] = [
-  { id: "room", name: "Warm Living Room", bg: "linear-gradient(135deg, #fff8f0 0%, #f1e6db 100%)", desc: "Natural daylight, wooden sideboard, zero alarms, total chill.", clip: "wave", prop: "" },
-  { id: "cafe", name: "Corner Cafe", bg: "linear-gradient(135deg, #f7ede2 0%, #e4d4c3 100%)", desc: "Warm espresso bar, stoneware textures, and calm booths.", clip: "thumbs_up", prop: "prop_coffee_cup" },
-  { id: "garden", name: "Green Garden", bg: "linear-gradient(135deg, #f3f9f2 0%, #d4ead6 100%)", desc: "Soft sunlit grass canopy with unhurried afternoon breeze.", clip: "dance_groove", prop: "" },
-  { id: "rainy", name: "Rainy Garden", bg: "linear-gradient(135deg, #eef2f7 0%, #d4dfec 100%)", desc: "Quiet outdoor monsoon drizzle over lush garden paths.", clip: "sing_sway", prop: "" },
+const WORLDS: { id: StageEnv; name: string; icon: IconName; desc: string; clip: string; prop: string }[] = [
+  { id: "room", name: "Warm Living Room", icon: "room", desc: "Natural daylight, wooden sideboard, zero alarms, total chill.", clip: "wave", prop: "" },
+  { id: "cafe", name: "Corner Cafe", icon: "coffee", desc: "Warm espresso bar, stoneware textures, and calm booths.", clip: "thumbs_up", prop: "prop_coffee_cup" },
+  { id: "garden", name: "Green Garden", icon: "garden", desc: "Soft sunlit grass canopy with unhurried afternoon breeze.", clip: "dance_groove", prop: "" },
+  { id: "rainy", name: "Rainy Garden", icon: "rain", desc: "Quiet outdoor monsoon drizzle over lush garden paths.", clip: "sing_sway", prop: "" },
 ];
 
 const VALID_MOODS: Record<string, Mood> = {
@@ -29,7 +29,8 @@ const VALID_MOODS: Record<string, Mood> = {
 
 export function LittleWorld() {
   const { instance, controller } = useMave();
-  const { environment, switchEnvironment } = useExperience();
+  const { environment, pendingEnvironment, switchEnvironment } = useExperience();
+  const activeEnv = pendingEnvironment ?? environment;
   const [activeThemeName, setActiveThemeName] = useState<string>("Corner Cafe · Fresh Morning Roast");
   const w = WORLDS.find((x) => x.id === environment) ?? WORLDS[0];
 
@@ -51,28 +52,26 @@ export function LittleWorld() {
         <p className="lede">Switch among realistic spaces and explore 110+ mood-matched atmosphere themes.</p>
       </header>
 
-      <div className="chips" style={{ marginBottom: 16 }}>
+      <div className="chips world-selector" role="group" aria-label="Choose environment">
         {WORLDS.map((item) => (
-          <button key={item.id} type="button" className={item.id === environment ? "chip on" : "chip"} onClick={() => enterWorld(item)}>
-            {item.name}
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={item.id === activeEnv}
+            className={item.id === activeEnv ? "chip on" : "chip"}
+            onClick={() => enterWorld(item)}
+          >
+            <Icon name={item.icon} size={15} />
+            <span>{item.name}</span>
           </button>
         ))}
       </div>
 
-      <div
-        style={{
-          background: w.bg,
-          color: "var(--ink)",
-          borderRadius: 24,
-          padding: 20,
-          border: "1px solid var(--line)",
-          transition: "background 0.4s ease",
-        }}
-      >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+      <section className={`world-showcase world-theme-${environment}`}>
+        <div className="world-showcase-head">
           <div>
-            <strong style={{ fontSize: "1.15em" }}>{activeThemeName}</strong>
-            <p style={{ margin: "2px 0 0", opacity: 0.85 }}>{w.desc}</p>
+            <strong className="world-showcase-title">{activeThemeName}</strong>
+            <p className="world-showcase-desc muted">{w.desc}</p>
           </div>
           <button
             type="button"
@@ -82,12 +81,16 @@ export function LittleWorld() {
             <Icon name="sparkles" size={16} /> React here
           </button>
         </div>
-        <div style={{ height: 460, maxWidth: 680, margin: "0 auto", borderRadius: 20, overflow: "hidden" }}>
-          <Stage framing="full" environment={environment} onPart={(p) => controller && reactToPart(p, instance, (c) => controller.playAnimation(c))} />
+        <div className="world-stage-frame">
+          <Stage
+            framing="full"
+            environment={environment}
+            onPart={(p) => controller && reactToPart(p, instance, (c) => controller.playAnimation(c))}
+          />
         </div>
-      </div>
+      </section>
 
-      <section className="band" style={{ marginTop: 28 }}>
+      <section className="band band-spaced">
         <CollectionBrowser
           collection="environments_themes"
           title="Environment Variations & Themes"

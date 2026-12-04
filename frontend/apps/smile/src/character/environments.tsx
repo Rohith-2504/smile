@@ -287,6 +287,50 @@ function getGardenAssets(rainy: boolean) {
   return _GARDEN_CACHE[k]!;
 }
 
+/** Releases cached procedural textures and GLB scene GPU allocations safely on context loss or teardown. */
+export function disposeEnvironmentCaches(): void {
+  if (_CAFE_CACHE) {
+    _CAFE_CACHE.wood.map.dispose();
+    _CAFE_CACHE.wood.bump.dispose();
+    _CAFE_CACHE.brick.map.dispose();
+    _CAFE_CACHE.brick.bump.dispose();
+    _CAFE_CACHE.marble.dispose();
+    _CAFE_CACHE.chalk.dispose();
+    _CAFE_CACHE = null;
+  }
+  for (const k of ["dry", "rainy"] as const) {
+    const g = _GARDEN_CACHE[k];
+    if (!g) continue;
+    g.lawn.map.dispose();
+    g.lawn.bump.dispose();
+    g.stone.map.dispose();
+    g.stone.bump.dispose();
+    _GARDEN_CACHE[k] = null;
+  }
+  for (const p of _GLB_CACHE.values()) {
+    void p.then((root) => {
+      if (!root) return;
+      root.traverse((obj) => {
+        if ((obj as Mesh).isMesh) {
+          const m = obj as Mesh;
+          m.geometry?.dispose();
+          const mats = Array.isArray(m.material) ? m.material : [m.material];
+          for (const mat of mats) {
+            if (!mat) continue;
+            const sm = mat as MeshStandardMaterial;
+            sm.map?.dispose();
+            sm.normalMap?.dispose();
+            sm.roughnessMap?.dispose();
+            sm.bumpMap?.dispose();
+            sm.dispose();
+          }
+        }
+      });
+    });
+  }
+  _GLB_CACHE.clear();
+}
+
 /** Preloads assets for a specific environment once and keeps them warm in memory. */
 export async function preloadEnvironment(env: StageEnv): Promise<void> {
   if (typeof window === "undefined") return;
@@ -370,31 +414,36 @@ export function CafeScene({ active = true }: { active?: boolean }) {
   const assets = useMemo(() => getCafeAssets(), []);
 
   return (
-    <group position={[0, -0.02, -0.4]}>
+    <group position={[0, 0, 0]}>
       {active && (
         <>
-          <pointLight position={[-3.2, 2.2, -0.8]} intensity={1.8} distance={9} color="#ffe7c2" />
-          <pointLight position={[0.2, 2.7, -1.2]} intensity={1.4} distance={9} color="#fff1dc" />
+          <pointLight position={[-3.1, 2.3, -0.5]} intensity={1.9} distance={9} color="#ffe7c2" />
+          <pointLight position={[0.4, 2.7, -1.3]} intensity={1.45} distance={9} color="#fff1dc" />
         </>
       )}
 
-      {/* Warm oak plank floor */}
+      {/* Warm oak plank floor flush at y = 0.000 */}
       <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]} receiveShadow>
         <planeGeometry args={[14, 12]} />
-        <meshStandardMaterial map={assets.wood.map} bumpMap={assets.wood.bump} bumpScale={0.015} roughness={0.62} />
+        <meshStandardMaterial map={assets.wood.map} bumpMap={assets.wood.bump} bumpScale={0.015} roughness={0.65} />
       </mesh>
 
       {/* Cozy brick back wall & timber wainscoting */}
-      <mesh position={[0, 2.1, -3.0]} receiveShadow>
+      <mesh position={[0, 2.1, -3.4]} receiveShadow>
         <boxGeometry args={[12, 4.2, 0.16]} />
         <meshStandardMaterial map={assets.brick.map} bumpMap={assets.brick.bump} bumpScale={0.025} roughness={0.88} />
       </mesh>
-      <mesh position={[0, 0.55, -2.9]} receiveShadow>
+      <mesh position={[0, 0.55, -3.3]} receiveShadow>
         <boxGeometry args={[12, 1.1, 0.06]} />
         <meshStandardMaterial map={assets.wood.map} color="#7c563a" roughness={0.7} />
       </mesh>
+      {/* Molding rail & warm baseboard trim */}
+      <mesh position={[0, 1.12, -3.28]} receiveShadow>
+        <boxGeometry args={[12, 0.05, 0.08]} />
+        <meshStandardMaterial color="#593c28" roughness={0.62} />
+      </mesh>
 
-      {/* Left sunlit window wall */}
+      {/* Left sunlit window wall with mullion frame */}
       <mesh position={[-4.2, 2.1, -0.4]} rotation-y={Math.PI / 2} receiveShadow>
         <boxGeometry args={[7, 4.2, 0.16]} />
         <meshStandardMaterial color="#efe4d6" roughness={0.9} />
@@ -403,9 +452,18 @@ export function CafeScene({ active = true }: { active?: boolean }) {
         <planeGeometry args={[2.2, 2.0]} />
         <meshBasicMaterial color="#fff3dc" />
       </mesh>
+      {/* Dark bronze window mullions */}
+      <mesh position={[-4.06, 1.9, -1.1]} rotation-y={Math.PI / 2}>
+        <boxGeometry args={[0.04, 2.04, 0.03]} />
+        <meshStandardMaterial color="#3c2c22" roughness={0.5} />
+      </mesh>
+      <mesh position={[-4.06, 1.9, -1.1]} rotation-y={Math.PI / 2}>
+        <boxGeometry args={[2.24, 0.04, 0.03]} />
+        <meshStandardMaterial color="#3c2c22" roughness={0.5} />
+      </mesh>
 
       {/* Hand-lettered chalkboard menu */}
-      <group position={[0, 2.35, -2.89]}>
+      <group position={[0, 2.35, -3.29]}>
         <mesh castShadow>
           <boxGeometry args={[2.32, 1.46, 0.05]} />
           <meshStandardMaterial color="#593c28" roughness={0.65} />
@@ -416,32 +474,37 @@ export function CafeScene({ active = true }: { active?: boolean }) {
         </mesh>
       </group>
 
-      {/* Floating walnut back shelf + coffee jars & plants */}
-      <mesh position={[0, 1.42, -2.72]} castShadow receiveShadow>
+      {/* Floating walnut back shelf + coffee jars */}
+      <mesh position={[0, 1.42, -3.12]} castShadow receiveShadow>
         <boxGeometry args={[3.4, 0.05, 0.34]} />
         <meshStandardMaterial color="#6a462c" roughness={0.6} />
       </mesh>
       {[-1.1, -0.65, -0.25, 0.35, 0.8, 1.2].map((x, idx) => (
-        <mesh key={idx} position={[x, 1.57, -2.72]} castShadow>
+        <mesh key={idx} position={[x, 1.57, -3.12]} castShadow>
           <cylinderGeometry args={[0.075, 0.075, 0.24, 16]} />
           <meshStandardMaterial
             color={idx % 2 === 0 ? "#c89b6e" : "#4b382c"}
-            roughness={0.28}
-            metalness={0.1}
+            roughness={0.34}
+            metalness={0.08}
           />
         </mesh>
       ))}
 
       {/* Artisan fluted walnut & Carrara marble espresso counter */}
-      <group position={[0, 0, -1.85]}>
+      <group position={[0, 0, -2.25]}>
         <mesh position={[0, 0.5, 0]} castShadow receiveShadow>
           <boxGeometry args={[3.9, 1.0, 0.72]} />
           <meshStandardMaterial color="#68452c" roughness={0.7} />
         </mesh>
+        {/* Brass kick-plate */}
+        <mesh position={[0, 0.04, 0.365]}>
+          <boxGeometry args={[3.92, 0.08, 0.02]} />
+          <meshStandardMaterial color="#8f7248" metalness={0.65} roughness={0.35} />
+        </mesh>
         {/* Fluted wooden slats along front apron */}
         {Array.from({ length: 24 }, (_, i) => -1.84 + i * 0.16).map((x, i) => (
-          <mesh key={i} position={[x, 0.5, 0.37]} castShadow>
-            <boxGeometry args={[0.06, 0.96, 0.03]} />
+          <mesh key={i} position={[x, 0.52, 0.37]} castShadow>
+            <boxGeometry args={[0.06, 0.92, 0.03]} />
             <meshStandardMaterial color="#83593a" roughness={0.65} />
           </mesh>
         ))}
@@ -467,6 +530,13 @@ export function CafeScene({ active = true }: { active?: boolean }) {
             </mesh>
           ))}
         </group>
+        {/* Brass pour-over kettle & ceramic cups */}
+        <group position={[0.15, 1.07, 0.05]}>
+          <mesh position={[0, 0.08, 0]} castShadow>
+            <cylinderGeometry args={[0.055, 0.075, 0.16, 16]} />
+            <meshStandardMaterial color="#b98b4e" metalness={0.75} roughness={0.26} />
+          </mesh>
+        </group>
         {/* Golden pastries under glass cloche dome */}
         <group position={[0.85, 1.07, 0.08]}>
           <mesh position={[0, 0.02, 0]}>
@@ -486,7 +556,7 @@ export function CafeScene({ active = true }: { active?: boolean }) {
 
       {/* Warm brass & opal-glass globe pendant lamps */}
       {[-1.15, 0, 1.15].map((x) => (
-        <group key={x} position={[x, 2.8, -1.7]}>
+        <group key={x} position={[x, 2.8, -2.1]}>
           <mesh position={[0, 0.5, 0]}>
             <cylinderGeometry args={[0.01, 0.01, 1.0, 8]} />
             <meshStandardMaterial color="#2a2420" />
@@ -503,9 +573,9 @@ export function CafeScene({ active = true }: { active?: boolean }) {
         </group>
       ))}
 
-      {/* Marble bistro tables + dark walnut stools on left & right (leaving center clear) */}
+      {/* Marble bistro tables + grounded dark walnut & brass cafe stools on left & right (leaving center clear) */}
       {[-1.95, 1.95].map((tx) => (
-        <group key={tx} position={[tx, 0, -0.25]}>
+        <group key={tx} position={[tx, 0, -0.65]}>
           <mesh position={[0, 0.02, 0]} receiveShadow>
             <cylinderGeometry args={[0.24, 0.26, 0.04, 20]} />
             <meshStandardMaterial color="#2f2a27" metalness={0.5} roughness={0.4} />
@@ -522,6 +592,21 @@ export function CafeScene({ active = true }: { active?: boolean }) {
             <cylinderGeometry args={[0.045, 0.038, 0.1, 14]} />
             <meshStandardMaterial color="#f9f3eb" roughness={0.25} />
           </mesh>
+          {/* Paired cafe stool tucked cleanly outside the table */}
+          <group position={[tx < 0 ? -0.48 : 0.48, 0, 0.1]}>
+            <mesh position={[0, 0.02, 0]} receiveShadow>
+              <cylinderGeometry args={[0.15, 0.17, 0.03, 18]} />
+              <meshStandardMaterial color="#2a2523" metalness={0.45} roughness={0.45} />
+            </mesh>
+            <mesh position={[0, 0.25, 0]} castShadow>
+              <cylinderGeometry args={[0.026, 0.03, 0.45, 12]} />
+              <meshStandardMaterial color="#2a2523" metalness={0.45} roughness={0.45} />
+            </mesh>
+            <mesh position={[0, 0.49, 0]} castShadow receiveShadow>
+              <cylinderGeometry args={[0.17, 0.16, 0.045, 22]} />
+              <meshStandardMaterial map={assets.wood.map} color="#6b442a" roughness={0.58} />
+            </mesh>
+          </group>
         </group>
       ))}
     </group>
@@ -661,51 +746,52 @@ export function GardenScene({ rainy, animate = true, active = true }: { rainy: b
   const assets = useMemo(() => getGardenAssets(rainy), [rainy]);
 
   return (
-    <group position={[0, -0.02, 0]}>
-      {/* Textured lush meadow lawn */}
-      <mesh rotation-x={-Math.PI / 2} position={[0, 0, -1]} receiveShadow>
+    <group position={[0, 0, 0]}>
+      {/* Textured lush meadow lawn seated softly below pathway flagstones */}
+      <mesh rotation-x={-Math.PI / 2} position={[0, -0.015, -1]} receiveShadow>
         <circleGeometry args={[14, 64]} />
         <meshStandardMaterial
           map={assets.lawn.map}
           bumpMap={assets.lawn.bump}
           bumpScale={0.03}
-          roughness={rainy ? 0.35 : 0.92}
-          metalness={rainy ? 0.15 : 0}
+          roughness={rainy ? 0.38 : 0.92}
+          metalness={rainy ? 0.12 : 0}
         />
       </mesh>
 
       {/* Swaying 3D grass blades (paused when offscreen or motion reduced) */}
       <GrassTufts rainy={rainy} animate={animate && active} />
 
-      {/* Natural slate flagstone courtyard path (glistening when rainy) */}
+      {/* Natural slate flagstone courtyard stones flush at y = 0.000 */}
       {[
-        [0, 0.012, 0.15, 0.62, 0.48, 0.1],
-        [-0.22, 0.012, -0.68, 0.48, 0.38, -0.2],
-        [0.18, 0.012, -1.42, 0.5, 0.36, 0.3],
-        [-0.12, 0.012, -2.15, 0.45, 0.35, -0.1],
+        [-0.36, -0.009, -0.45, 0.78, 0.56, 0.12],
+        [0.32, -0.009, -0.56, 0.62, 0.48, -0.16],
+        [-0.14, -0.009, 0.25, 0.52, 0.40, 0.18],
+        [-0.22, -0.009, -1.25, 0.48, 0.38, -0.2],
+        [0.18, -0.009, -1.92, 0.5, 0.36, 0.26],
       ].map(([x, y, z, rx, rz, rot], i) => (
         <mesh key={i} position={[x, y, z]} rotation-y={rot} scale={[rx, 1, rz]} receiveShadow>
-          <cylinderGeometry args={[1, 1.04, 0.03, 9]} />
+          <cylinderGeometry args={[1, 1.04, 0.018, 11]} />
           <meshStandardMaterial
             map={assets.stone.map}
             bumpMap={assets.stone.bump}
             bumpScale={0.018}
-            roughness={rainy ? 0.14 : 0.85}
-            metalness={rainy ? 0.25 : 0.02}
+            roughness={rainy ? 0.16 : 0.86}
+            metalness={rainy ? 0.2 : 0.02}
           />
         </mesh>
       ))}
 
-      {/* Rain puddles glistening on stone path when rainy */}
+      {/* Rain puddles glistening cleanly beside (never underneath) Boss's standing path */}
       {rainy &&
         [
-          [0.35, 0.016, 0.5, 0.45],
-          [-0.55, 0.016, -0.35, 0.38],
-          [0.45, 0.016, -1.7, 0.5],
+          [-0.95, -0.005, 0.34, 0.4],
+          [-1.12, -0.005, -0.82, 0.35],
+          [1.15, -0.005, -1.25, 0.44],
         ].map(([x, y, z, r], i) => (
           <mesh key={i} rotation-x={-Math.PI / 2} position={[x, y, z]} receiveShadow>
             <circleGeometry args={[r, 24]} />
-            <meshStandardMaterial color="#8fa5ba" roughness={0.05} metalness={0.45} transparent opacity={0.7} />
+            <meshStandardMaterial color="#6f8da8" roughness={0.05} metalness={0.5} transparent opacity={0.72} />
           </mesh>
         ))}
 
@@ -805,11 +891,11 @@ export function EnvironmentScene({ environment, animate = true }: { environment:
         <group visible={showRoom}>
           {showRoom && (
             <>
-              <pointLight position={[0.15, 3.0, -1.0]} intensity={2.2} distance={10} color="#fff1dc" />
-              <pointLight position={[0.0, 2.2, 1.8]} intensity={1.4} distance={9} color="#fff7ec" />
+              <pointLight position={[0.42, 3.0, -1.0]} intensity={2.2} distance={10} color="#fff1dc" />
+              <pointLight position={[-0.6, 2.2, 1.8]} intensity={1.45} distance={9} color="#fff7ec" />
             </>
           )}
-          <GlbEnvironment url="/assets/environments/room.glb" targetSize={null} position={[0.15, -0.02, -1.75]} />
+          <GlbEnvironment url="/assets/environments/room.glb" targetSize={null} position={[0.42, -0.01, -1.75]} />
         </group>
       )}
       {(visited.has("cafe") || showCafe) && (

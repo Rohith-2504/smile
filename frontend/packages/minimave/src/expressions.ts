@@ -8,9 +8,9 @@ export const MORPHS = [
 ] as const;
 
 export const EXPRESSIONS: Record<string, Record<string, number>> = {
-  neutral: {},
-  // default companion face: a natural, subtle smile
-  friendly: { smile: 0.32, cheekRaise: 0.12, eyeSquint: 0.06, browUp: 0.05 },
+  neutral: { smile: 0.08, eyeSquint: 0.06 },
+  // default companion face: a natural, subtle smile with relaxed eyelids (no wide stare)
+  friendly: { smile: 0.34, cheekRaise: 0.14, eyeSquint: 0.10, browUp: 0.03 },
   happy: { smile: 0.8, eyeSquint: 0.25, browUp: 0.2 },
   gentle_smile: { smile: 0.55, eyeSquint: 0.12 },
   big_smile: { smileOpen: 0.85, eyeSquint: 0.35, browUp: 0.25 },

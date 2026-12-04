@@ -5,6 +5,7 @@ import { useExperience } from "../lib/experience";
 import { Drawer, Reveal } from "../ui/Chrome";
 import { CollectionBrowser } from "../ui/CollectionBrowser";
 import { Icon } from "../ui/Icon";
+import { PillTabs } from "../ui/Primitives";
 import {
   CatchMaveGame,
   DetectiveMaveGame,
@@ -91,32 +92,19 @@ export function Play({ hash }: { hash: string }) {
         ))}
       </div>
 
-      <section className="band" style={{ marginTop: 28 }}>
-        <div style={{ maxWidth: 420, margin: "0 auto" }}>
+      <section className="band band-spaced">
+        <div className="play-stage-wrap">
           <Stage framing="upper" environment={environment} onPart={(p) => controller && reactToPart(p, instance, (c) => controller.playAnimation(c))} />
         </div>
       </section>
 
-      <section className="band" style={{ marginTop: 28 }}>
-        <div className="stack" style={{ gap: 14 }}>
+      <section className="band band-spaced">
+        <div className="stack">
           <div>
             <p className="eyebrow">Explore Arcade Vault</p>
-            <h2 className="h2" style={{ margin: "4px 0 0" }}>Browse Full Game Collections</h2>
+            <h2 className="h2">Browse Full Game Collections</h2>
           </div>
-          <div className="chips" role="tablist" aria-label="Arcade collections">
-            {ARCHIVES.map((a) => (
-              <button
-                key={a.id}
-                type="button"
-                role="tab"
-                aria-selected={archiveCol === a.id}
-                className={archiveCol === a.id ? "chip on" : "chip"}
-                onClick={() => setArchiveCol(a.id)}
-              >
-                {a.label}
-              </button>
-            ))}
-          </div>
+          <PillTabs value={archiveCol} onChange={setArchiveCol} options={ARCHIVES} label="Arcade collections" />
           <CollectionBrowser collection={archiveCol} initialLimit={9} />
         </div>
       </section>

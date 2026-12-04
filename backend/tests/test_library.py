@@ -22,6 +22,9 @@ MINIMUMS = {
     "expressions_moods": 100,
     "character_actions": 100,
     "environments_themes": 100,
+    "dance_routines": 100,
+    "singing_performances": 100,
+    "playful_reactions": 100,
 }
 
 
@@ -47,10 +50,16 @@ def test_library_pagination_filtering_search_and_random(env):
     assert p1["total"] >= 100
     assert p1["pages"] >= 10
 
-    # Category filter & search
-    filtered = c.get("/api/library/outfits?category=cozy&limit=12").json()
-    assert filtered["total"] > 0
-    assert all(x["category"] == "cozy" for x in filtered["items"])
+    # Category filter & search across all 14 wardrobe categories
+    filtered = c.get("/api/library/outfits?category=smart_casual&limit=12").json()
+    cat_ids = {x["id"] for x in filtered["categories"]}
+    assert {
+        "signature_casual", "everyday_casual", "smart_casual", "streetwear",
+        "college", "office", "traditional_indian", "festive", "sporty",
+        "travel", "winter", "homewear", "vacation", "formal",
+    } <= cat_ids
+    assert filtered["total"] >= 8
+    assert all(x["category"] == "smart_casual" for x in filtered["items"])
 
     searched = c.get("/api/library/quizzes?q=piano").json()
     assert searched["total"] >= 1

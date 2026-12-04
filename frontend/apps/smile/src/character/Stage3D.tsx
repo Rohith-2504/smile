@@ -1,31 +1,112 @@
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { useEffect, useRef, useState, type MutableRefObject } from "react";
-import { Box3, Color, DirectionalLight, Fog, HemisphereLight, PMREMGenerator, PerspectiveCamera, Plane, Raycaster, Vector2, Vector3, type Bone } from "three";
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import {
+  Box3,
+  CanvasTexture,
+  Color,
+  DirectionalLight,
+  Fog,
+  HemisphereLight,
+  PMREMGenerator,
+  PerspectiveCamera,
+  Plane,
+  Raycaster,
+  Vector2,
+  Vector3,
+  type Bone,
+  type Mesh,
+  type MeshBasicMaterial,
+} from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { FOV, fitFrame, measureClipBounds, measurePads, regionBox, type CharacterInstance, type Pads, type Region } from "@smile/character-engine";
+import {
+  ENVIRONMENT_STAGING,
+  FOV,
+  characterForward,
+  fitFrame,
+  measureClipBounds,
+  measurePads,
+  regionBox,
+  resolveEnvironmentPlacement,
+  type CharacterInstance,
+  type Pads,
+  type Region,
+} from "@smile/character-engine";
 import { track } from "../lib/analytics";
+import { useSmileStore, type RenderQuality } from "../lib/store";
 import { Portrait, type Framing, type Part, type StageEnv } from "./Stage";
-import { EnvironmentScene } from "./environments";
+import { disposeEnvironmentCaches, EnvironmentScene } from "./environments";
 
-/** The 3D part of the stage (three.js + R3F). Loaded on demand, only when Maverick can actually be shown. */
+/** The 3D part of the stage (three.js + R3F). Loaded on demand, only when Boss can actually be shown. */
 const DEG = Math.PI / 180;
 
 interface Look {
   point: Vector3 | null;
 }
 
-function Character({ instance, look, onPart }: { instance: CharacterInstance; look: MutableRefObject<Look>; onPart?: (p: Part) => void }) {
+function createContactShadowTexture(): CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 4, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, "rgba(28, 22, 18, 0.52)");
+  grad.addColorStop(0.42, "rgba(34, 27, 22, 0.24)");
+  grad.addColorStop(0.78, "rgba(38, 30, 24, 0.06)");
+  grad.addColorStop(1, "rgba(38, 30, 24, 0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function Character({
+  instance,
+  environment,
+  look,
+  onPart,
+}: {
+  instance: CharacterInstance;
+  environment: StageEnv;
+  look: MutableRefObject<Look>;
+  onPart?: (p: Part) => void;
+}) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
   const last = useRef(0);
+  const shadowMesh = useRef<Mesh>(null);
+  const shadowTex = useMemo(() => createContactShadowTexture(), []);
+  const placement = useMemo(() => resolveEnvironmentPlacement(environment), [environment]);
+  const targetPos = useRef(new Vector3(...placement.position));
+  const targetYaw = useRef(placement.yaw);
+  const firstPlace = useRef(true);
   const bones = useRef<{ head?: Bone; hands: Bone[] }>({ hands: [] });
+
+  useEffect(() => () => shadowTex?.dispose(), [shadowTex]);
   useEffect(() => instance.attachRenderer(gl), [gl, instance]);
+
+  // Environment-aware staging & ambient default stance sync (never overrides an active song/moment)
+  useEffect(() => {
+    targetPos.current.set(...placement.position);
+    targetYaw.current = placement.yaw;
+    if (firstPlace.current) {
+      firstPlace.current = false;
+      instance.stage.position.copy(targetPos.current);
+      instance.stage.rotation.y = targetYaw.current;
+    }
+    const spec = ENVIRONMENT_STAGING[environment];
+    if (!instance.moment) instance.setAmbientPose(spec.defaultPose);
+  }, [environment, placement, instance]);
+
   useEffect(() => {
     const pmrem = new PMREMGenerator(gl);
     const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = env;
-    scene.environmentIntensity = 0.5;
+    scene.environmentIntensity = 0.52;
     const b: { head?: Bone; hands: Bone[] } = { hands: [] };
     instance.root.traverse((o) => {
       if (!(o as Bone).isBone) return;
@@ -39,15 +120,33 @@ function Character({ instance, look, onPart }: { instance: CharacterInstance; lo
       pmrem.dispose();
     };
   }, [gl, scene, instance]);
-  useFrame((_, dt) => {
-    instance.setLookTarget(look.current.point ?? camera.position); // he looks at the visitor, or toward the pointer
-    instance.update(Math.min(dt, 0.1));
+
+  useFrame((_, rawDt) => {
+    const dt = Math.min(rawDt, 0.1);
+    const k = 1 - Math.exp(-dt * 7);
+    instance.stage.position.lerp(targetPos.current, k);
+    let dy = targetYaw.current - instance.stage.rotation.y;
+    while (dy > Math.PI) dy -= Math.PI * 2;
+    while (dy < -Math.PI) dy += Math.PI * 2;
+    instance.stage.rotation.y += dy * k;
+
+    if (shadowMesh.current) {
+      shadowMesh.current.position.set(instance.stage.position.x, placement.floorY + 0.002, instance.stage.position.z);
+      const lift = Math.max(0, instance.root.position.y);
+      const scale = 1 + lift * 1.4;
+      shadowMesh.current.scale.set(0.68 * scale, 0.54 * scale, 1);
+      const mat = shadowMesh.current.material as MeshBasicMaterial;
+      mat.opacity = Math.max(0.18, 0.56 - lift * 0.9);
+    }
+
+    instance.setLookTarget(look.current.point ?? camera.position);
+    instance.update(dt);
   });
 
   const click = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
     const now = performance.now();
-    if (!onPart || now - last.current < 1200) return; // no button-mashing animations
+    if (!onPart || now - last.current < 1200) return;
     last.current = now;
     const p = e.point;
     const v = new Vector3();
@@ -56,14 +155,40 @@ function Character({ instance, look, onPart }: { instance: CharacterInstance; lo
     if (bones.current.hands.some((h) => h.getWorldPosition(v).distanceTo(p) < 0.17)) return onPart("hand");
     onPart("outfit");
   };
-  return <primitive object={instance.stage} onClick={click} />;
+
+  return (
+    <>
+      <primitive object={instance.stage} onClick={click} />
+      {shadowTex && (
+        <mesh ref={shadowMesh} rotation-x={-Math.PI / 2} position={[placement.position[0], placement.floorY + 0.002, placement.position[2]]} renderOrder={0}>
+          <planeGeometry args={[1, 1]} />
+          <meshBasicMaterial map={shadowTex} transparent depthWrite={false} opacity={0.56} />
+        </mesh>
+      )}
+    </>
+  );
 }
 
-/** Fits the camera to Maverick's real (animated) bounds for the current canvas size. No zoom, no cropping. */
-function Framer({ instance, framing }: { instance: CharacterInstance; framing: Framing }) {
+/**
+ * Fits the camera to Boss's real live-staged & animated bounds in the active environment,
+ * smoothly adapting azimuth/elevation/margins for desktop, tablet, and mobile viewports.
+ */
+function Framer({ instance, framing, environment }: { instance: CharacterInstance; framing: Framing; environment: StageEnv }) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const size = useThree((s) => s.size);
-  const st = useRef({ bones: [] as Bone[], pads: null as Pads | null, clips: new Map<string, Box3>(), box: new Box3(), smooth: new Box3(), dist: 4, target: new Vector3(0, 0.9, 0), first: true });
+  const st = useRef({
+    bones: [] as Bone[],
+    pads: null as Pads | null,
+    clips: new Map<string, Box3>(),
+    clipOrigin: new Vector3(),
+    box: new Box3(),
+    smooth: new Box3(),
+    dist: 4,
+    target: new Vector3(0, 0.9, 0),
+    first: true,
+    dir: new Vector3(0, 0, 1),
+  });
+
   useEffect(() => {
     const s = st.current;
     s.bones = [];
@@ -73,63 +198,94 @@ function Framer({ instance, framing }: { instance: CharacterInstance; framing: F
     s.pads = null;
     s.first = true;
   }, [instance]);
+
   useEffect(() => {
     st.current.smooth.makeEmpty();
   }, [framing]);
+
   useEffect(() => {
     if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__stage = { camera, st: st.current };
   }, [camera]);
+
   useFrame((_, rawDt) => {
     const s = st.current;
     const dt = Math.min(rawDt, 0.1);
-    // the canvas can be 0×0 on its first frame (layout still settling): never solve a camera from that
     if (size.width < 2 || size.height < 2) return;
     if (!s.pads || !Number.isFinite(s.pads.top) || !Number.isFinite(s.pads.bottom)) {
+      s.clipOrigin.copy(instance.stage.position);
       s.pads = measurePads(instance.root, s.bones);
       s.clips = measureClipBounds(instance, s.bones, s.pads);
     }
+
     const region: Region = framing === "upper" ? "toWaist" : "all";
     regionBox(instance.root, s.bones, s.pads, region, s.box);
     const cb = region === "all" ? s.clips.get(instance.animation.current) : undefined;
-    if (cb) s.box.union(cb);
+    if (cb) {
+      // Shift measured clip bounds by delta from measurement origin so camera tracks environment moves cleanly
+      const delta = instance.stage.position.clone().sub(s.clipOrigin);
+      s.box.union(cb.clone().translate(delta));
+    }
+
     if (s.smooth.isEmpty()) s.smooth.copy(s.box);
     else {
-      const a = s.smooth, b = s.box, grow = 1 - Math.exp(-dt * 12), shrink = 1 - Math.exp(-dt * 1.2);
-      a.min.set(a.min.x + (b.min.x - a.min.x) * (b.min.x < a.min.x ? grow : shrink), a.min.y + (b.min.y - a.min.y) * (b.min.y < a.min.y ? grow : shrink), a.min.z + (b.min.z - a.min.z) * (b.min.z < a.min.z ? grow : shrink));
-      a.max.set(a.max.x + (b.max.x - a.max.x) * (b.max.x > a.max.x ? grow : shrink), a.max.y + (b.max.y - a.max.y) * (b.max.y > a.max.y ? grow : shrink), a.max.z + (b.max.z - a.max.z) * (b.max.z > a.max.z ? grow : shrink));
+      const a = s.smooth;
+      const b = s.box;
+      const grow = 1 - Math.exp(-dt * 10);
+      const shrink = 1 - Math.exp(-dt * 3);
+      a.min.set(
+        a.min.x + (b.min.x - a.min.x) * (b.min.x < a.min.x ? grow : shrink),
+        a.min.y + (b.min.y - a.min.y) * (b.min.y < a.min.y ? grow : shrink),
+        a.min.z + (b.min.z - a.min.z) * (b.min.z < a.min.z ? grow : shrink),
+      );
+      a.max.set(
+        a.max.x + (b.max.x - a.max.x) * (b.max.x > a.max.x ? grow : shrink),
+        a.max.y + (b.max.y - a.max.y) * (b.max.y > a.max.y ? grow : shrink),
+        a.max.z + (b.max.z - a.max.z) * (b.max.z > a.max.z ? grow : shrink),
+      );
     }
-    const az = 8 * DEG, el = 4 * DEG;
-    const dir = new Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+
+    const camSpec = ENVIRONMENT_STAGING[environment].camera;
+    const az = (framing === "upper" ? camSpec.upperAzimuthDeg : camSpec.azimuthDeg) * DEG;
+    const el = (framing === "upper" ? camSpec.upperElevationDeg : camSpec.elevationDeg) * DEG;
+    const wantDir = new Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).normalize();
+    if (s.first) s.dir.copy(wantDir);
+    else s.dir.lerp(wantDir, 1 - Math.exp(-dt * 5)).normalize();
+
     if (!Number.isFinite(s.smooth.min.y) || !Number.isFinite(s.smooth.max.y)) {
       s.smooth.makeEmpty();
       return;
     }
+
     const aspect = size.width / Math.max(1, size.height);
-    const margin = framing === "upper" ? 0.08 : aspect < 0.85 ? 0.25 : 0.22;
-    const fit = fitFrame(s.smooth, dir, aspect, margin);
+    const margin = framing === "upper" ? camSpec.upperMargin : aspect < 0.85 ? camSpec.mobileMargin : camSpec.desktopMargin;
+    const fit = fitFrame(s.smooth, s.dir, aspect, margin);
     if (!Number.isFinite(fit.dist) || !Number.isFinite(fit.center.y)) return;
-    const k = s.first ? 1 : 1 - Math.exp(-dt * 4);
+    const k = s.first ? 1 : 1 - Math.exp(-dt * 4.5);
     s.dist += (fit.dist - s.dist) * k;
     s.target.lerp(fit.center, k);
     s.first = false;
-    camera.position.copy(s.target).addScaledVector(dir, s.dist);
+    camera.position.copy(s.target).addScaledVector(s.dir, s.dist);
     camera.lookAt(s.target);
   });
   return null;
 }
 
-/** Pointer → a point in front of Maverick for his eyes and head to follow (pointer devices only). */
-function PointerLook({ look, enabled }: { look: MutableRefObject<Look>; enabled: boolean }) {
+/** Pointer → a point cleanly in front of Boss's staged facing position for eye/head tracking. */
+function PointerLook({ instance, look, enabled }: { instance: CharacterInstance; look: MutableRefObject<Look>; enabled: boolean }) {
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
   useEffect(() => {
     const el = gl.domElement;
     const ray = new Raycaster();
-    const plane = new Plane(new Vector3(0, 0, 1), -0.45); // z = 0.45 m, just in front of his face
+    const plane = new Plane();
     const ndc = new Vector2();
     const hit = new Vector3();
+    const targetPt = new Vector3();
     const move = (e: PointerEvent) => {
       if (!enabled || e.pointerType === "touch") return;
+      const fwd = characterForward(instance.stage.rotation.y);
+      targetPt.copy(instance.stage.position).addScaledVector(fwd, 0.45);
+      plane.setFromNormalAndCoplanarPoint(fwd, targetPt);
       const r = el.getBoundingClientRect();
       ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
@@ -143,20 +299,19 @@ function PointerLook({ look, enabled }: { look: MutableRefObject<Look>; enabled:
       el.removeEventListener("pointerleave", leave);
       look.current.point = null;
     };
-  }, [camera, gl, enabled, look]);
+  }, [instance, camera, gl, enabled, look]);
   return null;
 }
 
-
 const ATMOS: Record<StageEnv, { hemiTop: Color; hemiBot: Color; hemiInt: number; keyCol: Color; keyInt: number; fogCol: Color; fogNear: number; fogFar: number }> = {
-  room: { hemiTop: new Color("#fff6ec"), hemiBot: new Color("#e4d9ee"), hemiInt: 0.68, keyCol: new Color("#fff0dd"), keyInt: 1.4, fogCol: new Color("#f6ece0"), fogNear: 12, fogFar: 28 },
-  cafe: { hemiTop: new Color("#ffe8ce"), hemiBot: new Color("#9f7c5d"), hemiInt: 0.66, keyCol: new Color("#ffe2be"), keyInt: 1.35, fogCol: new Color("#ead8c3"), fogNear: 6, fogFar: 17 },
-  garden: { hemiTop: new Color("#d8ecff"), hemiBot: new Color("#5c7d48"), hemiInt: 0.78, keyCol: new Color("#fff5de"), keyInt: 1.55, fogCol: new Color("#dce8d6"), fogNear: 7, fogFar: 19 },
-  rainy: { hemiTop: new Color("#b7cde0"), hemiBot: new Color("#4d6152"), hemiInt: 0.72, keyCol: new Color("#cfe0f2"), keyInt: 0.95, fogCol: new Color("#9ab0c4"), fogNear: 4.5, fogFar: 14 },
+  room: { hemiTop: new Color("#fff6ec"), hemiBot: new Color("#e4d9ee"), hemiInt: 0.68, keyCol: new Color("#fff0dd"), keyInt: 1.45, fogCol: new Color("#f6ece0"), fogNear: 12, fogFar: 28 },
+  cafe: { hemiTop: new Color("#ffe8ce"), hemiBot: new Color("#9f7c5d"), hemiInt: 0.68, keyCol: new Color("#ffe2be"), keyInt: 1.4, fogCol: new Color("#ead8c3"), fogNear: 7, fogFar: 18 },
+  garden: { hemiTop: new Color("#d8ecff"), hemiBot: new Color("#5c7d48"), hemiInt: 0.78, keyCol: new Color("#fff5de"), keyInt: 1.55, fogCol: new Color("#dce8d6"), fogNear: 8, fogFar: 21 },
+  rainy: { hemiTop: new Color("#b7cde0"), hemiBot: new Color("#4d6152"), hemiInt: 0.72, keyCol: new Color("#cfe0f2"), keyInt: 0.98, fogCol: new Color("#9ab0c4"), fogNear: 5, fogFar: 15 },
 };
 
 /** Smoothly interpolates scene hemisphere light, directional key light, and depth fog across environment switches. */
-function SmoothAtmosphere({ environment }: { environment: StageEnv }) {
+function SmoothAtmosphere({ environment, quality }: { environment: StageEnv; quality: RenderQuality }) {
   const scene = useThree((s) => s.scene);
   const hemi = useRef<HemisphereLight>(null);
   const key = useRef<DirectionalLight>(null);
@@ -187,22 +342,24 @@ function SmoothAtmosphere({ environment }: { environment: StageEnv }) {
     fog.current.far += (target.fogFar - fog.current.far) * k;
   });
 
+  const shadowRes = quality === "lite" ? 512 : quality === "balanced" ? 1024 : 2048;
+
   return (
     <>
       <hemisphereLight ref={hemi} args={["#fff6ec", "#e4d9ee", 0.68]} />
       <directionalLight
         ref={key}
-        position={[2, 4, 3.4]}
-        intensity={1.4}
+        position={[2.2, 4.2, 3.2]}
+        intensity={1.45}
         color="#fff0dd"
         castShadow
-        shadow-mapSize={[1024, 1024]}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.02}
-        shadow-camera-left={-1.6}
-        shadow-camera-right={1.6}
-        shadow-camera-top={2.2}
-        shadow-camera-bottom={-1.2}
+        shadow-mapSize={[shadowRes, shadowRes]}
+        shadow-bias={-0.00025}
+        shadow-normalBias={0.018}
+        shadow-camera-left={-2.6}
+        shadow-camera-right={2.6}
+        shadow-camera-top={2.8}
+        shadow-camera-bottom={-2.0}
       />
     </>
   );
@@ -229,7 +386,8 @@ export default function Stage3D({
   const [visible, setVisible] = useState(() => (typeof document === "undefined" ? true : document.visibilityState === "visible"));
   const [contextLost, setContextLost] = useState(false);
   const cleanupRef = useRef<(() => void) | null>(null);
-  const isTouchDevice = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)")?.matches;
+  const stageOnScreen = useSmileStore((s) => s.stageOnScreen);
+  const quality = useSmileStore((s) => s.quality);
 
   useEffect(() => {
     const onVis = () => setVisible(document.visibilityState === "visible");
@@ -253,44 +411,47 @@ export default function Stage3D({
     );
   }
 
+  const dprRange: [number, number] = quality === "lite" ? [1, 1.15] : quality === "balanced" ? [1, 1.35] : [1, 1.75];
+
   return (
-        <Canvas
-          shadows
-          frameloop={visible && active ? "always" : "never"}
-          dpr={isTouchDevice ? [1, 1.35] : [1, 1.65]}
-          gl={{ alpha: true, antialias: true, powerPreference: "default" }}
-          camera={{ fov: FOV, near: 0.05, far: 60, position: [0.5, 1, 4.2] }}
-          onCreated={({ gl: r }) => {
-            const el = r.domElement;
-            const onLost = (e: Event) => {
-              e.preventDefault();
-              if (el.isConnected) {
-                track("render_error", { kind: "context_lost" });
-                setContextLost(true);
-              }
-            };
-            const onRestored = () => setContextLost(false);
-            el.addEventListener("webglcontextlost", onLost);
-            el.addEventListener("webglcontextrestored", onRestored);
-            cleanupRef.current?.();
-            cleanupRef.current = () => {
-              el.removeEventListener("webglcontextlost", onLost);
-              el.removeEventListener("webglcontextrestored", onRestored);
-            };
-          }}
-          aria-label="Boss, an animated 3D character. Click his head, hands or outfit for a reaction."
-        >
-          <SmoothAtmosphere environment={environment} />
-          <directionalLight position={[-3, 2, 1]} intensity={0.3} color="#e6dcff" />
-          <directionalLight position={[0, 3, -4]} intensity={0.8} color="#ffe3ea" />
-          <mesh rotation-x={-Math.PI / 2} position-y={0.001} receiveShadow>
-            <circleGeometry args={[1.6, 48]} />
-            <shadowMaterial opacity={0.16} />
-          </mesh>
-          <EnvironmentScene environment={environment} animate={envAnimate && active} />
-          <Character instance={instance} look={look} onPart={onPart} />
-          <Framer instance={instance} framing={framing} />
-          <PointerLook look={look} enabled={lookEnabled} />
-        </Canvas>
+    <Canvas
+      shadows
+      frameloop={visible && active && stageOnScreen ? "always" : "never"}
+      dpr={dprRange}
+      gl={{ alpha: true, antialias: quality !== "lite", powerPreference: "default" }}
+      camera={{ fov: FOV, near: 0.05, far: 60, position: [0.5, 1, 4.2] }}
+      onCreated={({ gl: r }) => {
+        const el = r.domElement;
+        const onLost = (e: Event) => {
+          e.preventDefault();
+          disposeEnvironmentCaches();
+          if (el.isConnected) {
+            track("render_error", { kind: "context_lost" });
+            setContextLost(true);
+          }
+        };
+        const onRestored = () => setContextLost(false);
+        el.addEventListener("webglcontextlost", onLost);
+        el.addEventListener("webglcontextrestored", onRestored);
+        cleanupRef.current?.();
+        cleanupRef.current = () => {
+          el.removeEventListener("webglcontextlost", onLost);
+          el.removeEventListener("webglcontextrestored", onRestored);
+        };
+      }}
+      aria-label="Boss, an animated 3D character. Click his head, hands or outfit for a reaction."
+    >
+      <SmoothAtmosphere environment={environment} quality={quality} />
+      <directionalLight position={[-3, 2.2, 1]} intensity={0.32} color="#e6dcff" />
+      <directionalLight position={[0, 3, -4]} intensity={0.78} color="#ffe3ea" />
+      <mesh rotation-x={-Math.PI / 2} position-y={0.001} receiveShadow>
+        <circleGeometry args={[3.2, 48]} />
+        <shadowMaterial opacity={0.14} />
+      </mesh>
+      <EnvironmentScene environment={environment} animate={envAnimate && active} />
+      <Character instance={instance} environment={environment} look={look} onPart={onPart} />
+      <Framer instance={instance} framing={framing} environment={environment} />
+      <PointerLook instance={instance} look={look} enabled={lookEnabled} />
+    </Canvas>
   );
 }

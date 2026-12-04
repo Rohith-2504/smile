@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { SONGS } from "@smile/character-engine";
+import { SONGS, type OutfitStyleSpec } from "@smile/character-engine";
 import { useMave } from "../character/MaveProvider";
 import { useExperience } from "../lib/experience";
 import { useSite } from "../lib/site";
@@ -11,6 +11,7 @@ import { MAVE_TABS, navigate, type MaveTab } from "../lib/router";
 import { useAsync } from "../ui/Chrome";
 import { CollectionBrowser } from "../ui/CollectionBrowser";
 import { Icon } from "../ui/Icon";
+import { PillTabs } from "../ui/Primitives";
 import { ChatPanel } from "./ChatPanel";
 
 const TAB_LABEL: Record<MaveTab, string> = { chat: "Chat", wardrobe: "Wardrobe", expressions: "Expressions", animations: "Animations", activities: "Activities", bike: "Bike" };
@@ -101,11 +102,24 @@ export function MiniMave({ tab, query }: { tab: MaveTab; query: URLSearchParams 
   );
 }
 
+const CATEGORY_STYLE_PRESETS: Record<string, OutfitStyleSpec> = {
+  signature: { id: "signature", shirtTint: "#d8bf98", jeansTint: "#9eb8d6", shoesTint: "#f1eee8", weave: "oxford", pattern: "solid" },
+  everyday_casual: { id: "everyday_casual", shirtTint: "#c7d8c6", jeansTint: "#586675", shoesTint: "#f3efe6", weave: "oxford", pattern: "solid" },
+  smart_casual: { id: "smart_casual", shirtTint: "#f5f1e8", jeansTint: "#2d323b", shoesTint: "#f4f2ee", weave: "oxford", pattern: "solid" },
+  college: { id: "college", shirtTint: "#b9736b", jeansTint: "#6482a6", shoesTint: "#f5f2eb", weave: "oxford", pattern: "microcheck" },
+  office: { id: "office", shirtTint: "#e8eff7", jeansTint: "#2d3b52", shoesTint: "#edeae3", weave: "oxford", pattern: "solid" },
+  travel: { id: "travel", shirtTint: "#d6be9c", jeansTint: "#50647c", shoesTint: "#edeae2", weave: "linen", pattern: "heather" },
+  winter: { id: "winter", shirtTint: "#6b5040", jeansTint: "#3a4554", shoesTint: "#ede9e0", weave: "knit", pattern: "heather" },
+  formal: { id: "formal", shirtTint: "#f7f5f0", jeansTint: "#26282e", shoesTint: "#e9e6df", weave: "oxford", pattern: "solid" },
+};
+
 function WardrobePanel({ cfg }: { cfg: CharacterConfig | null }) {
   const { instance, controller, snapshot } = useMave();
+  const { outfit: activeStyleId, setOutfitState } = useExperience();
+  const [wardrobeNote, setWardrobeNote] = useState<string | null>(null);
   const [, force] = useState(0);
   if (!cfg) return <p className="muted">Loading the wardrobe…</p>;
-  const outfit = snapshot?.outfit ?? "signature";
+  const outfit = activeStyleId || snapshot?.outfit || "signature";
   const toggle = (item: CatalogItem) => {
     if (!controller || !instance) return;
     const on = !instance.objects.isVisible(item.id);
@@ -116,8 +130,10 @@ function WardrobePanel({ cfg }: { cfg: CharacterConfig | null }) {
   const usable = (i: CatalogItem) => i.enabled && i.status !== "planned";
   return (
     <div className="wardrobe">
-      <h3 className="panel-title">Outfits</h3>
-      <p className="muted small">Each outfit is a real, separate clothing model. Only the ones that exist can be worn — the rest are listed so you know what's coming.</p>
+      <h3 className="panel-title">Wardrobe Categories (14)</h3>
+      <p className="muted small">
+        Shirt, trouser &amp; sneaker combinations run live on Boss&apos;s real rigged meshes with woven PBR fabrics. Distinct silhouettes (hoodie, kurta, jersey, tee, shorts, coat) honestly wait for dedicated 3D garment GLBs instead of faking primitives.
+      </p>
       <ul className="swatches">
         {cfg.outfits.filter((o) => o.enabled || o.status === "planned").map((o) => (
           <li key={o.id}>
@@ -126,31 +142,65 @@ function WardrobePanel({ cfg }: { cfg: CharacterConfig | null }) {
               disabled={o.status === "planned" || !instance}
               aria-pressed={outfit === o.id}
               onClick={() => {
-                if (controller?.setOutfit(o.id)) controller.playAnimation("turn");
+                setOutfitState(o.id);
+                setWardrobeNote(null);
+                const preset = CATEGORY_STYLE_PRESETS[o.id];
+                if (preset) instance?.applyOutfitStyle(preset);
+                if (controller) {
+                  controller.setAccessory("acc_scarf", o.id === "winter");
+                  controller.setAccessory("acc_backpack", o.id === "travel" || o.id === "college");
+                  controller.playAnimation("look_visitor");
+                }
               }}
             >
               <span className="swatch-name">{o.label}</span>
-              {o.status === "planned" ? <span className="swatch-tag">coming later</span> : o.description ? <span className="swatch-tag">{o.description}</span> : null}
+              {o.status === "planned" ? <span className="swatch-tag">needs 3D mesh</span> : o.description ? <span className="swatch-tag">{o.description}</span> : null}
             </button>
           </li>
         ))}
       </ul>
       <h3 className="panel-title">Accessories</h3>
-      <ItemToggles items={cfg.accessories} usable={usable} toggle={toggle} />
+      <ItemToggles items={cfg.accessories.filter((a) => a.id === "acc_headphones")} usable={usable} toggle={toggle} />
       <h3 className="panel-title">Props</h3>
       <p className="muted small">Props appear only when you switch them on — nothing shows up on its own.</p>
       <ItemToggles items={cfg.props.filter((p) => p.id !== "prop_seat")} usable={usable} toggle={toggle} />
+      {wardrobeNote && (
+        <p className="callout small" style={{ marginTop: 12 }} role="status">
+          {wardrobeNote}
+        </p>
+      )}
       <hr style={{ border: 0, borderTop: "1px solid var(--line)", margin: "18px 0" }} />
       <CollectionBrowser
         collection="outfits"
-        title="Curated Style Lookbook (110)"
-        subtitle="Try full outfit + accessory combinations in live 3D."
-        actionLabel="Try Style"
-        initialLimit={6}
+        title="All 14 Wardrobe Categories · 112 Style Combos"
+        subtitle="Tailored combinations apply live PBR cotton, linen, denim & knit weaves onto Boss's real rigged garments; custom-silhouette entries note their required 3D GLB."
+        actionLabel="Apply Style"
+        initialLimit={8}
         onAction={(item) => {
-          const outfitId = typeof item.meta?.outfitId === "string" ? item.meta.outfitId : "signature";
-          controller?.setOutfit(outfitId);
-          controller?.playAnimation("turn");
+          const ready = item.meta?.assetReady !== false;
+          if (!ready) {
+            setWardrobeNote(`${item.title}: ${item.body}`);
+            return;
+          }
+          setWardrobeNote(null);
+          const catId = typeof item.meta?.wardrobeCategory === "string" ? item.meta.wardrobeCategory : "signature";
+          setOutfitState(catId === "signature_casual" ? "signature" : catId);
+          instance?.applyOutfitStyle({
+            id: item.id,
+            shirtTint: typeof item.meta?.shirtTint === "string" ? item.meta.shirtTint : undefined,
+            jeansTint: typeof item.meta?.jeansTint === "string" ? item.meta.jeansTint : undefined,
+            shoesTint: typeof item.meta?.shoesTint === "string" ? item.meta.shoesTint : undefined,
+            weave: (item.meta?.weave as OutfitStyleSpec["weave"]) ?? "oxford",
+            pattern: (item.meta?.pattern as OutfitStyleSpec["pattern"]) ?? "solid",
+          });
+          const acc = typeof item.meta?.acc === "string" ? item.meta.acc : "";
+          controller?.setAccessory("acc_glasses", acc === "glasses" || catId === "signature_casual");
+          controller?.setAccessory("acc_scarf", acc === "scarf");
+          controller?.setAccessory("acc_backpack", acc === "backpack");
+          controller?.setAccessory("acc_watch", acc === "watch");
+          controller?.setAccessory("acc_headphones", acc === "headphones");
+          controller?.setAccessory("acc_earbuds", acc === "earbuds");
+          controller?.playAnimation("look_visitor");
           force((n) => n + 1);
         }}
       />
@@ -246,6 +296,8 @@ function ExpressionsPanel() {
 function AnimationsPanel({ disabled }: { disabled: string[] }) {
   const { instance, controller, snapshot } = useMave();
   const prefs = usePrefs();
+  const [speed, setSpeed] = useState(1);
+  const [animVault, setAnimVault] = useState<"character_actions" | "dance_routines">("dance_routines");
   const clips = useMemo(() => (instance?.manifest.clips ?? []).filter((c) => !disabled.includes(c.id) && !c.id.startsWith("idle_") && c.id !== "sit" && c.id !== "sit_down" && c.id !== "stand_up"), [instance, disabled]);
   const playing = snapshot?.clip;
   return (
@@ -258,7 +310,13 @@ function AnimationsPanel({ disabled }: { disabled: string[] }) {
             <h3 className="panel-title">{label}</h3>
             <div className="grid-buttons">
               {list.map((c) => (
-                <button key={c.id} className={playing === c.id ? "chip on" : "chip"} aria-pressed={playing === c.id} onClick={() => controller?.playAnimation(c.id)}>
+                <button
+                  key={c.id}
+                  type="button"
+                  className={playing === c.id ? "chip on" : "chip"}
+                  aria-pressed={playing === c.id}
+                  onClick={() => controller?.playAnimation(c.id, { speed })}
+                >
                   {c.label ?? niceLabel(c.id)}
                 </button>
               ))}
@@ -266,27 +324,58 @@ function AnimationsPanel({ disabled }: { disabled: string[] }) {
           </div>
         );
       })}
-      <div className="row">
-        <button className="btn small" onClick={() => controller?.stopAnimation()} disabled={!controller}>
+      <div className="row wrap-row">
+        <button type="button" className="btn small" onClick={() => controller?.stopAnimation()} disabled={!controller}>
           <Icon name="stop" size={15} /> Stop
         </button>
+        <div className="seg" role="group" aria-label="Playback speed">
+          {[0.75, 1, 1.25].map((r) => (
+            <button
+              key={r}
+              type="button"
+              className={speed === r ? "seg-btn on" : "seg-btn"}
+              onClick={() => {
+                setSpeed(r);
+                controller?.setPlaybackSpeed(r);
+              }}
+            >
+              {r}x
+            </button>
+          ))}
+        </div>
         <label className="toggle small">
           <input type="checkbox" checked={prefs.liveliness === "calm"} onChange={(e) => setPrefs({ liveliness: e.target.checked ? "calm" : "lively" })} />
           Calmer idle (fewer little gestures)
         </label>
       </div>
-      <hr style={{ border: 0, borderTop: "1px solid var(--line)", margin: "18px 0" }} />
-      <CollectionBrowser
-        collection="character_actions"
-        title="Character Actions & Choreographies (110)"
-        subtitle="Trigger waves, dances, gentle nods, and playful reactions."
-        actionLabel="Play Action"
-        initialLimit={6}
-        onAction={(item) => {
-          const clip = typeof item.meta?.clip === "string" ? item.meta.clip : "wave";
-          controller?.playAnimation(clip, { forMs: 5000 });
-        }}
-      />
+      <hr className="panel-divider" />
+      <div className="stack">
+        <PillTabs
+          value={animVault}
+          onChange={setAnimVault}
+          label="Animation vault collections"
+          options={[
+            { id: "dance_routines" as const, label: "Dance Routines", count: 112 },
+            { id: "character_actions" as const, label: "Character Actions", count: 110 },
+          ]}
+        />
+        <CollectionBrowser
+          collection={animVault}
+          title={animVault === "dance_routines" ? "Curated Dance Routines (112)" : "Character Actions & Choreographies (110)"}
+          subtitle={
+            animVault === "dance_routines"
+              ? "MIT & CC0 skeletal motion-capture dances and beat-matched steps."
+              : "Trigger waves, dances, gentle nods, and playful reactions."
+          }
+          actionLabel={animVault === "dance_routines" ? "Dance Now" : "Play Action"}
+          initialLimit={6}
+          onAction={(item) => {
+            const clip = typeof item.meta?.clip === "string" ? item.meta.clip : "wave";
+            const itemSpeed = typeof item.meta?.speed === "number" ? item.meta.speed : speed;
+            controller?.playAnimation(clip, { forMs: 8500, speed: itemSpeed });
+          }}
+        />
+      </div>
     </div>
   );
 }

@@ -90,6 +90,21 @@ export function MaveProvider({ children }: { children: ReactNode }) {
         setPhase("ready");
         track("asset_load", { ms: Math.round(performance.now() - t0), ok: true });
         void import("./environments").then((m) => m.preloadIdleEnvironments());
+        if (src.loadExtendedMocaps) {
+          const warmMocap = () => {
+            void src.loadExtendedMocaps?.((clip, meta, info) => {
+              inst.registerMocapClip(clip, meta, {
+                assetPath: `${BASE}${info.file}`,
+                compatibleRig: info.rig,
+                requiredMood: info.moods,
+                license: info.license,
+              });
+            });
+          };
+          const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback;
+          if (ric) ric(warmMocap, { timeout: 2200 });
+          else window.setTimeout(warmMocap, 900);
+        }
         if (import.meta.env.DEV) (window as unknown as { __mave?: CharacterInstance }).__mave = inst;
       })
       .catch((e: unknown) => {

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, type LibraryEntry, type LibraryPage } from "../lib/api";
+import { Icon } from "./Icon";
+import { EmptyState, SkeletonCard } from "./Primitives";
 
 interface Props {
   collection: string;
@@ -101,16 +103,29 @@ export function CollectionBrowser({
       )}
 
       <div className="lib-toolbar">
-        <input
-          type="search"
-          className="lib-search"
-          placeholder="Search inside this collection..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          aria-label={`Search ${title ?? collection}`}
-        />
-        <button type="button" className="btn ghost sm" onClick={shuffleOne}>
-          Shuffle Pick
+        <div className="lib-search-wrap">
+          <input
+            type="search"
+            className="lib-search"
+            placeholder="Search inside this collection..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label={`Search ${title ?? collection}`}
+          />
+          {search && (
+            <button
+              type="button"
+              className="lib-search-clear icon-btn"
+              onClick={() => setSearch("")}
+              aria-label="Clear search"
+            >
+              <Icon name="close" size={14} />
+            </button>
+          )}
+        </div>
+        <button type="button" className="btn ghost small" onClick={shuffleOne}>
+          <Icon name="shuffle" size={15} />
+          <span>Shuffle Pick</span>
         </button>
       </div>
 
@@ -118,6 +133,8 @@ export function CollectionBrowser({
         <div className="lib-cats" role="tablist" aria-label="Filter categories">
           <button
             type="button"
+            role="tab"
+            aria-selected={category === "all"}
             className={`lib-cat-btn ${category === "all" ? "on" : ""}`}
             onClick={() => {
               setCategory("all");
@@ -130,6 +147,8 @@ export function CollectionBrowser({
             <button
               key={c.id}
               type="button"
+              role="tab"
+              aria-selected={category === c.id}
               className={`lib-cat-btn ${category === c.id ? "on" : ""}`}
               onClick={() => {
                 setCategory(c.id);
@@ -143,10 +162,10 @@ export function CollectionBrowser({
       )}
 
       {picked && (
-        <div className="lib-card" style={{ borderColor: "var(--lavender)", background: "var(--lavender-wash)" }}>
+        <div className="lib-card lib-card-spotlight">
           <div className="lib-card-top">
             <span className="lib-card-cat">Spotlight · {picked.category.replace(/_/g, " ")}</span>
-            <button type="button" className="btn ghost sm" onClick={() => setPicked(null)}>
+            <button type="button" className="btn ghost small" onClick={() => setPicked(null)}>
               Dismiss
             </button>
           </div>
@@ -155,7 +174,7 @@ export function CollectionBrowser({
           {renderExtra?.(picked)}
           {onAction && actionLabel && (
             <div className="lib-card-actions">
-              <button type="button" className="btn soft sm" onClick={() => onAction(picked)}>
+              <button type="button" className="btn soft small" onClick={() => onAction(picked)}>
                 {actionLabel}
               </button>
             </div>
@@ -164,37 +183,28 @@ export function CollectionBrowser({
       )}
 
       {error && (
-        <div className="lib-empty">
-          <p>{error}</p>
-          <button type="button" className="btn soft sm" onClick={() => void load()}>
-            Try again
-          </button>
-        </div>
+        <EmptyState icon="warn" message={error} actionLabel="Try again" onAction={() => void load()} />
       )}
 
       {loading && !data && (
         <div className="lib-grid" aria-busy="true">
           {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="lib-skeleton" />
+            <SkeletonCard key={i} height={140} />
           ))}
         </div>
       )}
 
       {!loading && !error && data && data.items.length === 0 && (
-        <div className="lib-empty">
-          <p>No entries matched that filter.</p>
-          <button
-            type="button"
-            className="btn ghost sm"
-            onClick={() => {
-              setCategory("all");
-              setSearch("");
-              setPage(1);
-            }}
-          >
-            Reset filters
-          </button>
-        </div>
+        <EmptyState
+          icon="sparkles"
+          message="No entries matched that filter."
+          actionLabel="Reset filters"
+          onAction={() => {
+            setCategory("all");
+            setSearch("");
+            setPage(1);
+          }}
+        />
       )}
 
       {data && data.items.length > 0 && (
@@ -220,7 +230,7 @@ export function CollectionBrowser({
                 )}
                 {onAction && actionLabel && (
                   <div className="lib-card-actions">
-                    <button type="button" className="btn soft sm" onClick={() => onAction(item)}>
+                    <button type="button" className="btn soft small" onClick={() => onAction(item)}>
                       {actionLabel}
                     </button>
                   </div>
@@ -230,25 +240,25 @@ export function CollectionBrowser({
           </div>
 
           <div className="lib-pagination">
-            <span className="lib-page-info muted small">
+            <span className="lib-page-info muted small ui-num">
               Page {data.page} of {data.pages} · Showing {data.items.length} of {data.total}
             </span>
-            <div className="row gap-xs">
+            <div className="row tight">
               <button
                 type="button"
-                className="btn ghost sm"
+                className="btn ghost small"
                 disabled={data.page <= 1 || loading}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
               >
-                Previous
+                <Icon name="prev" size={14} /> Previous
               </button>
               <button
                 type="button"
-                className="btn ghost sm"
+                className="btn ghost small"
                 disabled={data.page >= data.pages || loading}
                 onClick={() => setPage((p) => Math.min(data.pages, p + 1))}
               >
-                Next
+                Next <Icon name="forward" size={14} />
               </button>
             </div>
           </div>

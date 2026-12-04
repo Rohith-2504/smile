@@ -9,6 +9,7 @@ from .library_parts_games import (
     QUIZZES,
     WHEEL_OUTCOMES,
 )
+from .library_parts_performance import DANCE_ROUTINES, PLAYFUL_REACTIONS, SINGING_PERFORMANCES
 from .library_parts_studio import (
     ACCESSORIES,
     CHARACTER_ACTIONS,
@@ -41,6 +42,9 @@ COLLECTIONS: dict[str, list[dict]] = {
     "expressions_moods": EXPRESSIONS_MOODS,
     "character_actions": CHARACTER_ACTIONS,
     "environments_themes": ENVIRONMENTS_THEMES,
+    "dance_routines": DANCE_ROUTINES,
+    "singing_performances": SINGING_PERFORMANCES,
+    "playful_reactions": PLAYFUL_REACTIONS,
 }
 
 COLLECTION_META: dict[str, dict] = {
@@ -61,6 +65,9 @@ COLLECTION_META: dict[str, dict] = {
     "expressions_moods": {"label": "Expressions & Moods", "description": "Distinct emotional presets pairing expressions with idle poses", "route": "/mave"},
     "character_actions": {"label": "Character Actions", "description": "Choreographed waves, dances, listens, and reactions", "route": "/mave/actions"},
     "environments_themes": {"label": "Environment Themes", "description": "Mood-matched atmosphere settings for Room, Cafe, Garden & Rain", "route": "/world"},
+    "dance_routines": {"label": "Dance Routines", "description": "Curated MIT & CC0 mocap dances plus beat-matched freestyle steps", "route": "/mave/animations"},
+    "singing_performances": {"label": "Singing Performances", "description": "Original songs, Telugu acoustic hooks, lullabies & stage jingles", "route": "/music"},
+    "playful_reactions": {"label": "Playful Reactions", "description": "Expressive micro-reactions, cheers, blushes, and chai moments", "route": "/surprises"},
 }
 
 ALL_ENTRIES: list[dict] = [item for col_list in COLLECTIONS.values() for item in col_list]

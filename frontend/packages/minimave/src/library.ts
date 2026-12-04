@@ -158,23 +158,23 @@ export function buildLibrary(): [MotionMeta, Fn][] {
     stance(r, t, 1);
     relaxedArms(r, t);
   });
-  add("idle_weight_shift", "Idle: shift weight", "core", false, 6, (t, r) => {
-    const w = env(t, 0.4, 1.8, 4.2, 5.6);
-    stance(r, t, 1, 0.9 * w);
-    relaxedArms(r, t);
-  });
-  add("idle_adjust", "Idle: adjust cuff", "core", false, 4.4, (t, r) => {
-    stance(r, t, 1, 0.3 * env(t, 0.2, 1, 3.4, 4.2));
-    const u = env(t, 0.3, 1.2, 3.0, 4.0);
-    // right hand tugs the left cuff while the left forearm lifts a little
-    reach(r, 1, t, A(1, [0.02, -0.33, 0.24], { f: [-0.6, -0.15, 0.8], p: [0, -0.2, -1] }), u);
-    const cuff: Ref = { at: "LeftHand", off: [-0.045, 0.055, 0.0] };
-    const tug = 0.008 * Math.sin(TAU * 2.2 * t) * env(t, 1.3, 1.6, 2.6, 2.9);
-    reach(r, -1, t, { wrist: cuff, elbow: sh(-1, [0.15, -0.3, -0.25]), fingers: cd(-1, [-1, 0.1, 0.4]), palm: cd(-1, [0, 0.3, -1]), contact: true }, u);
-    r.after(() => undefined);
-    r.look([10 * u, 8 * u + tug * 100, 0]);
+  add("idle_casual_forward", "Casual stance (leg forward)", "core", true, 6.4, (t, r) => {
+    const br = wave(t, per(r, 4.8));
+    stance(r, t, 0.9, -0.45);
+    // Left foot subtly stepped forward casually, toe slightly angled out
+    r.leg(1, { move: [0.02, 0.003, 0.105], footRot: [2, 8, 0] });
+    r.leg(-1, { move: [-0.015, 0, -0.025], footRot: [0, -6, 0] });
+    r.arm(1, { ...idleArm(1, t), wrist: { at: "LeftArm", off: [0.052, -0.47, 0.048 + 0.008 * br] } });
+    r.arm(-1, idleArm(-1, t));
     hand(r, 1, HANDS.relaxed);
-    handMix(r, -1, HANDS.relaxed, { curl: 45, thumb: { curl: 30 } }, u);
+    hand(r, -1, HANDS.relaxed);
+  });
+  add("idle_pocket_one", "One hand in pocket", "core", true, 6.8, (t, r) => {
+    stance(r, t, 0.9, 0.55);
+    r.arm(-1, { wrist: rel(-1, "Hips", [0.135, -0.072, 0.082]), elbow: sh(-1, [0.22, -0.32, -0.22]), fingers: cd(-1, [-0.15, -1, 0.35]), palm: cd(-1, [-0.4, 0, -1]), contact: true, shoulder: 0 });
+    hand(r, -1, { curl: 38, thumb: { curl: -4, lift: 10 } });
+    r.arm(1, idleArm(1, t));
+    hand(r, 1, HANDS.relaxed);
   });
   add("look_around", "Looking around", "gesture", false, 5, (t, r) => {
     stance(r, t, 1);
@@ -230,189 +230,6 @@ export function buildLibrary(): [MotionMeta, Fn][] {
     r.spine([3 * clamp01(u), -6 * clamp01(u), 0]);
     r.look([4 * pump * 50, 0, -5 * clamp01(u)]);
   });
-  add("point_user", "Pointing at you", "gesture", false, 2.2, (t, r) => {
-    const s: Side = -1;
-    const u = key(t, [[0, 0], [0.2, -0.08, easeOut], [0.72, 1, easeOutBack], [1.6, 1], [2.15, 0, easeInOut]]);
-    stance(r, t, 1, 0.3 * clamp01(u));
-    reach(r, s, t, A(s, [-0.02, -0.08, 0.43], { elbow: [0.32, -0.3, -0.05], f: [-0.15, 0.03, 1], p: [-1, -0.4, 0] }), Math.max(0, u));
-    handMix(r, s, HANDS.relaxed, HANDS.point, Math.min(1, Math.max(0, u) * 1.5));
-    r.arm(1, idleArm(1, t));
-    hand(r, 1, HANDS.relaxed);
-    r.spine([4 * clamp01(u), -5 * clamp01(u), 0]);
-    r.look([-2 * clamp01(u), 0, -6 * clamp01(u)]);
-  });
-  add("point_side", "Pointing to the side", "gesture", false, 2.2, (t, r) => {
-    const s: Side = -1;
-    const u = key(t, [[0, 0], [0.2, -0.08, easeOut], [0.72, 1, easeOutBack], [1.6, 1], [2.15, 0, easeInOut]]);
-    stance(r, t, 1);
-    reach(r, s, t, A(s, [0.44, -0.04, 0.12], { elbow: [0.3, -0.35, -0.2], f: [1, 0.05, 0.2], p: [0, -0.4, 1] }), Math.max(0, u));
-    handMix(r, s, HANDS.relaxed, HANDS.point, Math.min(1, Math.max(0, u) * 1.5));
-    r.arm(1, idleArm(1, t));
-    hand(r, 1, HANDS.relaxed);
-    r.look([0, -22 * clamp01(u), 0]);
-    r.spine([0, -6 * clamp01(u), 0]);
-  });
-  add("open_palm", "Open palms", "gesture", false, 2.4, (t, r) => {
-    const u = key(t, [[0, 0], [0.2, -0.05, easeOut], [0.8, 1, easeOutBack], [1.8, 1], [2.35, 0, easeInOut]]);
-    stance(r, t, 1);
-    for (const s of SIDES) {
-      reach(r, s, t, A(s, [0.08, -0.27, 0.33], { elbow: [0.25, -0.35, -0.15], f: [0.3, 0.05, 1], p: [0.15, 1, 0.1] }), Math.max(0, u));
-      handMix(r, s, HANDS.relaxed, HANDS.open, clamp01(u));
-    }
-    r.spine([3 * clamp01(u), 0, 0]);
-    r.look([-3 * clamp01(u), 0, -4 * clamp01(u)]);
-  });
-  add("shrug_playful", "Shrug", "gesture", false, 2, (t, r) => {
-    const u = key(t, [[0, 0], [0.15, -0.05, easeOut], [0.7, 1, easeOutBack], [1.35, 1], [1.95, 0, easeInOut]]);
-    const k = clamp01(u);
-    stance(r, t, 1);
-    for (const s of SIDES) {
-      reach(r, s, t, A(s, [0.2, -0.33, 0.22], { elbow: [0.1, -0.32, -0.25], f: [0.6, 0.1, 1], p: [0.1, 1, 0], shoulder: 0 }), Math.max(0, u));
-      r.shoulder(s, 12 * k);
-      handMix(r, s, HANDS.relaxed, HANDS.open, k);
-    }
-    r.look([-4 * k, 0, 11 * k]);
-    r.spine([-2 * k, 0, 2 * k]);
-  });
-  add("clap", "Clapping", "gesture", false, 2.6, (t, r) => {
-    const u = env(t, 0.05, 0.45, 2.1, 2.55);
-    // five claps, slightly accelerating; hands meet in front of the chest
-    const ph = t < 0.45 ? 0 : (t - 0.45) / 0.33;
-    const open = u >= 1 ? 0.5 - 0.5 * Math.cos(TAU * ph) : 1;
-    stance(r, t, 1);
-    for (const s of SIDES) {
-      const gap = 0.012 + 0.11 * open;
-      reach(r, s, t, A(s, [-gap, -0.02, 0.25], { at: "lm:chest", elbow: [0.3, -0.35, -0.15], f: [-0.3, 0.55, 1], p: [-1, 0, 0] }), u);
-      handMix(r, s, HANDS.relaxed, HANDS.flat, u);
-    }
-    r.look([2 * Math.sin(TAU * ph) * u, 0, 0]);
-  });
-  add("heart_hands", "Heart hands", "gesture", false, 3, (t, r) => {
-    const u = key(t, [[0, 0], [0.85, 1, easeOutBack], [2.3, 1], [2.95, 0, easeInOut]]);
-    const k = clamp01(u);
-    stance(r, t, 1);
-    for (const s of SIDES) {
-      reach(r, s, t, A(s, [0.05, 0.11, 0.25], { at: "lm:chest", elbow: [0.35, -0.3, -0.05], f: [-0.62, 0.72, 0.15], p: [0, 0.1, -1] }), Math.max(0, u));
-      handMix(r, s, HANDS.relaxed, HANDS.heart, k);
-    }
-    r.look([-2 * k, 0, -9 * k * (0.7 + 0.3 * Math.sin(TAU * t / 1.6))]);
-  });
-  add("peace_sign", "Peace sign", "gesture", false, 2.4, (t, r) => {
-    const s: Side = -1;
-    const u = key(t, [[0, 0], [0.2, -0.06, easeOut], [0.78, 1, easeOutBack], [1.8, 1], [2.35, 0, easeInOut]]);
-    const k = clamp01(u);
-    stance(r, t, 1, 0.4 * k);
-    reach(r, s, t, A(s, [0.17, -0.02, 0.07], { at: "lm:chin", elbow: [0.35, -0.35, 0.0], f: [0.15, 1, 0.12], p: [0, 0, 1] }), Math.max(0, u));
-    handMix(r, s, HANDS.relaxed, HANDS.peace, Math.min(1, k * 1.5));
-    r.arm(1, idleArm(1, t));
-    hand(r, 1, HANDS.relaxed);
-    r.look([-2 * k, -3 * k, -9 * k]);
-  });
-  add("hand_on_chest", "Hand on heart", "gesture", false, 2.8, (t, r) => {
-    const u = key(t, [[0, 0], [0.75, 1, easeInOut], [2.1, 1], [2.75, 0, easeInOut]]);
-    const k = clamp01(u);
-    stance(r, t, 1);
-    // right palm flat over the heart (left chest)
-    reach(r, -1, t, { wrist: { at: "lm:heartL", off: [-0.055, -0.065, 0.032] }, elbow: sh(-1, [0.2, -0.32, 0.05]), fingers: cd(1, [0.55, 0.8, 0.05]), palm: cd(1, [0, 0, -1]), contact: true }, k);
-    handMix(r, -1, HANDS.relaxed, HANDS.flat, k);
-    r.arm(1, idleArm(1, t));
-    hand(r, 1, HANDS.relaxed);
-    r.look([7 * k, 0, -5 * k]);
-    r.spine([5 * k, 0, 0]);
-  });
-  add("greet_namaste", "Namaste", "gesture", false, 2.8, (t, r) => {
-    const u = key(t, [[0, 0], [0.6, 1, easeInOut], [2.1, 1], [2.75, 0, easeInOut]]);
-    const bow = env(t, 0.9, 1.3, 1.6, 2.1);
-    const k = clamp01(u);
-    stance(r, t, 1);
-    for (const s of SIDES) {
-      reach(r, s, t, A(s, [0.018, -0.07, 0.17], { at: "lm:chest", elbow: [0.32, -0.3, -0.1], f: [-0.12, 1, 0.25], p: [-1, 0, 0], contact: true }), k);
-      handMix(r, s, HANDS.relaxed, HANDS.flat, k);
-    }
-    r.spine([12 * bow, 0, 0]);
-    r.look([10 * bow, 0, 0]);
-  });
-  add("arms_crossed", "Arms crossed", "gesture", true, 4, (t, r) => {
-    stance(r, t, 1, 0.5);
-    r.arm(1, { wrist: { at: "lm:chest", off: [-0.15, -0.13, 0.1] }, elbow: sh(1, [0.12, -0.3, 0.15]), fingers: cd(1, [-1, 0.15, -0.2]), palm: cd(1, [0, 0, -1]), contact: true, shoulder: 0 });
-    r.arm(-1, { wrist: { at: "lm:chest", off: [0.14, -0.1, 0.06] }, elbow: sh(-1, [0.12, -0.32, 0.12]), fingers: cd(-1, [-1, 0.2, -0.3]), palm: cd(-1, [0, 0, -1]), contact: true, shoulder: 0 });
-    hand(r, 1, { curl: 30, thumb: { curl: 20 } });
-    hand(r, -1, { curl: 45, thumb: { curl: 30 } });
-    r.look([-2, 4 * wave(t, 4), -3]);
-  });
-  add("hands_pockets", "Thumbs in pockets", "gesture", true, 4, (t, r) => {
-    stance(r, t, 1, 0.4);
-    for (const s of SIDES) {
-      r.arm(s, { wrist: rel(s, "Hips", [0.135, -0.075, 0.085]), elbow: sh(s, [0.25, -0.3, -0.25]), fingers: cd(s, [-0.15, -1, 0.35]), palm: cd(s, [-0.4, 0, -1]), contact: true, shoulder: 0 });
-      hand(r, s, { curl: 38, thumb: { curl: -5, lift: 10 } });
-    }
-  });
-  add("lean", "Casual lean (hand on hip)", "gesture", true, 4, (t, r) => {
-    stance(r, t, 0.8, 1);
-    r.hips([0.035, -0.006, 0], [0, 0, -4]);
-    r.arm(-1, { wrist: rel(-1, "Hips", [0.185, 0.04, 0.02]), elbow: sh(-1, [0.4, -0.2, -0.1]), fingers: cd(-1, [-0.2, -0.5, 1]), palm: cd(-1, [-1, 0, 0]), contact: true });
-    hand(r, -1, { curl: 25, thumb: { curl: 0, lift: 10 } });
-    r.arm(1, idleArm(1, t));
-    hand(r, 1, HANDS.relaxed);
-    r.look([-2, -4, -4]);
-  });
-  add("think_glance", "Thinking (glance up)", "gesture", true, 4, (t, r) => {
-    stance(r, t, 0.7);
-    relaxedArms(r, t);
-    const g = env(t % 4, 0.3, 0.9, 2.6, 3.4);
-    r.look([-9 * g, 12 * g, 4 * g]);
-  });
-  add("hand_chin", "Thinking (hand on chin)", "gesture", true, 4, (t, r) => {
-    stance(r, t, 0.7, 0.3);
-    // knuckles under the chin, the other forearm across the belly supporting the elbow
-    r.arm(-1, { wrist: { at: "lm:underChin", off: [-0.012, -0.075, 0.03] }, elbow: sh(-1, [0.02, -0.35, 0.2]), fingers: cd(1, [0.1, 0.92, 0.35]), palm: cd(1, [0.9, 0.1, -0.4]), contact: true });
-    r.fingers(-1, { curl: 62, fingers: { Index: [70, 80, 45] }, thumb: { curl: 20, across: 12 } });
-    r.arm(1, { wrist: { at: "lm:belly", off: [-0.07, 0.07, 0.075] }, elbow: sh(1, [0.15, -0.3, -0.1]), fingers: cd(1, [-1, 0.15, 0.1]), palm: cd(1, [0, 0.7, -0.6]), contact: true, shoulder: 0 });
-    hand(r, 1, { curl: 30, thumb: { curl: 15 } });
-    r.look([-6 + 1.5 * wave(t, 4), 9 + 3 * wave(t, 4, 0.2), 6]);
-  });
-  add("scratch_head", "Scratching head", "gesture", false, 2.8, (t, r) => {
-    const u = key(t, [[0, 0], [0.55, 1, easeInOut], [2.15, 1], [2.75, 0, easeInOut]]);
-    const k = clamp01(u);
-    stance(r, t, 1, -0.3 * k);
-    const sc = Math.sin(TAU * 4.5 * t) * env(t, 0.6, 0.75, 1.9, 2.1);
-    reach(r, -1, t, { wrist: { at: "lm:earR", off: [-0.05, 0.075 + 0.006 * sc, -0.03] }, elbow: sh(-1, [0.4, 0.05, 0.05]), fingers: cd(-1, [-0.25, 1, -0.35]), palm: cd(-1, [-1, 0, 0]), contact: true }, k);
-    handMix(r, -1, HANDS.relaxed, { curl: 35 + 18 * sc, spread: 6, thumb: { curl: 10, lift: 5 } }, k);
-    r.arm(1, idleArm(1, t));
-    hand(r, 1, HANDS.relaxed);
-    r.look([-4 * k, -6 * k, 9 * k]);
-  });
-  add("facepalm", "Facepalm", "gesture", false, 3.2, (t, r) => {
-    const u = key(t, [[0, 0], [0.55, 1, easeIn], [2.4, 1], [3.15, 0, easeInOut]]);
-    const k = clamp01(u);
-    const shake = 5 * Math.sin(TAU * 1.6 * t) * env(t, 0.9, 1.2, 2.0, 2.3);
-    stance(r, t, 1);
-    reach(r, -1, t, { wrist: { at: "lm:forehead", off: [0.0, -0.085, 0.032] }, elbow: sh(-1, [0.1, -0.3, 0.3]), fingers: { in: "Head", dir: [0.08, 1, 0.1] }, palm: { in: "Head", dir: [0, 0, -1] }, contact: true }, k);
-    handMix(r, -1, HANDS.relaxed, HANDS.flat, k);
-    r.arm(1, idleArm(1, t));
-    hand(r, 1, HANDS.relaxed);
-    r.look([13 * k, shake, 0]);
-    r.spine([6 * k, 0, 0]);
-  });
-  add("laugh_soft", "Laughing", "gesture", false, 2.6, (t, r) => {
-    const k = env(t, 0.05, 0.35, 1.9, 2.55);
-    const pulse = Math.max(0, Math.sin(TAU * 4.2 * t)) * env(t, 0.25, 0.4, 1.6, 2.0);
-    stance(r, t, 1);
-    r.spine([-5 * k + 4 * pulse, 0, 2 * k]);
-    r.look([-8 * k + 3 * pulse, 0, 5 * k]);
-    for (const s of SIDES) r.shoulder(s, 3 * pulse);
-    // left hand to the belly, right hand loose and lifted a little
-    reach(r, 1, t, { wrist: { at: "lm:belly", off: [0.03, 0.0, 0.055] }, elbow: sh(1, [0.25, -0.3, -0.2]), fingers: cd(1, [-0.9, -0.2, 0.2]), palm: cd(1, [0, 0, -1]), contact: true }, k);
-    hand(r, 1, HANDS.relaxed);
-    reach(r, -1, t, A(-1, [0.1, -0.36, 0.17], { f: [0.1, -0.6, 1], p: [-1, 0.3, 0] }), k * 0.8);
-    hand(r, -1, HANDS.relaxed);
-  });
-  add("head_shake", "Shaking head", "gesture", false, 2, (t, r) => {
-    const k = env(t, 0.1, 0.3, 1.4, 1.9);
-    stance(r, t, 1);
-    relaxedArms(r, t);
-    r.look([2 * k, 16 * Math.sin(TAU * 1.6 * t) * k, 0]);
-  });
   add("listen_nod", "Listening", "gesture", true, 3, (t, r) => {
     stance(r, t, 0.7);
     r.spine([4, 0, 0]);
@@ -440,17 +257,6 @@ export function buildLibrary(): [MotionMeta, Fn][] {
     }
     r.look([-10 * k, 0, 0]);
   });
-  add("happy_bounce", "Happy bounce", "gesture", false, 2, (t, r) => {
-    const k = env(t, 0.05, 0.3, 1.5, 1.95);
-    const b = Math.abs(Math.sin(TAU * 1.25 * t));
-    r.hips([0, -0.035 * b * k, 0], [0, 0, 3 * Math.sin(TAU * 0.625 * t) * k]);
-    r.spine([2 * k, 0, -3 * Math.sin(TAU * 0.625 * t) * k]);
-    r.look([-2 * k, 0, 5 * Math.sin(TAU * 0.625 * t) * k]);
-    for (const s of SIDES) {
-      reach(r, s, t, A(s, [0.12, -0.3 + 0.03 * b, 0.12], { elbow: [0.25, -0.3, -0.3], f: [0.2, -0.3, 1], p: [-1, 0, 0] }), k);
-      handMix(r, s, HANDS.relaxed, { curl: 55, thumb: { curl: 30 } }, k);
-    }
-  });
   add("stretch", "Stretching", "gesture", false, 4, (t, r) => {
     const up = key(t, [[0, 0], [0.9, 1, easeInOut], [2.9, 1], [3.9, 0, easeInOut]]);
     const k = clamp01(up);
@@ -464,17 +270,6 @@ export function buildLibrary(): [MotionMeta, Fn][] {
       r.leg(s, { footRot: [8 * k, 0, 0], toe: 10 * k, move: [0, 0.015 * k, 0] });
     }
     r.hips([0, 0.012 * k, 0]);
-  });
-  add("goodnight_yawn", "Yawning", "gesture", false, 3.8, (t, r) => {
-    const u = key(t, [[0, 0], [0.7, 1, easeInOut], [2.4, 1], [3.6, 0, easeInOut]]);
-    const k = clamp01(u);
-    stance(r, t, 0.6);
-    reach(r, -1, t, { wrist: { at: "lm:mouth", off: [-0.015, -0.085, 0.07] }, elbow: sh(-1, [0.15, -0.3, 0.25]), fingers: { in: "Head", dir: [0.05, 1, 0.15] }, palm: { in: "Head", dir: [0, 0, -1] }, contact: true }, k);
-    handMix(r, -1, HANDS.relaxed, HANDS.flat, k);
-    reach(r, 1, t, A(1, [0.22, -0.42, 0.02], { f: [0.4, -1, 0], p: [-0.5, 0, 1] }), k * env(t, 0.5, 1.0, 2.0, 2.6));
-    hand(r, 1, HANDS.open);
-    r.look([-12 * k, 0, 4 * k]);
-    r.spine([-4 * k, 0, 0]);
   });
   add("talk_gesture", "Talking gestures", "gesture", true, 6, (t, r) => {
     stance(r, t, 0.8);
@@ -523,21 +318,21 @@ export function buildLibrary(): [MotionMeta, Fn][] {
       hand(r, s, { curl: 22, spread: 3, thumb: { curl: 10 } });
     }
   };
-  add("sit_down", "Sitting down", "core", false, 2.4, (t, r) => {
-    const glance = env(t, 0.05, 0.4, 0.6, 0.9);
-    const u = key(t, [[0, 0], [0.5, 0], [1.7, 1, easeInOut], [2.4, 1]]);
-    const back = smooth(clamp01(u * 1.25)), down = easeInOut(clamp01((u - 0.1) / 0.9));
+  add("sit_down", "Sitting down", "core", false, 1.6, (t, r) => {
+    const glance = env(t, 0.02, 0.22, 0.38, 0.6);
+    const u = key(t, [[0, 0], [0.12, 0.06], [1.18, 1, easeInOut], [1.6, 1]]);
+    const back = smooth(clamp01(u * 1.25)), down = easeInOut(clamp01((u - 0.08) / 0.92));
     const o = seatOff(r);
     const lean = 32 * Math.sin(Math.PI * clamp01(u * 1.05)) - 2 * u;
     r.hips([0, o[1] * down, o[2] * back], [-4 * u, 0, 0]);
     r.spine([lean + 4 * u, 0, 0]);
-    r.look([-lean * 0.5, -20 * glance, 0]);
+    r.look([-lean * 0.5, -18 * glance, 0]);
     for (const s of SIDES) {
       r.leg(s, { move: [s * 0.035 * u, 0, -0.012 * u] });
-      r.arm(s, { ...idleArm(s, t), blend: { to: armrest(s), u: smooth(clamp01((u - 0.2) / 0.7)) } });
+      r.arm(s, { ...idleArm(s, t), blend: { to: armrest(s), u: smooth(clamp01((u - 0.15) / 0.72)) } });
       hand(r, s, blendHand(HANDS.relaxed, { curl: 22, spread: 3, thumb: { curl: 10 } }, u));
     }
-    if (t > 1.7) seatedRest(r, t);
+    if (t > 1.18) seatedRest(r, t);
   }, ["prop_seat"]);
   add("sit", "Sitting (armchair)", "core", true, 9.6, (t, r) => seatedRest(r, t), ["prop_seat"]);
   add("stand_up", "Standing up", "core", false, 2.2, (t, r) => {
@@ -716,93 +511,6 @@ export function buildLibrary(): [MotionMeta, Fn][] {
       hand(r, s, blendHand(HANDS.flat, HANDS.open, vW));
     }
   });
-  add("dance_goofy", "Goofy dance", "dance", true, 4.3636, (t, r) => {
-    const { b, f } = beatOf(t, 110);
-    // chicken wings: fists at the armpits, elbows flapping; knees knock in and out; head pecks
-    const flap = Math.sin(TAU * b);
-    const knock = Math.sin(TAU * b / 2);
-    groove(r, 0.06 + 0.02 * bounce(f), 0, [0, 0, 0]);
-    r.spine([8, 0, 0]);
-    r.look([-6 + 10 * Math.max(0, Math.sin(TAU * b)), 0, 0]);
-    r.hips([0, -0.06 - 0.02 * bounce(f), 0.02 * Math.max(0, Math.sin(TAU * b))]);
-    for (const s of SIDES) {
-      r.arm(s, { wrist: rel(s, "Spine2", [0.15, 0.06, 0.06]), elbow: sh(s, [0.45, -0.05 + 0.18 * flap, -0.2]), fingers: cd(s, [-0.3, 0.2, 1]), palm: cd(s, [-1, 0, 0]), contact: true });
-      hand(r, s, HANDS.fist);
-      r.leg(s, { knee: { at: `${SN(s)}Leg`, off: [s * 0.35 * knock - s * 0.05, 0, 0.4] }, footRot: [0, -s * 18 * knock, 0] });
-    }
-  });
-  add("dance_random", "Funny random dance", "dance", true, 8, (t, r) => {
-    const seg = Math.floor(t / 2) % 4, u = (t % 2) / 2;
-    const { f, b } = beatOf(t, 120);
-    if (seg === 0) {
-      // the robot: stiff 90° arms, moves land on the beat with a hard stop
-      const w = segW(u);
-      const turn = Math.sin((Math.PI / 2) * hit(b, 0.2)); // 0, 1, 0, -1 … landing hard on each beat
-      groove(r, 0.02 * w, 0, [0, 15 * turn * w, 0]);
-      r.look([0, 25 * turn * w, 0]);
-      const a = alt(b, 0.2);
-      for (const s of SIDES) {
-        const up = s === 1 ? 1 - a : a;
-        const low = A(s, [0.06, -0.24, 0.24], { elbow: [0.1, -0.25, -0.2], f: [0, 0, 1], p: [-1, 0, 0] });
-        const robot: ArmSpec = { ...low, blend: { to: A(s, [0.06, -0.02, 0.24], { elbow: [0.1, -0.25, -0.2], f: [0, 1, 0], p: [-1, 0, 0] }), u: up } };
-        reach(r, s, t, robot, w, danceRest(s));
-        hand(r, s, HANDS.flat);
-      }
-    } else if (seg === 1) {
-      // the sprinkler: left hand behind the head, right arm sweeps out in clicks
-      const w = segW(u);
-      const c = hit(b * 2, 0.3) % 8;
-      const sweep = c < 6 ? c / 5 : 1 - (c - 6) / 2;
-      groove(r, 0.02 + 0.015 * bounce(f), 0, [0, (-20 + 40 * sweep) * w, 0]);
-      reach(r, 1, t, { wrist: { at: "lm:earL", off: [0.02, 0.05, -0.08] }, elbow: sh(1, [0.35, 0.15, 0.0]), fingers: cd(1, [-0.3, 0.6, -0.7]), palm: cd(1, [-1, 0, 0]), contact: true }, w, danceRest(1));
-      hand(r, 1, HANDS.relaxed);
-      reach(r, -1, t, A(-1, [0.4, -0.02, 0.2], { elbow: [0.35, -0.2, -0.2], f: [1, 0, 0.3], p: [0, -1, 0] }), w, danceRest(-1));
-      hand(r, -1, HANDS.flat);
-      r.look([0, (-20 + 40 * sweep) * w, 0]);
-    } else if (seg === 2) {
-      // the swim: pinch the nose with one hand, swim the other arm, wiggle down and up
-      const w = segW(u);
-      const down = Math.sin(Math.PI * u);
-      groove(r, 0.12 * down, 0.03 * Math.sin(TAU * b) * w, [0, 0, 6 * Math.sin(TAU * b) * w]);
-      r.spine([0, 0, -6 * Math.sin(TAU * b) * w]);
-      reach(r, 1, t, { wrist: { at: "lm:nose", off: [0.03, -0.075, 0.06] }, elbow: sh(1, [0.3, -0.2, 0.1]), fingers: { in: "Head", dir: [-0.3, 0.9, 0.3] }, palm: { in: "Head", dir: [-1, 0, 0] }, contact: true }, w, danceRest(1));
-      r.fingers(1, blendHand(HANDS.relaxed, HANDS.point, w));
-      const sw = TAU * b / 2;
-      reach(r, -1, t, A(-1, [0.15 + 0.15 * Math.cos(sw), 0.15 * Math.sin(sw) + 0.05, 0.25], { elbow: [0.3, 0.0, -0.2], f: [0.2, 0.9, 0.2], p: [0, 0, 1] }), w, danceRest(-1));
-      hand(r, -1, HANDS.flat);
-      r.look([-4 * w, 0, 8 * Math.sin(TAU * b) * w]);
-    } else {
-      // disco: point up-diagonal then down across the body, hip sway
-      const w = segW(u);
-      const up = 1 - alt(b, 0.65); // 1 on even beats: point up-diagonal; 0: down across the body
-      const sgn = 2 * up - 1;
-      groove(r, 0.02 + 0.02 * bounce(f), 0.04 * sgn * w, [0, -10 * sgn * w, 5 * sgn * w]);
-      const disco: ArmSpec = { ...A(-1, [-0.25, -0.38, 0.22], { elbow: [0.2, -0.3, -0.2], f: [-0.7, -0.6, 0.3], p: [0.3, -0.3, -1] }), blend: { to: A(-1, [0.32, 0.34, 0.12], { elbow: [0.45, 0.0, -0.1], f: [0.6, 1, 0.1], p: [0, 0, 1] }), u: up } };
-      reach(r, -1, t, disco, w, danceRest(-1));
-      r.fingers(-1, blendHand(HANDS.relaxed, HANDS.point, w));
-      reach(r, 1, t, { wrist: rel(1, "Hips", [0.17, 0.05, 0.02]), elbow: sh(1, [0.4, -0.2, -0.1]), fingers: cd(1, [-0.2, -0.5, 1]), palm: cd(1, [-1, 0, 0]), contact: true }, w, danceRest(1));
-      hand(r, 1, { curl: 25, thumb: { curl: 0, lift: 10 } });
-      r.look([(-8 + 14 * (1 - up)) * w, (-15 + 25 * (1 - up)) * w, 0]);
-    }
-  });
-  add("dance_energetic", "Energetic dance", "dance", true, 3.75, (t, r) => {
-    const { b, i, f } = beatOf(t, 128);
-    // jump on every beat, alternate fist pumps overhead
-    const air = Math.max(0, Math.sin(Math.PI * f)) * 0.05;
-    const crouch = 0.05 * (1 - Math.sin(Math.PI * f));
-    r.hips([0, air - crouch, 0], [3, 0, 0]);
-    for (const s of SIDES) r.leg(s, { move: [s * 0.04, air * 0.9, 0], footRot: [air * 250, 0, 0], toe: air * 300 });
-    r.spine([6 - 6 * air * 10, 0, 0]);
-    r.look([6 * bounce(f) - 4, 0, 0]);
-    const a = alt(b, 0.62);
-    for (const s of SIDES) {
-      const h = s === -1 ? 1 - a : a;
-      const down = A(s, [0.12, -0.1, 0.16], { elbow: [0.35, -0.3, -0.2], f: [0, 0.6, 1], p: [-1, 0, 0] });
-      r.arm(s, { ...down, blend: { to: A(s, [0.08, 0.42, 0.1], { elbow: [0.45, 0.1, -0.1], f: [0, 1, 0.1], p: [-1, 0, 0.5] }), u: h } });
-      hand(r, s, HANDS.fist);
-    }
-    void i;
-  });
   add("dance_sway", "Side-to-side dance", "dance", true, 5, (t, r) => {
     const { b, i, f } = beatOf(t, 96);
     // two-step: step out, close; travel right then left; arms swing across the body
@@ -820,105 +528,6 @@ export function buildLibrary(): [MotionMeta, Fn][] {
       r.arm(s, A(s, [0.08 - 0.12 * across, -0.3, 0.2], { elbow: [0.25, -0.3, -0.3], f: [-0.4 * across, -0.3, 1], p: [-1, 0.3, 0] }));
       hand(r, s, HANDS.relaxed);
     }
-  });
-  add("dance_shoulder", "Shoulder groove", "dance", true, 4.8, (t, r) => {
-    const { b, f } = beatOf(t, 100);
-    groove(r, 0.02 * bounce(f) + 0.015, 0.015 * Math.sin(TAU * b / 2), [0, 3 * Math.sin(TAU * b / 2), 0]);
-    r.spine([3, 6 * Math.sin(TAU * b / 2), 0]);
-    r.look([2 * bounce(f), -4 * Math.sin(TAU * b / 2), 7 * Math.sin(TAU * b / 2)]);
-    for (const s of SIDES) {
-      const ph = TAU * (b / 2 + (s === 1 ? 0 : 0.5));
-      r.shoulder(s, 9 * Math.max(0, Math.sin(ph)), 7 * Math.cos(ph));
-      r.arm(s, A(s, [0.1, -0.35 + 0.04 * Math.max(0, Math.sin(ph)), 0.13], { elbow: [0.25, -0.3, -0.3], f: [0.1, -0.5, 1], p: [-1, 0, 0] }));
-      hand(r, s, { curl: 35, thumb: { curl: 15 } });
-    }
-  });
-  add("dance_rhythm", "Full-body rhythmic dance", "dance", true, 4.6154, (t, r) => {
-    const { b, f } = beatOf(t, 104);
-    // body wave: a ripple from the hips up through the spine to the head, once per beat; arms wave too
-    const w = (lag: number) => Math.sin(TAU * (b - lag));
-    r.hips([0, -0.03 - 0.02 * bounce(f), 0.03 * w(0)], [-6 * w(0), 0, 0]);
-    r.rot("Spine", [8 * w(0.15), 0, 0]);
-    r.rot("Spine1", [8 * w(0.3), 0, 0]);
-    r.rot("Spine2", [7 * w(0.45), 0, 0]);
-    r.look([-10 * w(0.6), 4 * Math.sin(TAU * b / 4), 0]);
-    const leadL = 1 - (0.5 - 0.5 * Math.cos(Math.PI * hit(b / 2, 0.5))); // 1 → 0 → 1 every two beats, eased
-    for (const s of SIDES) {
-      const on = 0.3 + 0.7 * (s === 1 ? leadL : 1 - leadL);
-      r.arm(s, A(s, [0.32 * on + 0.08, 0.05 * on - 0.25 * (1 - on) + 0.06 * w(0.5) * on, 0.15], { elbow: [0.4, -0.1 - 0.15 * w(0.4), -0.1], f: [1, 0.25 * w(0.75), 0.2], p: [0, -1 + 0.6 * w(0.8), 0.3] }));
-      hand(r, s, blendHand(HANDS.relaxed, HANDS.open, (on - 0.3) / 0.7));
-    }
-  });
-  add("dance_cute", "Cute playful dance", "dance", true, 4.1379, (t, r) => {
-    const { b, i, f } = beatOf(t, 116);
-    // paw hands by the cheeks, head tilts side to side, little hops on the toes, hip pops
-    const tilt = Math.sin(Math.PI * (hit(b, 0.35) - 0.5)) * (i % 2 === 0 ? 1 : 1); // −1 … 1 alternating per beat
-    const hop = 0.025 * Math.max(0, Math.sin(Math.PI * f));
-    r.hips([0.03 * tilt, hop - 0.015, 0], [0, 0, 6 * tilt]);
-    for (const s of SIDES) r.leg(s, { move: [0, hop, 0], footRot: [12 + 120 * hop, 0, 0], toe: 15 + 150 * hop });
-    r.spine([0, 0, -5 * tilt]);
-    r.look([-4, 6 * tilt, 13 * tilt]);
-    for (const s of SIDES) {
-      r.arm(s, { wrist: rel(s, "lm:chin", [0.11, -0.05, 0.13]), elbow: sh(s, [0.15, -0.35, 0.05]), fingers: cd(s, [-0.3, 0.7, 0.7]), palm: cd(s, [0, -0.2, 1]), contact: true });
-      hand(r, s, { curl: 70, fingers: { Index: [55, 70, 50], Middle: [60, 70, 50], Ring: [65, 70, 50], Pinky: [70, 70, 50] }, thumb: { curl: 30, across: 15 } });
-    }
-    void b;
-  });
-  add("dance_celebration", "Victory dance", "dance", true, 6, (t, r) => {
-    const { b, i, f } = beatOf(t, 120);
-    const part = Math.floor(b / 4) % 3;
-    const w = segW((b % 4) / 4, 0.24);
-    groove(r, 0.03 * bounce(f) + 0.015, 0.025 * Math.sin(TAU * b / 2), [0, 0, 4 * Math.sin(TAU * b / 2)]);
-    r.look([-6, 0, 5 * Math.sin(TAU * b / 2)]);
-    for (const s of SIDES) {
-      if (part === 0) {
-        // fist pumps overhead, both arms, on every beat
-        reach(r, s, t, A(s, [0.12, 0.36 + 0.07 * bounce(f), 0.08], { elbow: [0.45, 0.1, -0.1], f: [0.05, 1, 0.1], p: [-0.6, 0, 1] }), w, danceRest(s));
-        hand(r, s, blendHand(HANDS.relaxed, HANDS.fist, w));
-      } else if (part === 1) {
-        // raise the roof: palms up pushing toward the sky on the beat
-        reach(r, s, t, A(s, [0.16, 0.13 + 0.14 * (1 - bounce(f)), 0.06], { elbow: [0.45, -0.1, -0.1], f: [-0.3, 0.1, 1], p: [0, 1, 0] }), w, danceRest(s));
-        hand(r, s, blendHand(HANDS.relaxed, HANDS.flat, w));
-      } else {
-        // hip shake with hands on the hips, then the V
-        const v = smooth(clamp01((b % 4 - 2.3) / 1.0)); // into the V for the last beat
-        const hip: ArmSpec = { wrist: rel(s, "Hips", [0.18, 0.05, 0.0]), elbow: sh(s, [0.4, -0.2, -0.1]), fingers: cd(s, [-0.2, -0.5, 1]), palm: cd(s, [-1, 0, 0]), contact: true };
-        reach(r, s, t, { ...hip, blend: { to: A(s, [0.33, 0.38, 0.1], { elbow: [0.5, 0.1, -0.1], f: [0.6, 1, 0.1], p: [0, 0, 1] }), u: v } }, w, danceRest(s));
-        hand(r, s, blendHand({ curl: 25, thumb: { curl: 0, lift: 10 } }, HANDS.open, v));
-        r.hips([0.04 * Math.sin(TAU * b * 2) * w * (1 - v), -0.02, 0], [0, 0, 6 * Math.sin(TAU * b * 2) * w * (1 - v)]);
-      }
-    }
-    void i;
-  });
-  add("dance_bhangra_inspired", "Bhangra-inspired", "dance", true, 4, (t, r) => {
-    const { b, i, f } = beatOf(t, 120);
-    // shoulders bounce, one arm up one out (swapping each bar), hop-step
-    const sw = 0.5 - 0.5 * Math.cos(Math.PI * hit(b / 2, 0.4)); // 0 → 1 → 0 … every two beats, eased
-    const swap = sw > 0.5 ? -1 : 1;
-    const hop = 0.03 * Math.max(0, Math.sin(Math.PI * f));
-    r.hips([0, hop - 0.03, 0], [0, 0, 0]);
-    const lift: Side = (i % 2 === 0 ? 1 : -1) as Side;
-    for (const s of SIDES) r.leg(s, { move: [s * 0.03, s === lift ? hop * 2.5 : 0, s === lift ? 0.04 : 0], footRot: s === lift ? [-12, 0, 0] : [0, 0, 0] });
-    for (const s of SIDES) {
-      r.shoulder(s, 8 * bounce(f * 2 % 1));
-      const upW = s === 1 ? 1 - sw : sw;
-      const out = A(s, [0.45, 0.02, 0.12], { elbow: [0.35, -0.2, -0.2], f: [1, 0.15, 0.1], p: [0, -0.3, 1] });
-      r.arm(s, { ...out, blend: { to: A(s, [0.14, 0.42, 0.06], { elbow: [0.45, 0.15, -0.1], f: [0.05, 1, 0.1], p: [0, 0, 1] }), u: upW } });
-      hand(r, s, { curl: 10, fingers: { Index: 0 }, spread: 4, thumb: { curl: 0, lift: 10 } });
-    }
-    r.look([-4, 6 * (1 - 2 * sw), 0]);
-    void swap;
-  });
-  add("dance_sing_along", "Sing-along sway", "dance", true, 5.7143, (t, r) => {
-    const { b, f } = beatOf(t, 84);
-    const sway = Math.sin(TAU * b / 2);
-    groove(r, 0.02 * bounce(f) + 0.01, 0.03 * sway, [0, 0, 4 * sway]);
-    r.spine([0, 0, -5 * sway]);
-    r.look([-6, 0, 8 * sway]);
-    reach(r, -1, t, { wrist: { at: "lm:heartL", off: [-0.055, -0.065, 0.032] }, elbow: sh(-1, [0.2, -0.32, 0.05]), fingers: cd(1, [0.55, 0.8, 0.05]), palm: cd(1, [0, 0, -1]), contact: true }, 1);
-    hand(r, -1, HANDS.flat);
-    r.arm(1, A(1, [0.38, 0.22, 0.15], { elbow: [0.45, 0.0, -0.1], f: [0.7, 0.8, 0.2], p: [0, -0.3, 1] }));
-    hand(r, 1, HANDS.open);
   });
 
   // ===================================================================== singing
@@ -990,4 +599,4 @@ export function buildMotionClips(rig: PoseRig): { clips: AnimationClip[]; meta: 
   return { clips, meta, ms };
 }
 
-export const idleVariants = ["idle_weight_shift", "idle_adjust", "look_around", "look_visitor"];
+export const idleVariants = ["idle_weight_shift", "idle_adjust", "adjust_glasses", "look_around", "look_visitor"];

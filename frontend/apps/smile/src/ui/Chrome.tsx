@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import * as Dialog from "@radix-ui/react-dialog";
 import { AnimatePresence, motion } from "motion/react";
 import { useMave } from "../character/MaveProvider";
 import { track } from "../lib/analytics";
@@ -328,7 +328,7 @@ export function Reveal({ children, className = "", delay = 0, as: As = "div", id
   );
 }
 
-/** Side drawer (desktop) / bottom sheet (mobile) portaled to document.body with focus handling and Escape to close. */
+/** Side drawer (desktop) / bottom sheet (mobile) powered by Radix Dialog (focus trap, Escape, ARIA) + Motion. */
 export function Drawer({
   open,
   title,
@@ -343,60 +343,55 @@ export function Drawer({
   children: ReactNode;
 }) {
   const prefs = usePrefs();
-  const panel = useRef<HTMLDivElement>(null);
-  const before = useRef<Element | null>(null);
-  useEffect(() => {
-    if (!open) return;
-    before.current = document.activeElement;
-    const t = window.setTimeout(() => panel.current?.focus(), 30);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", esc);
-    document.body.classList.add("no-scroll");
-    return () => {
-      window.clearTimeout(t);
-      window.removeEventListener("keydown", esc);
-      document.body.classList.remove("no-scroll");
-      (before.current as HTMLElement | null)?.focus?.();
-    };
-  }, [open, onClose]);
   const d = reducedMotion(prefs) ? 0 : 0.22;
-  const content = (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          className="drawer-backdrop"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: d }}
-          onClick={() => closeOnBackdrop && onClose()}
-        >
-          <motion.div
-            ref={panel}
-            className="drawer"
-            role="dialog"
-            aria-modal="true"
-            aria-label={title}
-            tabIndex={-1}
-            initial={{ scale: 0.96, y: 8, opacity: 0 }}
-            animate={{ scale: 1, y: 0, opacity: 1 }}
-            exit={{ scale: 0.96, y: 8, opacity: 0 }}
-            transition={{ duration: d, ease: "easeOut" }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="drawer-head">
-              <h2>{title}</h2>
-              <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
-                <Icon name="close" />
-              </button>
+
+  return (
+    <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
+      <AnimatePresence>
+        {open && (
+          <Dialog.Portal forceMount>
+            <Dialog.Overlay asChild>
+              <motion.div
+                className="drawer-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: d }}
+              />
+            </Dialog.Overlay>
+            <div className="drawer-positioner">
+              <Dialog.Content
+                asChild
+                onPointerDownOutside={(e) => {
+                  if (!closeOnBackdrop) e.preventDefault();
+                }}
+              >
+                <motion.div
+                  className="drawer"
+                  initial={d === 0 ? false : { scale: 0.96, y: 12, opacity: 0 }}
+                  animate={{ scale: 1, y: 0, opacity: 1 }}
+                  exit={d === 0 ? undefined : { scale: 0.96, y: 12, opacity: 0 }}
+                  transition={{ duration: d, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <div className="drawer-head">
+                    <Dialog.Title asChild>
+                      <h2>{title}</h2>
+                    </Dialog.Title>
+                    <Dialog.Close asChild>
+                      <button type="button" className="icon-btn" aria-label="Close">
+                        <Icon name="close" />
+                      </button>
+                    </Dialog.Close>
+                  </div>
+                  <div className="drawer-body">{children}</div>
+                </motion.div>
+              </Dialog.Content>
             </div>
-            <div className="drawer-body">{children}</div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+          </Dialog.Portal>
+        )}
+      </AnimatePresence>
+    </Dialog.Root>
   );
-  return typeof document !== "undefined" ? createPortal(content, document.body) : null;
 }
 
 export function useAsync<T>(load: () => Promise<T>, deps: unknown[] = []) {

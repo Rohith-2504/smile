@@ -1,4 +1,45 @@
 /** Typed client for the Smile backend (/api). No secrets here — the AI key lives on the server. */
+import { z } from "zod";
+
+const MetaEventSchema = z.object({
+  provider: z.string().default("offline"),
+  offline: z.boolean().default(false),
+  memory: z.boolean().default(false),
+  mode: z.enum(["auto", "goofy", "caring", "mischievous", "chill"]).default("auto"),
+  conversationId: z.string().nullable().optional().default(null),
+  consentState: z.string().optional(),
+  archiveActive: z.boolean().optional(),
+  pacing: z.string().optional(),
+});
+
+const DoneEventSchema = z.object({
+  reaction: z.enum(["happy", "laughing", "caring", "mischievous", "thinking", "confused", "neutral"]).default("neutral"),
+  safety: z.string().nullable().default(null),
+  mode: z.enum(["goofy", "caring", "mischievous", "chill"]).default("goofy"),
+  emotion: z.string().optional(),
+  animation: z.string().optional(),
+  gesture: z.string().nullable().optional(),
+  action: z.enum(["dance", "sing", "celebrate", "wave", "think"]).nullable().default(null),
+  actions: z.array(z.string()).optional(),
+  suggestions: z.array(z.string()).optional(),
+  plan: z
+    .object({
+      title: z.string(),
+      activity: z.string(),
+      proposedDate: z.string().optional(),
+      proposedTime: z.string().optional(),
+      location: z.string().optional(),
+      notes: z.string().optional(),
+    })
+    .nullable()
+    .optional(),
+  thought: z.any().nullable().default(null),
+});
+
+const ErrorEventSchema = z.object({
+  message: z.string().default("Something went wrong. Please try again."),
+  retryable: z.boolean().default(true),
+});
 
 export interface Health {
   ok: boolean;
@@ -269,7 +310,8 @@ export const api = {
     const qs = q.toString();
     const url = `/api/library/${encodeURIComponent(collection)}${qs ? `?${qs}` : ""}`;
     if (!opts.q?.trim() && (!opts.category || opts.category === "all") && (opts.page ?? 1) <= 2) {
-      return cached(`libList:${url}`, 180_000, () => call<LibraryPage>(url, { signal: opts.signal }));
+      // Never wire StrictMode/component-unmount AbortSignal into shared inflight cache entries
+      return cached(`libList:${url}`, 180_000, () => call<LibraryPage>(url));
     }
     return call<LibraryPage>(url, { signal: opts.signal });
   },
@@ -450,12 +492,23 @@ export async function streamChat(o: ChatOptions, h: ChatHandlers, signal: AbortS
           else if (line.startsWith("data: ")) data += line.slice(6);
         }
         if (!data) continue;
-        const d = JSON.parse(data);
-        if (ev === "meta") h.onMeta?.(d);
-        else if (ev === "support") h.onSupport?.(d);
-        else if (ev === "delta") h.onDelta(d.text);
-        else if (ev === "done") h.onDone(d);
-        else if (ev === "error") h.onError(d);
+        const parsed = JSON.parse(data);
+        if (ev === "meta") {
+          const safe = MetaEventSchema.safeParse(parsed);
+          if (safe.success) h.onMeta?.(safe.data as Parameters<NonNullable<ChatHandlers["onMeta"]>>[0]);
+          else h.onMeta?.(parsed);
+        } else if (ev === "support") {
+          h.onSupport?.(parsed);
+        } else if (ev === "delta" && typeof parsed?.text === "string") {
+          h.onDelta(parsed.text);
+        } else if (ev === "done") {
+          const safe = DoneEventSchema.safeParse(parsed);
+          if (safe.success) h.onDone(safe.data as Parameters<ChatHandlers["onDone"]>[0]);
+          else h.onDone(parsed);
+        } else if (ev === "error") {
+          const safe = ErrorEventSchema.safeParse(parsed);
+          h.onError(safe.success ? safe.data : { message: "Something went wrong.", retryable: true });
+        }
       }
     }
   } catch {

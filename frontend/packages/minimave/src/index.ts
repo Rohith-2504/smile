@@ -5,6 +5,7 @@
  */
 import { Group, type AnimationClip, type Object3D } from "three";
 import type { SceneObjectDef } from "@smile/character-engine";
+import type { MocapDance } from "./dances";
 import { buildRig } from "./core";
 import { buildFace } from "./faceRig";
 import { OUTFITS, buildBody, buildWardrobe } from "./body";
@@ -35,6 +36,9 @@ export interface MiniMaveSource {
   animations: AnimationClip[];
   /** Props/accessories/furniture, created only when first shown. */
   objects?: SceneObjectDef[];
+  applyOutfitStyle?: (style: import("@smile/character-engine").OutfitStyleSpec) => void;
+  /** Lazily loads & retargets enabled MIT/CC0 mocap animations without blocking initial hero mount. */
+  loadExtendedMocaps?: (onClip: (clip: AnimationClip, meta: MiniMaveManifest["clips"][number], info: MocapDance) => void) => Promise<void>;
   stats: { meshes: number; triangles: number; buildMs: number };
 }
 

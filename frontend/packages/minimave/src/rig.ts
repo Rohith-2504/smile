@@ -698,7 +698,7 @@ export class PoseRig {
    *  - Feet never go through the floor: frames whose lowest foot would sink are lifted at the hips.
    *  - Fingers the source doesn't animate get a relaxed hand; forearm twist spreads over the CC twist bones.
    */
-  retarget(name: string, src: Object3D, srcClip: AnimationClip, mapName: (n: string) => string | null, opts: { fps?: number; inPlace?: boolean; start?: number; end?: number; restFrom?: Object3D } = {}): AnimationClip {
+  retarget(name: string, src: Object3D, srcClip: AnimationClip, mapName: (n: string) => string | null, opts: { fps?: number; inPlace?: boolean; start?: number; end?: number; restFrom?: Object3D; restClip?: AnimationClip } = {}): AnimationClip {
     src.updateMatrixWorld(true);
     opts.restFrom?.updateMatrixWorld(true);
     // source joints → our names (rest pose = the source scene as loaded)
@@ -712,17 +712,29 @@ export class PoseRig {
     const need = ["Hips", "Spine", "LeftUpLeg", "RightUpLeg", "LeftLeg", "LeftFoot", "Head", "LeftArm", "RightArm"];
     const missing = need.filter((n) => !sb[n]);
     if (missing.length) throw new Error(`mocap "${name}": source skeleton lacks ${missing.join(", ")}`);
-    // rest reference: a separate T-pose file when given (an animated file's first frame isn't its rest pose)
+    // rest reference: a separate T-pose file or clip when given (an animated file's first frame isn't its rest pose)
+    const restRoot = opts.restFrom ?? src;
     const restBones: Record<string, Object3D> = {};
-    opts.restFrom?.traverse((o) => {
+    restRoot.traverse((o) => {
       const m = (o as Mesh).isMesh ? null : mapName(o.name);
       if (m && sb[m] && !restBones[m]) restBones[m] = o;
     });
+    let restMixer: AnimationMixer | null = null;
+    if (opts.restClip) {
+      restMixer = new AnimationMixer(restRoot);
+      restMixer.clipAction(opts.restClip).play();
+      restMixer.setTime(0);
+      restRoot.updateMatrixWorld(true);
+    }
     const Rs: Record<string, Quaternion> = {}, Ps: Record<string, Vector3> = {};
     for (const [n, o] of Object.entries(sb)) {
       const r = restBones[n] ?? o;
       Rs[n] = r.getWorldQuaternion(new Quaternion());
       Ps[n] = r.getWorldPosition(new Vector3());
+    }
+    if (restMixer) {
+      restMixer.stopAllAction();
+      restMixer.uncacheRoot(restRoot);
     }
     // global frame: source (up, left) → ours
     const basis = (up: Vector3, left: Vector3) => {
@@ -870,14 +882,16 @@ function compactQ(name: string, times: Float32Array, v: Float32Array): Quaternio
   return new QuaternionKeyframeTrack(name, times, v);
 }
 
-/** Relaxed hanging arm: natural torso clearance, gentle elbow bend, soft asymmetric wrist pose. */
+/** Relaxed hanging arm: natural torso clearance, gentle elbow hang without stiff wings, soft asymmetric wrist pose. */
 export function relaxedArm(s: Side, breath = 0): ArmSpec {
-  const asym = s === -1 ? 0.018 : 0;
+  const drop = s === 1 ? -0.474 : -0.464;
+  const side = s === 1 ? 0.056 : 0.064;
+  const fwd = s === 1 ? 0.038 : 0.062;
   return {
-    wrist: { at: `${SN(s)}Arm`, off: [s * 0.088, -0.432 + breath * 0.004, 0.068 + asym] },
-    elbow: { at: `${SN(s)}Arm`, off: [s * 0.23, -0.27, -0.31] },
-    fingers: { in: "Spine2", dir: [s * 0.06, -1, 0.16] },
-    palm: { in: "Spine2", dir: [-s, 0, -0.14] },
+    wrist: { at: `${SN(s)}Arm`, off: [s * side, drop + breath * 0.003, fwd] },
+    elbow: { at: `${SN(s)}Arm`, off: [s * 0.138, -0.29, -0.18] },
+    fingers: { in: "Spine2", dir: [s * 0.04, -1, 0.15] },
+    palm: { in: "Spine2", dir: [-s, 0, -0.18] },
     shoulder: 0,
   };
 }
