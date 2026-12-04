@@ -46,7 +46,7 @@ async function fillForm(page: Page, subject = "Operation Biryani") {
   await page.getByLabel(/Email address/).fill("anitha@example.com");
   await page.getByLabel(/What's the mission, boss/).fill(subject);
   await page.getByLabel(/Explain your master plan/).fill("Biryani at Paradise, then ice cream. <b>Very serious</b> plan.");
-  await page.getByRole("radio", { name: "Coffee / Food" }).click();
+  await page.getByLabel("Category").selectOption("Coffee / Food");
   await page.getByLabel("When are we stealing the day?").fill("2026-12-20");
   await page.getByLabel("Where's the operation happening?").fill("Hyderabad");
   // people take a few seconds; the spam check refuses forms submitted faster than a human could
@@ -121,7 +121,8 @@ test.describe.serial("Book Rohith for a Day", () => {
     const m = mails().at(-1)!;
     expect(m.to).toEqual([OWNER_EMAIL]);
     expect(m.data).toContain("Subject: [Smile Booking Request] Operation Biryani");
-    expect(m.data).toContain("&lt;b&gt;Very serious&lt;/b&gt;"); // escaped in the HTML part
+    const qp = m.data.replace(/=\r?\n/g, "").replace(/=([0-9A-F]{2})/g, (_: string, h: string) => String.fromCharCode(parseInt(h, 16)));
+    expect(qp).toContain("&lt;b&gt;Very serious&lt;/b&gt;"); // escaped in the HTML part (quoted-printable decoded)
     expect(m.data).toContain('filename="plan.png"');
   });
 

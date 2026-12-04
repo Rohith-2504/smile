@@ -8,6 +8,36 @@ const STATUS_LABEL: Record<Booking["ownerStatus"], string> = { new: "New", revie
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong.");
 
 /* ---------------------------------------------------------------- booking requests */
+/** One-click switch: is "Book the Boss" open to visitors? (Same setting as Booking settings → Availability.) */
+function AvailabilitySwitch() {
+  const cfg = useData(() => api.bookingSettings(), []);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const d = cfg.data;
+  if (!d) return null;
+  const toggle = async () => {
+    setBusy(true);
+    setErr("");
+    try {
+      await api.saveBookingSettings({ enabled: !d.enabled, restricted: d.restricted, authorizedName: d.authorizedName, restrictedMessage: d.restrictedMessage, unavailableMessage: d.unavailableMessage });
+      cfg.reload();
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="row">
+      <span className={`pill ${d.enabled ? "status-accepted" : "status-declined"}`}>{d.enabled ? "Book the Boss: available" : "Book the Boss: unavailable"}</span>
+      <button type="button" className={`btn small ${d.enabled ? "" : "primary"}`} disabled={busy} onClick={toggle} aria-pressed={d.enabled}>
+        {busy ? "Saving…" : d.enabled ? "Make unavailable" : "Make available"}
+      </button>
+      {err && <span className="small bad" role="alert">{err}</span>}
+    </div>
+  );
+}
+
 export function BookingsPage() {
   const [filter, setFilter] = useState("");
   const s = useData(() => api.bookings(filter), [filter]);
@@ -16,7 +46,12 @@ export function BookingsPage() {
     <Page
       title="Bookings"
       intro="Booking requests from “Book Rohith for a Day”. Each was emailed to you; nothing is confirmed until you decide. Notes are private — visitors never see them."
-      actions={<Updated at={s.at} onRefresh={s.reload} loading={s.loading} />}
+      actions={
+        <>
+          <AvailabilitySwitch />
+          <Updated at={s.at} onRefresh={s.reload} loading={s.loading} />
+        </>
+      }
     >
       <Loadable state={s}>
         {(d) => (

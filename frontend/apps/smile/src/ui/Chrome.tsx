@@ -21,10 +21,28 @@ const NAV: { page: Location["page"]; label: string; to: string; icon: string; fe
 ];
 
 /** Nav entries for the features that are switched on (Maverick shows if chat or his 3D self is available). */
+// whether the owner has bookings switched on (/me → Bookings); "Book the Boss" is hidden from the menu when off
+let bookingOpen: boolean | null = null;
+let bookingCheck: Promise<void> | null = null;
+function useBookingOpen(): boolean {
+  const [open, setOpen] = useState(bookingOpen ?? false);
+  useEffect(() => {
+    bookingCheck ??= fetch("/api/bookings/status", { headers: { "ngrok-skip-browser-warning": "1" } })
+      .then((r) => (r.ok ? r.json() : { enabled: false }))
+      .then((s) => void (bookingOpen = !!s.enabled))
+      .catch(() => void (bookingOpen = false));
+    void bookingCheck.then(() => setOpen(!!bookingOpen));
+  }, []);
+  return open;
+}
+
 function useNav() {
   const site = useSite();
   const { available } = useMave();
-  return NAV.filter((n) => (n.page === "mave" ? site.has("chat") || available === "yes" : !n.feature || site.has(n.feature)));
+  const bookingsOn = useBookingOpen();
+  return NAV.filter((n) =>
+    n.page === "mave" ? site.has("chat") || available === "yes" : n.page === "book-rohith" ? bookingsOn : !n.feature || site.has(n.feature),
+  );
 }
 
 /** Shown when the owner has switched a section off. */

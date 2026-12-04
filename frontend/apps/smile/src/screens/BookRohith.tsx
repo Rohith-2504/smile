@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { reducedMotion, usePrefs } from "../lib/prefs";
 import { onLink } from "../lib/router";
@@ -98,19 +98,24 @@ export function BookRohith() {
   return (
     <div className="page book">
       <header className="book-hero">
-        <p className="eyebrow">Official booking desk ✿</p>
-        <h1 className="display">Book Rohith / Boss for a Day</h1>
-        <p className="lede">Every great plan needs the right person. Tell us what you've got in mind.</p>
+        <p className="book-badge">
+          Official booking desk <span aria-hidden="true">👑</span>
+        </p>
+        <h1 className="book-title">
+          Book Rohith / <span className="book-boss">Boss</span> for a Day
+        </h1>
+        <p className="book-sub">Every great plan needs the right person. Tell us what you've got in mind.</p>
         <p className="book-wink">Official applications only. Serious plans, silly plans, random plans — sab accept chestham. 😂</p>
       </header>
 
-      <section className="book-ideas" aria-label="Ideas for a booking">
+      <ul className="book-ideas" aria-label="Ideas for a booking">
         {IDEAS.map(([e, t], i) => (
-          <motion.span key={t} className="book-idea" initial={calm ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: calm ? 0 : 0.04 * i }}>
-            <span aria-hidden="true">{e}</span> {t}
-          </motion.span>
+          <motion.li key={t} className="book-idea" initial={calm ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: calm ? 0 : 0.04 * i }}>
+            <span className="book-idea-icon" aria-hidden="true">{e}</span>
+            <span>{t}</span>
+          </motion.li>
         ))}
-      </section>
+      </ul>
 
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={step} {...anim}>
@@ -184,10 +189,9 @@ function NameGate({ onPass, onClosed }: { onPass: (p: Pass) => void; onClosed: (
   };
   return (
     <form className="book-card book-gate" onSubmit={submit} aria-describedby={msg ? "gate-msg" : undefined}>
-      <div className="book-emoji" aria-hidden="true">🎟️</div>
-      <h2 className="section-title">First things first</h2>
+      <PaperHead sub="Let's make it official! Tell us who's asking, then fill in the details and send your booking request." />
       <label className="book-field">
-        <span>Who's making this official?</span>
+        <Lbl icon="👤">Who's making this official?</Lbl>
         <input className="input" autoComplete="given-name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" autoFocus required />
       </label>
       {msg && (
@@ -195,8 +199,31 @@ function NameGate({ onPass, onClosed }: { onPass: (p: Pass) => void; onClosed: (
           {msg}
         </p>
       )}
-      <button className="btn primary lg" disabled={busy || !name.trim()}>{busy ? "Checking the guest list…" : "Open the booking desk"}</button>
+      <button className="book-submit" disabled={busy || !name.trim()}>{busy ? "Checking the guest list…" : "Open the booking desk"}</button>
     </form>
+  );
+}
+
+function PaperHead({ sub }: { sub: string }) {
+  return (
+    <div className="book-paper-head">
+      <span className="book-ticket" aria-hidden="true">🎟️</span>
+      <div>
+        <h2 className="book-h2">First things first</h2>
+        <p className="book-paper-sub">{sub}</p>
+      </div>
+      <div className="book-heart-rule" aria-hidden="true"><span>♡</span></div>
+    </div>
+  );
+}
+
+/** Field label with a small round icon (the icon is decoration only). */
+function Lbl({ icon, children }: { icon: string; children: ReactNode }) {
+  return (
+    <span className="book-label">
+      <i aria-hidden="true">{icon}</i>
+      {children}
+    </span>
   );
 }
 
@@ -321,99 +348,104 @@ function BookingForm({ status, pass, onDone, onLostPass }: { status: Status; pas
   const busy = progress !== null;
   return (
     <form className="book-card book-form" onSubmit={submit} noValidate>
-      <p className="book-hello">
-        Welcome, <b>{pass.name}</b> ✿ <button type="button" className="linkish small" onClick={onLostPass}>Not you?</button>
-      </p>
+      <PaperHead sub="Let's make it official! Fill in the details below and send your booking request." />
 
-      <fieldset>
-        <legend>You</legend>
-        <div className="book-grid">
+      <div className="book-cols">
+        <div className="book-col">
           <label className="book-field">
-            <span>Email address *</span>
+            <Lbl icon="👤">Your name</Lbl>
+            <input className="input" value={pass.name} readOnly />
+          </label>
+          <p className="book-hello small">
+            Welcome, <b>{pass.name}</b> ✿ <button type="button" className="linkish small" onClick={onLostPass}>Not you?</button>
+          </p>
+          <label className="book-field">
+            <Lbl icon="✉️">Email address *</Lbl>
             <input className="input" type="email" autoComplete="email" maxLength={254} value={f.email} onChange={set("email")} aria-invalid={!!errors.email} placeholder="so the Boss can reply" />
             {errors.email && <em className="error small">{errors.email}</em>}
           </label>
           <label className="book-field">
-            <span>Other contact (optional)</span>
+            <Lbl icon="📞">Other contact (optional)</Lbl>
             <input className="input" maxLength={200} value={f.contact} onChange={set("contact")} placeholder="phone, Insta… anything" />
           </label>
         </div>
-      </fieldset>
+        <div className="book-col">
+          <label className="book-field">
+            <Lbl icon="🎯">What's the mission, boss? *</Lbl>
+            <input className="input" maxLength={150} value={f.subject} onChange={set("subject")} aria-invalid={!!errors.subject} placeholder="e.g. Operation Biryani" />
+            {errors.subject && <em className="error small">{errors.subject}</em>}
+          </label>
+          <label className="book-field grow">
+            <Lbl icon="📝">Explain your master plan… *</Lbl>
+            <textarea className="input" rows={6} maxLength={4000} value={f.description} onChange={set("description")} aria-invalid={!!errors.description} placeholder="Tell me everything… what's the plan, why, and how it's going to be fun? 😊" />
+            <small className="muted book-count">{f.description.length}/4000</small>
+            {errors.description && <em className="error small">{errors.description}</em>}
+          </label>
+        </div>
+      </div>
 
-      <fieldset>
-        <legend>The plan</legend>
+      <div className="book-row4">
         <label className="book-field">
-          <span>What's the mission, boss? *</span>
-          <input className="input" maxLength={150} value={f.subject} onChange={set("subject")} aria-invalid={!!errors.subject} placeholder="e.g. Operation Biryani" />
-          {errors.subject && <em className="error small">{errors.subject}</em>}
-        </label>
-        <label className="book-field">
-          <span>Explain your master plan… *</span>
-          <textarea className="input" rows={5} maxLength={4000} value={f.description} onChange={set("description")} aria-invalid={!!errors.description} />
-          <small className="muted">{f.description.length}/4000</small>
-          {errors.description && <em className="error small">{errors.description}</em>}
-        </label>
-        <div className="book-cats" role="radiogroup" aria-label="Category (optional)">
-          {status.categories.map((c) => (
-            <button key={c} type="button" role="radio" aria-checked={f.category === c} className={`chip ${f.category === c ? "on" : ""}`} onClick={() => setF((x) => ({ ...x, category: x.category === c ? "" : c }))}>
-              {c}
-            </button>
-          ))}
-        </div>
-        <div className="book-grid three">
-          <label className="book-field">
-            <span>When are we stealing the day?</span>
-            <input className="input" type="date" value={f.preferredDate} onChange={set("preferredDate")} />
-          </label>
-          <label className="book-field">
-            <span>Preferred time</span>
-            <input className="input" type="time" value={f.preferredTime} onChange={set("preferredTime")} />
-          </label>
-          <label className="book-field">
-            <span>Where's the operation happening?</span>
-            <input className="input" maxLength={200} value={f.location} onChange={set("location")} placeholder="optional" />
-          </label>
-        </div>
-      </fieldset>
-
-      <fieldset>
-        <legend>Got evidence? Attach it here.</legend>
-        <div
-          className="book-drop"
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault();
-            void addFiles(e.dataTransfer.files);
-          }}
-        >
-          <input ref={fileInput} id="book-files" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple onChange={(e) => void addFiles(e.target.files)} />
-          <label htmlFor="book-files" className="btn small">📎 Add images</label>
-          <span className="muted small">JPG, PNG or WebP · up to {status.limits.files} · we shrink big photos for you</span>
-        </div>
-        {fileMsg && <p className="error small" role="alert">{fileMsg}</p>}
-        {imgs.length > 0 && (
-          <ul className="book-thumbs" aria-label="Attached images">
-            {imgs.map((i) => (
-              <li key={i.id}>
-                <img src={i.dataUrl} alt="" />
-                <span className="small">{i.name}</span>
-                <span className="muted small">{fmtSize(i.size)}</span>
-                <button type="button" className="icon-btn" aria-label={`Remove ${i.name}`} onClick={() => setImgs((x) => x.filter((y) => y.id !== i.id))}>
-                  ×
-                </button>
-              </li>
+          <Lbl icon="🏷️">Category</Lbl>
+          <select className="input" value={f.category} onChange={set("category")}>
+            <option value="">Select a category</option>
+            {status.categories.map((c) => (
+              <option key={c} value={c}>{c}</option>
             ))}
-          </ul>
-        )}
-        {imgs.length > 0 && <p className="muted small">{fmtSize(total)} of {fmtSize(status.limits.totalBytes)}</p>}
-      </fieldset>
+          </select>
+        </label>
+        <label className="book-field">
+          <Lbl icon="📅">When are we stealing the day?</Lbl>
+          <input className="input" type="date" value={f.preferredDate} onChange={set("preferredDate")} />
+        </label>
+        <label className="book-field">
+          <Lbl icon="⏰">Preferred time</Lbl>
+          <input className="input" type="time" value={f.preferredTime} onChange={set("preferredTime")} />
+        </label>
+        <label className="book-field">
+          <Lbl icon="📍">Where's the operation happening?</Lbl>
+          <input className="input" maxLength={200} value={f.location} onChange={set("location")} placeholder="Location (optional)" />
+        </label>
+      </div>
+
+      <section
+        className="book-drop"
+        aria-label="Attachments"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          void addFiles(e.dataTransfer.files);
+        }}
+      >
+        <span className="book-drop-icon" aria-hidden="true">📎</span>
+        <div className="book-drop-text">
+          <span><b>Got evidence? Attach it here.</b> <span className="muted">(Optional)</span></span>
+          <span className="muted small">Photos, screenshots, maps — JPG, PNG or WebP · up to {status.limits.files} · we shrink big photos for you</span>
+        </div>
+        <input ref={fileInput} id="book-files" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple onChange={(e) => void addFiles(e.target.files)} />
+        <label htmlFor="book-files" className="book-choose">Choose Images</label>
+      </section>
+      {fileMsg && <p className="error small" role="alert">{fileMsg}</p>}
+      {imgs.length > 0 && (
+        <ul className="book-thumbs" aria-label="Attached images">
+          {imgs.map((i) => (
+            <li key={i.id}>
+              <img src={i.dataUrl} alt="" />
+              <span className="small">{i.name}</span>
+              <span className="muted small">{fmtSize(i.size)}</span>
+              <button type="button" className="icon-btn" aria-label={`Remove ${i.name}`} onClick={() => setImgs((x) => x.filter((y) => y.id !== i.id))}>
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {imgs.length > 0 && <p className="muted small">{fmtSize(total)} of {fmtSize(status.limits.totalBytes)}</p>}
 
       {/* honeypot: hidden from people, tempting for bots */}
       <label className="book-hp" aria-hidden="true">
         Website <input tabIndex={-1} autoComplete="off" value={honey} onChange={(e) => setHoney(e.target.value)} />
       </label>
-
-      <p className="muted small book-privacy">🔒 Your details and attachments will be shared with Rohith by email solely to review this booking request.</p>
 
       {banner && (
         <p className={banner.kind === "bad" ? "error" : "book-warn"} role="alert">
@@ -425,9 +457,11 @@ function BookingForm({ status, pass, onDone, onLostPass }: { status: Status; pas
           <span style={{ width: `${progress ?? 0}%` }} />
         </div>
       )}
-      <button className="btn primary lg book-submit" disabled={busy}>
+      <button className="book-submit" disabled={busy}>
         {busy ? (progress !== null && progress < 100 ? `Uploading… ${progress}%` : "Sending to the Boss…") : banner?.retry ? "Try again" : "Send My Official Booking Request"}
+        {!busy && !banner?.retry && <span aria-hidden="true"> ♡</span>}
       </button>
+      <p className="muted small book-privacy">🔒 Your details and attachments will be shared with Rohith by email solely to review this booking request.</p>
     </form>
   );
 }
