@@ -566,6 +566,10 @@ button.pill {
 }
 .nav-link {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
   padding: 8px 14px;
   border-radius: 999px;
   color: var(--ink-2);
@@ -4397,4 +4401,15 @@ button.mini-player-info {
   border-radius: 12px;
   border: 1px solid var(--line, rgba(0, 0, 0, 0.12));
   background: rgba(255, 255, 255, 0.6);
+}
+
+/* Header links: one line each (icon + label), tightening step by step before the menu button takes over at 900px */
+@media (max-width: 1240px) {
+  .brand-sub { display: none; }
+  .nav-link { padding: 8px 10px; font-size: 0.92rem; }
+}
+@media (max-width: 1060px) and (min-width: 901px) {
+  .nav-links { gap: 0; }
+  .nav-link { flex-direction: column; gap: 2px; padding: 6px 9px 9px; font-size: 0.8rem; }
+  .nav-link[aria-current="page"]::after { bottom: 0; }
 }

@@ -65,9 +65,11 @@ export function MiniMave({ tab, query }: { tab: MaveTab; query: URLSearchParams 
       <div className="mave-stage">
         <Stage framing={tab === "chat" ? "upper" : "full"} environment={environment} caption={caption} className="stage-panel" onPart={(p) => {
           if (!controller) return;
+          // the bunny rig handles its own touches (head, ears, nose, cheeks, paws): a touch is a reaction, never a page
+          // change. Characters without it keep the old behaviour (outfit → wardrobe, head/hand → a gesture).
+          if (bunnyBrain().rig) return;
           if (p === "outfit" && tab !== "wardrobe") navigate("/mave/wardrobe", { keepScroll: true });
-          // the bunny rig handles its own touches (head, ears, nose, cheeks, paws); this is the fallback
-          if (!bunnyBrain().rig) reactToPart(p, instance, (c) => controller.playAnimation(c));
+          reactToPart(p, instance, (c) => controller.playAnimation(c));
         }} />
         <button className="stage-toggle icon-btn" onClick={() => setHideStage((h) => !h)} aria-pressed={hideStage} aria-label={hideStage ? "Show Boss" : "Hide Boss to make room"}>
           <Icon name={hideStage ? "smile" : "close"} size={16} />

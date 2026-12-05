@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   Shirt,
   SlidersHorizontal,
+  Rabbit,
   Smile,
   Sparkles,
   Sun,
@@ -40,6 +41,7 @@ import { ConsentPage, ErrorsPage, MemoryPage, SystemPage } from "./sections/Oper
 import { NamesPage } from "./sections/Names";
 import { KnowledgePage, PlansPage } from "./sections/PlansKnowledge";
 import { SecurityPage } from "./sections/Security";
+import { BunnyPage } from "./sections/Bunny";
 import { BookingSettingsPage, BookingsPage, EmailSettingsPage } from "./sections/Bookings";
 import { StepUpProvider } from "./ui";
 
@@ -67,6 +69,7 @@ const GROUPS: NavGroup[] = [
       { id: "thoughts", label: "Thoughts & shayari", icon: Sparkles, render: () => <ThoughtsPage /> },
       { id: "plans", label: "Plans (Notify Mave)", icon: Compass, render: () => <PlansPage /> },
       { id: "site", label: "Site & character", icon: SlidersHorizontal, render: () => <SitePage /> },
+      { id: "bunny", label: "Bunny Character Controls", icon: Rabbit, render: () => <BunnyPage /> },
     ],
   },
   {

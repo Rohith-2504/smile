@@ -2154,3 +2154,35 @@ fieldset.attrib legend {
 .pill.status-declined { background: #f6dede; color: #7c2323; }
 .small.good { color: #19603a; }
 .small.bad { color: #a12b2b; }
+
+/* ---------------------------------------------------------------- bunny controls */
+.bunny-sliders {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px 20px;
+}
+.bunny-sliders input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+  padding: 0;
+  border: 0;
+}
+.bunny-switches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px 20px;
+  margin-top: 16px;
+}
+.bunny-h {
+  font-size: 13px;
+  margin: 18px 0 8px;
+}
+.bunny-clips {
+  margin-top: 8px;
+  max-height: 240px;
+  overflow: auto;
+}
+.chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
