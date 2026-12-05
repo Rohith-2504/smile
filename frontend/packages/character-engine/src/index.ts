@@ -3,6 +3,7 @@ export * from "./manifest";
 export * from "./stateMachine";
 export * from "./lipsync";
 export * from "./expression";
+export * from "./expressionDirector";
 export * from "./blink";
 export * from "./outfit";
 export * from "./registry";

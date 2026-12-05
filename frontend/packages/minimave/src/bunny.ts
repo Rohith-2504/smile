@@ -3,6 +3,10 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { CharacterManifest, CharacterSource } from "@smile/character-engine";
 import { applyBunnyLook, furShellsForDevice } from "./bunnyLook";
+import { BUNNY_ALL_EXPRESSIONS } from "./bunnyExpressions";
+import { measureFace } from "./bunnyFace";
+import { BROW_MORPHS, EYE_MORPHS, NOSE_MORPHS } from "./bunnyMorphs";
+import { BunnyRig } from "./bunnyRig";
 
 const CLIPS = [
   ["idle_breath", "Idle", "core", true], ["greeting", "Greeting", "gesture", false],
@@ -45,7 +49,9 @@ export async function loadBunny(base: string, variant: "blue" | "pink" = "blue",
   const centre = bounds.getCenter(new Vector3());
   selected.position.set(-centre.x, -bounds.min.y, -centre.z);
   // soft fur, glossy eyes, velvety sheen (after centring, so the fur layers don't change the bounds)
-  applyBunnyLook(selected, { shells: furShellsForDevice() });
+  const look = applyBunnyLook(selected, { shells: furShellsForDevice() });
+  // measure the face at rest (before any clip moves it) for the drawn mouth, effects and touch regions
+  const anchors = measureFace(selected);
   const scene = new Group(); scene.name = "mini_bunny"; scene.add(selected);
   const animations: AnimationClip[] = [];
   for (const [id] of CLIPS) {
@@ -60,9 +66,11 @@ export async function loadBunny(base: string, variant: "blue" | "pink" = "blue",
   const aliases: Record<string, string> = {
     greet_wave: "greeting", wave: "wave_big", celebrate: "cheer", laugh: "ear_wiggle",
     dance_groove: "dance_hop", dance_bounce: "dance_shuffle", sing_idle: "sway_sing", sing_sway: "sway_sing",
-    dance_sing_along: "dance_wiggle", sing_gesture: "sway_sing", look_around: "curious", look_visitor: "curious",
-    think_chin: "curious", scratch_head: "curious", shrug: "shy", stretch: "idle_breath",
-    thumbs_up: "happy", head_nod: "curious", happy_bounce: "happy_jump", thank_you: "bow", twirl: "spin",
+    dance_sing_along: "dance_wiggle", sing_gesture: "sway_sing", look_around: "idle_breath", look_visitor: "curious",
+    // conversational states keep the body free so the expression's own body language (paw to chin, lean in,
+    // head tilt) shows; the bunny's face does the talking
+    think_chin: "idle_breath", scratch_head: "ear_wiggle", shrug: "shy", stretch: "idle_breath",
+    thumbs_up: "happy", head_nod: "idle_breath", happy_bounce: "happy_jump", thank_you: "bow", twirl: "spin",
     // every other clip the engine and the site ask for, mapped to the bunny's closest move
     listen_nod: "idle_breath", talk_gesture: "idle_breath", idle_casual_forward: "idle_breath", idle_pocket_one: "idle_breath",
     stand_up: "idle_breath", sit: "sitting", laptop_type: "sitting", dance_happy: "dance_hop", goodbye_wave: "wave_big",
@@ -75,19 +83,12 @@ export async function loadBunny(base: string, variant: "blue" | "pink" = "blue",
   }
   const manifest: CharacterManifest = {
     version: "1.0.0", character: "mini-bunny", glb: "assets/character/bunny/mini_bunny.glb",
-    defaultOutfit: "original", outfits: [], accessories: [], props: [], morphs: ["blink_L", "blink_R", "eyeHappy"],
-    expressions: {
-      neutral: {}, friendly: {}, happy: { eyeHappy: 0.55 },
-      // every mood the engine and the chat use: the bunny shows them through its smiling eyes (and sleepy blinks)
-      gentle_smile: { eyeHappy: 0.3 }, relaxed: { eyeHappy: 0.2 }, caring: { eyeHappy: 0.25 }, speaking: { eyeHappy: 0.15 },
-      singing: { eyeHappy: 0.5 }, excited: { eyeHappy: 0.7 }, laughing: { eyeHappy: 0.9 }, mischievous: { eyeHappy: 0.45 },
-      playful_teasing: { eyeHappy: 0.45 },
-      curious: {}, listening: {}, thinking: {}, surprised: {},
-      sleepy: { blink_L: 1, blink_R: 1 },
-    },
+    defaultOutfit: "original", outfits: [], accessories: [], props: [], morphs: [...EYE_MORPHS, ...BROW_MORPHS, ...NOSE_MORPHS],
+    // 21 expressions (+ the names other parts of the site use), each a full face and body language: see bunnyExpressions.ts
+    expressions: BUNNY_ALL_EXPRESSIONS,
     clips: [...CLIPS.map(([id,label,group,loop]) => ({id,label,group,loop,duration:gltf.animations.find(a=>a.name===`${prefix}${id}`)?.duration ?? 1})),
       ...Object.entries(aliases).map(([id,src]) => ({id,label:id,group:"gesture" as const,loop:CLIPS.some(([c,,,l]) => c === src && l),duration:animations.find(a=>a.name===id)?.duration ?? 1}))],
     idleVariants: ["curious"],
   };
-  return { manifest, scene: scene as Object3D, animations };
+  return { manifest, scene: scene as Object3D, animations, createRig: (inst) => new BunnyRig(inst, look, anchors) };
 }

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { SONGS } from "@smile/character-engine";
 import { Stage, reactToPart } from "../character/Stage";
+import { bunnyBrain } from "../character/bunnyBrain";
 import { useMave } from "../character/MaveProvider";
+import { useSite } from "../lib/site";
 import { useExperience } from "../lib/experience";
 import { CollectionBrowser } from "../ui/CollectionBrowser";
 import { setPrefs, usePrefs } from "../lib/prefs";
@@ -35,6 +37,7 @@ function fmtTime(sec: number): string {
 
 export function MusicCorner() {
   const { instance, controller } = useMave();
+  const musicReactions = useSite().bunny.musicReactions;
   const { environment } = useExperience();
   const prefs = usePrefs();
   const {
@@ -112,26 +115,27 @@ export function MusicCorner() {
     }
   };
 
-  // Synchronize Mini Mave singing lip-sync, expressions, and rhythmic movement during local track playback
+  // Mini Bunny sings along during local track playback: a sing-along mouth on a steady beat plus rhythmic movement
+  // (approximate, not real lip-sync). Off when the visitor turns dance-sync off or the owner turns music reactions off.
   useEffect(() => {
     if (!instance || !controller) return;
-    if (!playing || !current || !danceSync) {
+    if (!playing || !current || !danceSync || !musicReactions) {
       instance.driveExternalMusicSync(false, 0, 0);
       return;
     }
     const lyricsHint = `${current.title} ${current.mood} la la na na saa ri ga ma`;
     instance.driveExternalMusicSync(true, currentTime, duration || current.durationSec, lyricsHint);
-  }, [playing, current?.id, currentTime, duration, danceSync, instance, controller]);
+  }, [playing, current?.id, currentTime, duration, danceSync, musicReactions, instance, controller]);
 
   useEffect(() => {
-    if (!playing || !current || !controller || !danceSync) return;
+    if (!playing || !current || !controller || !danceSync || !musicReactions) return;
     const isUpbeat = current.category === "Happy & Feel-Good" || /bouncy|festive|sunny/i.test(current.mood);
     const clip = isUpbeat ? "dance_sing_along" : "sing_gesture";
     controller.playAnimation(clip, { forMs: 14_000 });
     return () => {
       instance?.driveExternalMusicSync(false, 0, 0);
     };
-  }, [playing, current?.id, danceSync, controller, instance]);
+  }, [playing, current?.id, danceSync, musicReactions, controller, instance]);
 
   const filterTracks = (list: LocalTrack[]) => {
     let base = list;
@@ -480,7 +484,7 @@ export function MusicCorner() {
             <span className="pill soft">Boss&apos;s Music Corner</span>
           </div>
           <div className="studio-stage-box music-stage-box">
-            <Stage framing="full" environment={environment} onPart={(p) => controller && reactToPart(p, instance, (c) => controller.playAnimation(c))} />
+            <Stage framing="full" environment={environment} onPart={(p) => controller && !bunnyBrain().rig && reactToPart(p, instance, (c) => controller.playAnimation(c))} />
           </div>
           <div className="studio-dock">
             <button type="button" className="dock-pill" onClick={() => controller?.playAnimation("dance_happy", { forMs: 7000 })}>

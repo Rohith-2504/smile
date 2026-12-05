@@ -44,6 +44,7 @@ Return a single valid JSON object with these exact keys (put `"reply"` FIRST so 
   "reply": "your conversational reply text",
   "mode": "goofy" | "caring" | "mischievous" | "chill",
   "emotion": "happy" | "laughing" | "caring" | "mischievous" | "thinking" | "confused" | "surprised" | "relaxed" | "neutral",
+  "expression": one of "neutral" | "friendly" | "happy" | "gentle_smile" | "relaxed" | "caring" | "singing" | "excited" | "laughing" | "mischievous" | "playful_teasing" | "curious" | "listening" | "thinking" | "surprised" | "sleepy" | "sad" | "disappointed" | "angry" | "calm" | "in_love"  (Mini Bunny's face for this reply: match the reply's warmth; "sad"/"angry" only gently and never at the visitor),
   "animation": "idle" | "wave" | "happy" | "laugh" | "thinking" | "head_tilt" | "shrug" | "thumbs_up" | "point" | "clap" | "surprised" | "sleepy" | "dance" | "sing" | "listen" | "relaxed",
   "gesture": null | "shrug" | "wave" | "thumbs_up" | "head_tilt" | "clap",
   "actions": [],

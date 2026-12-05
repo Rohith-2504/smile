@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Stage, reactToPart } from "../character/Stage";
+import { bunnyBrain } from "../character/bunnyBrain";
 import { useMave } from "../character/MaveProvider";
 import { useExperience } from "../lib/experience";
 import { Drawer, Reveal } from "../ui/Chrome";
@@ -94,7 +95,7 @@ export function Play({ hash }: { hash: string }) {
 
       <section className="band band-spaced">
         <div className="play-stage-wrap">
-          <Stage framing="upper" environment={environment} onPart={(p) => controller && reactToPart(p, instance, (c) => controller.playAnimation(c))} />
+          <Stage framing="upper" environment={environment} onPart={(p) => controller && !bunnyBrain().rig && reactToPart(p, instance, (c) => controller.playAnimation(c))} />
         </div>
       </section>
 

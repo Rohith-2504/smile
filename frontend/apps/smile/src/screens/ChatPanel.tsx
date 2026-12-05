@@ -4,6 +4,7 @@ import { z } from "zod";
 import { detectIntent } from "@smile/character-engine";
 import { useHasCharacter, useMave } from "../character/MaveProvider";
 import { answering, react, thinking } from "../character/actions";
+import { bunnyBrain } from "../character/bunnyBrain";
 import { api, ApiError, streamChat, newSessionId, type Action, type ConversationSummary, type Mode, type PlanProposal, type Thought } from "../lib/api";
 import { track } from "../lib/analytics";
 import { reducedMotion, setPrefs, usePrefs } from "../lib/prefs";
@@ -212,6 +213,7 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
 
     // conversation moments (laptop/armchair/headphones…) appear only when the topic needs them
     const intent = detectIntent(msg, instance?.manifest.moments ?? []);
+    bunnyBrain().sent(msg);
     if (instance && (intent.kind === "moment" || intent.kind === "end")) instance.reactToMessage(msg);
     else thinking(instance);
 
@@ -247,6 +249,7 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
             started = true;
             answering(instance);
           }
+          bunnyBrain().delta();
           reply += t;
           update(replyB.id, { content: reply });
         },
@@ -261,8 +264,11 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
           });
           if (d.suggestions?.length) setReplySuggestions(d.suggestions.slice(0, 3));
           const voice = prefs.voiceReplies && prefs.sound;
+          // the bunny's face for this reply (validated by the server, never the same twice in a row)
+          const brain = bunnyBrain();
+          const face = brain.done(d);
           if (d.action && !voice) act(d.action);
-          else react(instance, d.reaction, voice);
+          else if (brain.currentSettings.chatReactions) react(instance, d.reaction, voice, face !== null);
           if (!d.action && d.mode && !voice) controller?.setCharacterMode(d.mode === "chill" ? "caring" : d.mode);
           if (voice && instance && reply) {
             setSpeakingId(replyB.id);
@@ -271,7 +277,7 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
         },
         onError: (e) => {
           setBubbles((bs) => bs.map((b) => (b.id === replyB.id ? { ...b, content: e.message, kind: "error", streaming: false } : b)));
-          if (instance && !instance.moment) instance.expression.setPreset("friendly");
+          if (instance && !instance.moment) bunnyBrain().error();
         },
       },
       ctrl.signal,
@@ -373,6 +379,7 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
   const onType = (v: string) => {
     setText(v);
     controller?.listen(true);
+    bunnyBrain().typing();
     window.clearTimeout(typingTimer.current);
     typingTimer.current = window.setTimeout(() => controller?.listen(false), 4000);
   };

@@ -189,7 +189,7 @@ export interface CatalogItem {
   note?: string;
 }
 export interface SiteInfo {
-  site: { greeting: string; intro: string; disabledClips: string[]; disabledItems: string[]; disabledFeatures: string[] };
+  site: { greeting: string; intro: string; disabledClips: string[]; disabledItems: string[]; disabledFeatures: string[]; bunny?: BunnySettings };
   features: string[];
   character: { outfits: CatalogItem[]; accessories: CatalogItem[]; props: CatalogItem[]; bike: CatalogItem; disabledClips: string[]; statusLegend: Record<string, string> };
   clips: { id: string; label: string; group: string }[];
@@ -202,4 +202,15 @@ export interface HealthInfo {
   assets: Record<string, { ok: boolean; bytes: number; modified: string | null }>;
   mocapFiles: string[];
   thoughts: { published: number; drafts: number; unverifiedQuotes: number };
+}
+
+/** Mini Bunny behaviour (the server clamps every value; see backend app/site_config.py BUNNY_DEFAULTS). */
+export interface BunnySettings {
+  transitionSpeed: number;
+  idleFrequency: number;
+  intensity: number;
+  chatReactions: boolean;
+  touchReactions: boolean;
+  musicReactions: boolean;
+  effects: boolean;
 }

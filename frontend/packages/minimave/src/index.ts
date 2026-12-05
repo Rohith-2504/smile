@@ -97,3 +97,7 @@ export { EXPRESSION_LABELS } from "./expressions";
 export { loadMiniMave } from "./matt";
 export { loadBunny } from "./bunny";
 export { MOMENTS } from "./moments";
+export { BunnyRig, bunnyRig, type BunnyRigSettings, type TouchEvent as BunnyTouchEvent, type TouchGesture, type TouchRegion } from "./bunnyRig";
+export { BUNNY_EXPRESSION_IDS, BUNNY_EXPRESSION_LABELS, BUNNY_EXPRESSIONS, type BunnyExpressionId } from "./bunnyExpressions";
+export { POSE_CHANNELS, OSC_CHANNELS, POSES } from "./bunnyPose";
+export { BunnyViewer, type ViewerFraming } from "./bunnyViewer";

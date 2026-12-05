@@ -142,9 +142,12 @@ export class ExpressionController {
     this.target = { ...weights };
   }
 
+  /** Channels that close the eyes on their own (happy arcs, laughing, sleepy …): while any is mostly on, no blinking. */
+  closedEyeChannels = ["blink_L", "eyeHappy"];
+
   /** Eyes-closed presets suppress random blinking. */
   eyesClosed(): boolean {
-    return (this.current.blink_L ?? 0) > 0.6 || (this.current.eyeHappy ?? 0) > 0.6;
+    return this.closedEyeChannels.some((k) => (this.current[k] ?? 0) > 0.6);
   }
 
   /** Gaze offset from the look-at layer: x > 0 looks to the character's left, y > 0 up (−1..1). */

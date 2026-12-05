@@ -17,7 +17,36 @@ SITE_DEFAULTS: dict[str, str] = {
     "disabled_clips": "[]",      # animation ids hidden from visitors
     "disabled_items": "[]",      # outfit / accessory / prop ids hidden from visitors
     "disabled_features": "[]",   # e.g. "games", "music", "thoughts", "chat"
+    "bunny": "{}",               # Mini Bunny character settings (see BUNNY_DEFAULTS)
 }
+
+# Mini Bunny's behaviour, set by the owner in /me -> Bunny Character Controls. Ranges are enforced here and again in
+# the browser (normalizeBunnySettings), so a bad value can never reach the 3D character.
+BUNNY_DEFAULTS: dict = {
+    "transitionSpeed": 1.0,
+    "idleFrequency": 1.0,
+    "intensity": 1.0,
+    "chatReactions": True,
+    "touchReactions": True,
+    "musicReactions": True,
+    "effects": True,
+}
+BUNNY_RANGES: dict[str, tuple[float, float]] = {"transitionSpeed": (0.5, 2.0), "idleFrequency": (0.0, 2.0), "intensity": (0.3, 1.3)}
+
+
+def clean_bunny(raw: object) -> dict:
+    """Any value -> complete, valid bunny settings (unknown keys dropped, numbers clamped, bad types -> default)."""
+    src = raw if isinstance(raw, dict) else {}
+    out = dict(BUNNY_DEFAULTS)
+    for key, default in BUNNY_DEFAULTS.items():
+        v = src.get(key)
+        if isinstance(default, bool):
+            if isinstance(v, bool):
+                out[key] = v
+        elif isinstance(v, (int, float)) and not isinstance(v, bool) and v == v:
+            lo, hi = BUNNY_RANGES[key]
+            out[key] = round(min(hi, max(lo, float(v))), 3)
+    return out
 FEATURES = ["character", "chat", "thoughts", "moments", "games", "surprises", "music", "wardrobe", "reminders"]
 
 
@@ -31,7 +60,15 @@ def get_site() -> dict:
         "disabledClips": json.loads(s["disabled_clips"]),
         "disabledItems": json.loads(s["disabled_items"]),
         "disabledFeatures": json.loads(s["disabled_features"]),
+        "bunny": clean_bunny(_json(s["bunny"])),
     }
+
+
+def _json(raw: str) -> object:
+    try:
+        return json.loads(raw)
+    except (TypeError, ValueError):
+        return {}
 
 
 def set_site(key: str, value: str) -> None:

@@ -40,16 +40,19 @@ export function thinking(inst: CharacterInstance | null): void {
 export function answering(inst: CharacterInstance | null): void {
   if (!inst || inst.moment) return;
   if (inst.sm.state === "THINKING" || inst.sm.state === "LISTENING") inst.requestState("IDLE", Priority.CONVERSATION);
-  inst.expression.setPreset("speaking");
+  inst.express("speaking", { source: "chat", holdMs: 8000 });
 }
 
-/** A gentle reaction to the finished reply — subtle, never a claim about the visitor's feelings. */
-export function react(inst: CharacterInstance | null, r: Reaction, voice: boolean): void {
+/**
+ * A gentle reaction to the finished reply — subtle, never a claim about the visitor's feelings. The body part (a happy
+ * hop, a caring pose) comes from here; when the bunny's brain already chose the face (`faceShown`), only the body moves.
+ */
+export function react(inst: CharacterInstance | null, r: Reaction, voice: boolean, faceShown = false): void {
   if (!inst) return;
+  const face: Partial<Record<Reaction, string>> = { happy: "happy", laughing: "laughing", caring: "caring", mischievous: "mischievous", thinking: "thoughtful", confused: "confused" };
   if (inst.moment || voice) {
     // keep the moment (laptop, armchair…) or the speech; show it on the face only
-    const face: Partial<Record<Reaction, string>> = { happy: "happy", laughing: "laughing", caring: "caring", mischievous: "mischievous", thinking: "thoughtful", confused: "confused" };
-    if (face[r]) express(inst, face[r]!, 3500);
+    if (!faceShown && face[r]) inst.express(face[r]!, { source: "chat", holdMs: 3500 });
     return;
   }
   const state: Partial<Record<Reaction, "HAPPY" | "LAUGHING" | "CARING" | "MISCHIEVOUS">> = { happy: "HAPPY", laughing: "LAUGHING", caring: "CARING", mischievous: "MISCHIEVOUS" };
@@ -58,7 +61,5 @@ export function react(inst: CharacterInstance | null, r: Reaction, voice: boolea
     if (inst.sm.state !== "IDLE") inst.requestState("IDLE", Priority.CONVERSATION);
     inst.requestState(s, Priority.CONVERSATION);
     if (s === "CARING") window.setTimeout(() => inst.sm.state === "CARING" && inst.requestState("IDLE", Priority.CONVERSATION), 6000);
-  } else if (r === "thinking") express(inst, "thoughtful", 3000);
-  else if (r === "confused") express(inst, "confused", 3000);
-  else inst.expression.setPreset("friendly");
+  } else if (!faceShown) inst.express(face[r] ?? "friendly", { source: "chat", holdMs: 3000 });
 }

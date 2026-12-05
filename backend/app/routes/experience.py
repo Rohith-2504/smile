@@ -24,7 +24,7 @@ def site(request: Request, response: Response) -> dict:
     rate_limit(request, "api", settings.api_rate_per_min)
     public_cache(response)
     s = site_config.get_site()
-    return {"greeting": s["greeting"], "intro": s["intro"], "disabledFeatures": s["disabledFeatures"], "features": site_config.FEATURES}
+    return {"greeting": s["greeting"], "intro": s["intro"], "disabledFeatures": s["disabledFeatures"], "features": site_config.FEATURES, "bunny": s["bunny"]}
 
 
 @router.get("/api/activities")

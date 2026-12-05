@@ -2,6 +2,7 @@
 // Run it on the output of slim_bunny.mjs. It keeps only the blue bunny (the site never shows the pink one),
 // turns the 2048 px skin textures into 1024 px WebP (the bunny fills at most half the screen), and
 // meshopt-compresses geometry, morph targets and animation keys. three.js needs `loader.setMeshoptDecoder`.
+// Then run erase_bunny_mouth.mjs on the result (the site draws its own moving mouth).
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, meshopt, prune, textureCompress } from '@gltf-transform/functions';

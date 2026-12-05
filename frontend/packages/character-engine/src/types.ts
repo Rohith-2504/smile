@@ -84,3 +84,28 @@ export interface VisemeTimeline {
   source: string;
   cues: VisemeCue[];
 }
+
+/** What a character rig sees each frame (after the body clip, before the look-at turn). */
+export interface RigFrame {
+  dt: number;
+  /** Seconds since the character was created. */
+  time: number;
+  state: string;
+  clip: string;
+  expression: string;
+  /** Blended expression channels: morph names plus the rig's own channels (mouth, pose, effects). */
+  weights: MorphWeights;
+  reducedMotion: boolean;
+  paused: boolean;
+}
+
+/**
+ * Optional character-specific layer on top of the engine (a face drawn in code, body language, touch).
+ * `restore` runs before the animation mixer (undo last frame's additive pose), `update` after the expression blend.
+ */
+export interface CharacterRig {
+  restore(): void;
+  update(frame: RigFrame): void;
+  attachRenderer?(renderer: unknown): void;
+  dispose?(): void;
+}

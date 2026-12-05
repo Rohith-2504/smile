@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { reducedMotion, usePrefs } from "../lib/prefs";
 import type { Mood } from "@smile/character-engine";
 import { Stage, reactToPart, type StageEnv } from "../character/Stage";
+import { bunnyBrain } from "../character/bunnyBrain";
 import { useMave } from "../character/MaveProvider";
 import { useExperience } from "../lib/experience";
 import { CollectionBrowser } from "../ui/CollectionBrowser";
@@ -73,6 +74,7 @@ export function LittleWorld() {
       if (!controller.playAnimation(next.clip, { forMs: 6000 })) REACTIONS.some((clip) => controller.playAnimation(clip, { forMs: 5000 }));
       lastTouch.current = Date.now();
     }
+    bunnyBrain().moment("world");
     if (instance && previousProp && previousProp !== next.prop) instance.setProp(previousProp, false);
     if (instance && next.prop) instance.setProp(next.prop, true);
   };
@@ -86,7 +88,7 @@ export function LittleWorld() {
           className="world-full-stage"
           onPart={(part) => {
             lastTouch.current = Date.now();
-            if (controller) reactToPart(part, instance, (clip) => controller.playAnimation(clip));
+            if (controller && !bunnyBrain().rig) reactToPart(part, instance, (clip) => controller.playAnimation(clip));
           }}
         />
       </div>

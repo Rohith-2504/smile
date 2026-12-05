@@ -1,6 +1,8 @@
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { MaveProvider, useMave } from "./character/MaveProvider";
+import { bunnyBrain } from "./character/bunnyBrain";
+import { listenForBunnyPreview } from "./character/bunnyRemote";
 import { PersistentStageHost } from "./character/Stage";
 import { syncEnvironmentAudio } from "./lib/ambience";
 import { ExperienceProvider, useExperience } from "./lib/experience";
@@ -61,13 +63,30 @@ function RouteFallback() {
 function Shell() {
   const loc = useLocation();
   const prefs = usePrefs();
-  const { controller, available } = useMave();
+  const { controller, available, instance } = useMave();
   const { environment } = useExperience();
-  const { playing: musicPlaying } = useMusic();
+  const { playing: musicPlaying, current: musicTrack } = useMusic();
   const site = useSite();
   const toast = useSmileStore((s) => s.toast);
   const showToast = useSmileStore((s) => s.showToast);
   const dismissToast = useSmileStore((s) => s.dismissToast);
+
+  // Mini Bunny's brain follows the one shared character and the owner's settings (no re-render per frame)
+  useEffect(() => {
+    bunnyBrain().attach(instance);
+  }, [instance]);
+  useEffect(() => {
+    bunnyBrain().applySettings(site.bunny);
+  }, [site.bunny]);
+  // the owner's /me preview (another tab of this browser) can drive the bunny here
+  const savedBunny = useRef(site.bunny);
+  savedBunny.current = site.bunny;
+  useEffect(() => listenForBunnyPreview(() => savedBunny.current), []);
+  // the bunny follows the real playback state (a sing-along face and beat, not lip-sync)
+  const upbeat = !!musicTrack && (musicTrack.category === "Happy & Feel-Good" || /bouncy|festive|sunny/i.test(musicTrack.mood));
+  useEffect(() => {
+    bunnyBrain().music(musicPlaying && !!musicTrack, upbeat);
+  }, [musicPlaying, musicTrack?.id, upbeat, instance, site.bunny.musicReactions]);
 
   useEffect(() => {
     void loadProfile();

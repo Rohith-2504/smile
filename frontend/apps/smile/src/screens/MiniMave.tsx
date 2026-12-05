@@ -4,6 +4,8 @@ import { useMave } from "../character/MaveProvider";
 import { useExperience } from "../lib/experience";
 import { useSite } from "../lib/site";
 import { reactToPart, Stage } from "../character/Stage";
+import { bunnyBrain } from "../character/bunnyBrain";
+import { BUNNY_EXPRESSIONS, BUNNY_LABELS, type BunnyExpression } from "../lib/bunnyMoods";
 import { api, type CatalogItem, type CharacterConfig } from "../lib/api";
 import { track } from "../lib/analytics";
 import { setPrefs, usePrefs } from "../lib/prefs";
@@ -64,7 +66,8 @@ export function MiniMave({ tab, query }: { tab: MaveTab; query: URLSearchParams 
         <Stage framing={tab === "chat" ? "upper" : "full"} environment={environment} caption={caption} className="stage-panel" onPart={(p) => {
           if (!controller) return;
           if (p === "outfit" && tab !== "wardrobe") navigate("/mave/wardrobe", { keepScroll: true });
-          reactToPart(p, instance, (c) => controller.playAnimation(c));
+          // the bunny rig handles its own touches (head, ears, nose, cheeks, paws); this is the fallback
+          if (!bunnyBrain().rig) reactToPart(p, instance, (c) => controller.playAnimation(c));
         }} />
         <button className="stage-toggle icon-btn" onClick={() => setHideStage((h) => !h)} aria-pressed={hideStage} aria-label={hideStage ? "Show Boss" : "Hide Boss to make room"}>
           <Icon name={hideStage ? "smile" : "close"} size={16} />
@@ -255,7 +258,9 @@ function ItemToggles({ items, usable, toggle }: { items: CatalogItem[]; usable: 
 
 function ExpressionsPanel() {
   const { instance, controller, snapshot } = useMave();
-  const names = Object.keys(instance?.manifest.expressions ?? {}).filter((n) => n !== "speaking" && n !== "neutral");
+  // the bunny's 21 faces, in the order of the owner's reference sheet (only those this model actually has)
+  const have = instance?.manifest.expressions ?? {};
+  const names: string[] = BUNNY_EXPRESSIONS.filter((n) => n in have);
   const current = snapshot?.expressionOverride;
   return (
     <div>
@@ -263,7 +268,7 @@ function ExpressionsPanel() {
       <div className="grid-buttons">
         {names.map((n) => (
           <button key={n} className={current === n ? "chip on" : "chip"} aria-pressed={current === n} onClick={() => controller?.setExpression(n)}>
-            {EXPRESSION_LABEL[n] ?? niceLabel(n)}
+            {BUNNY_LABELS[n as BunnyExpression] ?? EXPRESSION_LABEL[n] ?? niceLabel(n)}
           </button>
         ))}
       </div>

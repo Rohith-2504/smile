@@ -17,6 +17,7 @@ const DoneEventSchema = z.object({
   safety: z.string().nullable().default(null),
   mode: z.enum(["goofy", "caring", "mischievous", "chill"]).default("goofy"),
   emotion: z.string().optional(),
+  expression: z.string().optional(),
   animation: z.string().optional(),
   gesture: z.string().nullable().optional(),
   action: z.enum(["dance", "sing", "celebrate", "wave", "think"]).nullable().default(null),
@@ -94,6 +95,8 @@ export interface SiteInfo {
   intro: string;
   disabledFeatures: string[];
   features: string[];
+  /** Mini Bunny settings from /me (normalize with normalizeBunnySettings before use). */
+  bunny?: Record<string, unknown>;
 }
 export interface CatalogItem {
   id: string;
@@ -438,6 +441,8 @@ export interface ChatHandlers {
     safety: string | null;
     mode: Mode;
     emotion?: string;
+    /** Validated bunny face (one of the 21) chosen for this reply. */
+    expression?: string;
     animation?: string;
     gesture?: string | null;
     action: Action | null;

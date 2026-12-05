@@ -28,7 +28,7 @@ from ..services import booking as bk
 from ..services import thoughts as th
 from ..services.persona import build_system
 from ..services.reaction import reaction_for
-from ..services.structured import ReplyStreamExtractor, frontend_action, parse_structured, safe_reaction
+from ..services.structured import ReplyStreamExtractor, frontend_action, parse_structured, safe_expression, safe_reaction
 from .history import add_message, ensure_conversation, history_visitor
 from .profile import name_of
 
@@ -172,7 +172,7 @@ def _notify_turn(flow: tuple[str, str, list[str]], name: str, messages: list[dic
         yield _sse("delta", {"text": reply})
         react = reaction_for(last_user, reply, None)
         notify = {"question": last_user} if kind == "offer" else None
-        yield _sse("done", {"reaction": react, "safety": None, "mode": "auto", "emotion": react, "animation": "idle", "gesture": None,
+        yield _sse("done", {"reaction": react, "safety": None, "mode": "auto", "emotion": react, "expression": safe_expression(None, react), "animation": "idle", "gesture": None,
                             "action": None, "actions": [], "suggestions": chips, "plan": None, "thought": None, "notify": notify})
         _log_owner_turn(session_id, vid, name, "smile", last_user, reply, "auto", react, "idle")
 
@@ -364,6 +364,8 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
                     "safety": category,
                     "mode": final_mode,
                     "emotion": final_emotion,
+                    # the bunny's face: validated against its 21 expressions (caring for support replies)
+                    "expression": "caring" if category else (parsed.expression if was_json else safe_expression(None, final_reaction)),
                     "animation": final_anim,
                     "gesture": parsed.gesture if was_json and not category else None,
                     "action": final_action,

@@ -47,6 +47,25 @@ REGISTERED_ANIMATIONS = frozenset(
 
 REGISTERED_REACTIONS = frozenset({"happy", "laughing", "caring", "mischievous", "thinking", "confused", "neutral"})
 
+# Mini Bunny's 21 faces (frontend: apps/smile/src/lib/bunnyMoods.ts). The model may name one in "expression".
+BUNNY_EXPRESSIONS = frozenset(
+    {
+        "neutral", "friendly", "happy", "gentle_smile", "relaxed", "caring", "singing", "excited", "laughing", "mischievous",
+        "playful_teasing", "curious", "listening", "thinking", "surprised", "sleepy", "sad", "disappointed", "angry", "calm",
+        "in_love",
+    }
+)
+
+_EMOTION_TO_EXPRESSION: dict[str, str] = {
+    "happy": "happy", "excited": "excited", "laugh": "laughing", "laughing": "laughing", "goofy": "laughing",
+    "caring": "caring", "gentle": "gentle_smile", "calm": "calm", "sad": "sad", "mischievous": "mischievous",
+    "playful": "playful_teasing", "thinking": "thinking", "thoughtful": "thinking", "confused": "curious",
+    "surprised": "surprised", "relaxed": "relaxed", "sleepy": "sleepy", "neutral": "friendly", "love": "in_love",
+    "tired": "sleepy", "chill": "relaxed", "content": "calm", "adoring": "in_love", "grateful": "in_love", "curious": "curious",
+    "teasing": "playful_teasing", "cheeky": "mischievous", "sorry": "sad", "disappointed": "disappointed", "kind": "caring",
+    "supportive": "caring", "warm": "friendly", "friendly": "friendly", "funny": "laughing", "wow": "surprised",
+}
+
 _ANIMATION_TO_ACTION: dict[str, str] = {
     "dance": "dance",
     "sing": "sing",
@@ -94,6 +113,7 @@ class StructuredReply(BaseModel):
     reply: str = ""
     mode: Literal["goofy", "caring", "mischievous", "chill"] = "goofy"
     emotion: str = "neutral"
+    expression: str = "friendly"
     animation: str = "idle"
     gesture: str | None = None
     actions: list[str] = Field(default_factory=list)
@@ -111,6 +131,19 @@ def safe_animation(name: str | None) -> str:
 def frontend_action(animation: str | None, fallback_action: str | None = None) -> str | None:
     anim = safe_animation(animation)
     return _ANIMATION_TO_ACTION.get(anim) or fallback_action
+
+
+def safe_expression(expression: str | None, emotion: str | None = None, fallback: str = "friendly") -> str:
+    """The bunny face for a reply: a valid `expression`, else one mapped from `emotion`, else `fallback`."""
+    for word in (expression, emotion):
+        if not word:
+            continue
+        clean = str(word).strip().lower().replace("-", "_").replace(" ", "_")
+        if clean in BUNNY_EXPRESSIONS:
+            return clean
+        if clean in _EMOTION_TO_EXPRESSION:
+            return _EMOTION_TO_EXPRESSION[clean]
+    return fallback
 
 
 def safe_reaction(emotion: str | None, fallback_reaction: str = "neutral") -> str:
@@ -158,6 +191,7 @@ def parse_structured(raw_text: str, default_mode: str = "goofy") -> tuple[Struct
                 reply=str(data.get("reply") or ""),
                 mode=mode,
                 emotion=str(data.get("emotion") or "neutral")[:30],
+                expression=safe_expression(data.get("expression"), data.get("emotion")),
                 animation=anim,
                 gesture=gesture,
                 actions=actions,

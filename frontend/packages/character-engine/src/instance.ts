@@ -7,6 +7,7 @@ import { AudioController, type AudioStatus, type Caption } from "./audio";
 import { detectIntent, type ConversationReaction } from "./conversation";
 import { BlinkController } from "./blink";
 import { ExpressionController } from "./expression";
+import { ExpressionDirector, type ExpressionSource } from "./expressionDirector";
 import { textToVisemeTimeline, VisemeScheduler } from "./lipsync";
 import { AssetsNotBuiltError, fetchManifest, resolveAssetUrl } from "./manifest";
 import { OutfitController } from "./outfit";
@@ -14,7 +15,7 @@ import { SceneObjectRegistry, type SceneObjectDef } from "./registry";
 import { PerfStats } from "./perf";
 import { CharacterStateMachine, Priority, type CharacterState, type EnterInfo, type TransitionResult } from "./stateMachine";
 import type { SongDef } from "./songs";
-import type { CharacterManifest, ManifestClip, MorphWeights } from "./types";
+import type { CharacterManifest, CharacterRig, ManifestClip, MorphWeights } from "./types";
 
 export type AssetStatus = "pending" | "loading" | "loaded" | "missing" | "error";
 
@@ -89,6 +90,8 @@ export interface CharacterSource {
   /** Props/accessories/furniture, created only when first shown. */
   objects?: SceneObjectDef[];
   applyOutfitStyle?: (style: OutfitStyleSpec) => void;
+  /** Character-specific layer (face drawn in code, body language, touch), made once the instance exists. */
+  createRig?: (inst: CharacterInstance) => CharacterRig;
 }
 
 /** Wraps a code-built character (e.g. @smile/minimave) in a CharacterInstance. */
@@ -99,7 +102,7 @@ export function createCharacter(source: CharacterSource, opts: LoadOptions = {})
   return new CharacterInstance(
     "code:",
     source.manifest,
-    { scene: source.scene, animations: source.animations, objects: source.objects, applyOutfitStyle: source.applyOutfitStyle },
+    { scene: source.scene, animations: source.animations, objects: source.objects, applyOutfitStyle: source.applyOutfitStyle, createRig: source.createRig },
     perf,
     report,
   );
@@ -121,6 +124,7 @@ export interface CharacterSceneSource {
   animations: AnimationClip[];
   objects?: SceneObjectDef[];
   applyOutfitStyle?: (style: OutfitStyleSpec) => void;
+  createRig?: (inst: CharacterInstance) => CharacterRig;
 }
 
 export interface CharacterSnapshot {
@@ -130,6 +134,8 @@ export interface CharacterSnapshot {
   outfit: string;
   expression: string;
   expressionOverride: string | null;
+  /** Who asked for the face on show (state, idle, chat, touch, music, user, preview ...). */
+  expressionSource: ExpressionSource;
   audio: AudioStatus;
   caption: Caption | null;
   lipSyncApproximate: boolean;
@@ -174,7 +180,13 @@ export class CharacterInstance {
   private requestedSpeed = 1;
   private _moment: string | null = null;
   private _lastReaction: ConversationReaction | null = null;
-  private _expressionOverride: string | null = null;
+  /** Layered face requests (chat, touch, music, owner preview ...) over the face the behaviour state asks for. */
+  readonly director = new ExpressionDirector();
+  private stateExpression = "friendly";
+  private shownSource: ExpressionSource = "state";
+  /** Optional character-specific layer (see CharacterRig). */
+  readonly rig: CharacterRig | null = null;
+  private clock = 0;
   private _reducedMotion = false;
   private lastTransition: EnterInfo | null = null;
   private lastRejection: string | null = null;
@@ -252,6 +264,7 @@ export class CharacterInstance {
     this.restFootY = this.measureFootLocalY();
     this.outfitStyler = gltf.applyOutfitStyle ?? null;
     this.sm.loaded();
+    (this as { rig: CharacterRig | null }).rig = gltf.createRig ? gltf.createRig(this) : null;
   }
 
   // ---------- public API ----------
@@ -263,6 +276,7 @@ export class CharacterInstance {
 
   attachRenderer(renderer: WebGLRenderer): void {
     this.perf.attach(renderer);
+    this.rig?.attachRenderer?.(renderer);
   }
 
   setOutfit(id: string): void {
@@ -304,9 +318,34 @@ export class CharacterInstance {
 
   /** User expression override (independent of body animation). `null` returns to state-driven. */
   setExpressionOverride(name: string | null): void {
-    this._expressionOverride = name;
-    this.expression.setPreset(name ?? this.lastTransition?.expression ?? "neutral");
+    this.express(name, { source: "user" });
+  }
+
+  /**
+   * Ask for a face from a source (chat, touch, music, idle mood, owner preview ...), optionally for `holdMs`.
+   * Higher sources win; when a request ends the next one shows, down to the behaviour state's face. Unknown names
+   * are ignored (the face stays as it is). `null` clears that source.
+   */
+  express(name: string | null, opts: { source?: ExpressionSource; holdMs?: number } = {}): boolean {
+    if (name && !(name in this.manifest.expressions)) return false;
+    this.director.set(opts.source ?? "user", name, opts.holdMs ?? 0);
+    this.applyExpression();
     this.emitChange();
+    return true;
+  }
+
+  /** Re-resolve which face to show; switches the blend target only when it changes. */
+  private applyExpression(): void {
+    const r = this.director.resolve(this.stateExpression);
+    if (r.source !== this.shownSource) {
+      this.shownSource = r.source;
+      this.emitChange();
+    }
+    if (r.name !== this.expression.preset) this.expression.setPreset(r.name);
+  }
+
+  private get _expressionOverride(): string | null {
+    return this.shownSource === "state" ? null : this.expression.preset;
   }
 
   /** Request a state (UI buttons, chat reactions). */
@@ -419,7 +458,8 @@ export class CharacterInstance {
     if (r.accepted) {
       if (sitFirst) this.chain = m.clip;
       this._moment = id;
-      if (!this._expressionOverride && m.expression) this.expression.setPreset(m.expression);
+      if (m.expression) this.director.set("moment", m.expression);
+      this.applyExpression();
     }
     this.lastRejection = r.accepted ? null : r.reason;
     this.emitChange();
@@ -429,6 +469,7 @@ export class CharacterInstance {
   endMoment(): void {
     if (this._moment === null) return;
     this._moment = null;
+    this.director.set("moment", null);
     if (this.sm.state === "MOMENT") {
       // seated moments end by standing up out of the chair, not by sliding back to idle
       if (this.isSeated() && this.animation.has("stand_up")) this.sm.request("IDLE", { priority: Priority.USER, clip: "stand_up", reason: "moment ended" });
@@ -466,7 +507,7 @@ export class CharacterInstance {
     else if (reaction.kind === "end") this.endMoment();
     else if (reaction.kind === "state") {
       if (this._moment && reaction.keepMoment) {
-        if (!this._expressionOverride && reaction.expression) this.expression.setPreset(reaction.expression);
+        if (reaction.expression) this.express(reaction.expression, { source: "chat", holdMs: 5000 });
       } else {
         this._moment = null;
         this.sm.request(reaction.state, { priority: Priority.USER, clip: reaction.clip });
@@ -480,8 +521,13 @@ export class CharacterInstance {
 
   update(dt: number): void {
     this.perf.frame(dt);
+    this.clock += dt;
     this.audio.update();
     this.sm.tick();
+    this.applyExpression();
+    // undo last frame's additive layers (look turn first, then the rig's body language) before the clip writes
+    this.undoLook();
+    this.rig?.restore();
 
     // Reduced motion: freeze the ambient idle loop once the crossfade has settled.
     const freezeIdle = this._reducedMotion && this.sm.state === "IDLE" && this.animation.current === this.activeIdleClip && this.sm.timeInState() > 500;
@@ -489,7 +535,6 @@ export class CharacterInstance {
     this.animation.update(dt);
     this.enforceFootGrounding(dt);
     this.idleBehaviour();
-    if (!this.animation.paused) this.applyLook(dt);
 
     let visemes: MorphWeights = {};
     if (this.audio.state !== "idle") {
@@ -501,6 +546,17 @@ export class CharacterInstance {
     if (this.animation.paused || !this.lookOn) this.expression.gaze = { x: 0, y: 0 };
     const blink = this.blink.update(dt, this.expression.eyesClosed());
     this.expression.update(dt, blink, visemes, this._reducedMotion);
+    this.rig?.update({
+      dt,
+      time: this.clock,
+      state: this.sm.state,
+      clip: this.animation.current,
+      expression: this.expression.preset,
+      weights: this.expression.output,
+      reducedMotion: this._reducedMotion,
+      paused: this.animation.paused,
+    });
+    if (!this.animation.paused) this.applyLook(dt);
   }
 
   snapshot(): CharacterSnapshot {
@@ -511,6 +567,7 @@ export class CharacterInstance {
       outfit: this.outfit.outfit,
       expression: this.expression.preset,
       expressionOverride: this._expressionOverride,
+      expressionSource: this.shownSource,
       audio: this.audio.status(),
       caption: this.audio.caption(),
       lipSyncApproximate: this.audio.timeline.approximate,
@@ -526,6 +583,7 @@ export class CharacterInstance {
   }
 
   dispose(): void {
+    this.rig?.dispose?.();
     this.audio.dispose();
     this.animation.stopAll();
     this.animation.mixer.uncacheRoot(this.root);
@@ -590,6 +648,12 @@ export class CharacterInstance {
     this.sm.request("IDLE", { priority: Priority.AMBIENT, clip: v, reason: "idle variation" });
   }
 
+  /** A bone the current clip does not animate keeps last frame's look turn; undo it first, or the turn would pile up
+   *  every frame and spin the body round. */
+  private undoLook(): void {
+    for (const [bone, pose] of this.lookPose) if (bone.quaternion.equals(pose.applied)) bone.quaternion.copy(pose.base);
+  }
+
   /** Look-at: turn chest (when the rig has one), neck and head toward the target within limits; the eyes cover the rest. */
   private applyLook(dt: number): void {
     const head = this.headBone, neck = this.neckBone;
@@ -602,9 +666,6 @@ export class CharacterInstance {
     let w = this.lookOn && this.lookTarget ? (W[this.sm.state] ?? 0) : 0;
     const cur = this.animation.current;
     if (cur === "look_around" || cur === "look_visitor") w *= 0.2; // these clips direct the head themselves
-    // A bone the current clip does not animate keeps last frame's look turn; undo it first, or the turn
-    // would pile up every frame and spin the body round.
-    for (const [bone, pose] of this.lookPose) if (bone.quaternion.equals(pose.applied)) bone.quaternion.copy(pose.base);
     this.root.updateMatrixWorld(true);
     const hp = head.getWorldPosition(new Vector3());
     const headQ = head.getWorldQuaternion(new Quaternion());
@@ -662,7 +723,8 @@ export class CharacterInstance {
     const res = this.animation.play(targetClip, { speed: this.requestedSpeed });
     this.requestedSpeed = 1;
     if (res.fallback) this.lastRejection = `clip "${targetClip}" missing — playing ${res.played || "nothing"}`;
-    if (!this._expressionOverride) this.expression.setPreset(info.expression);
+    this.stateExpression = info.expression;
+    this.applyExpression();
     if (info.state === "SLEEPY" || info.state === "GOODNIGHT") this.blink.trigger();
     this.emitChange();
   }

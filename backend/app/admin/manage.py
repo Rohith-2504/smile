@@ -133,6 +133,7 @@ class SiteBody(BaseModel):
     disabledClips: list[str] | None = Field(default=None, max_length=100)
     disabledItems: list[str] | None = Field(default=None, max_length=100)
     disabledFeatures: list[str] | None = Field(default=None, max_length=20)
+    bunny: dict | None = None
 
 
 @router.get("/site")
@@ -166,6 +167,12 @@ def put_site(body: SiteBody, request: Request, s: dict = Owner) -> dict:
             raise HTTPException(status_code=422, detail="The resting idle can't be hidden — Maverick needs it.")
         site_config.set_site(key, json.dumps(sorted(set(value))))
         changes[field] = len(value)
+    if body.bunny is not None:
+        unknown = [k for k in body.bunny if k not in site_config.BUNNY_DEFAULTS]
+        if unknown:
+            raise HTTPException(status_code=422, detail=f"Unknown bunny setting: {', '.join(unknown[:5])}")
+        site_config.set_site("bunny", json.dumps(site_config.clean_bunny(body.bunny)))
+        changes["bunny"] = True
     auth.audit(_ip(request), "site_changed", changes)
     return get_site(s)
 

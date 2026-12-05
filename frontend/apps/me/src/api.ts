@@ -1,6 +1,6 @@
 /** Client for /api/me. Every request carries X-Smile-Admin (CSRF) and the HttpOnly session cookie. Nothing secret
  * lives in this bundle: all data comes from the server after sign-in. */
-import type { AdminSession, Character, Config, Conversations, Features, HealthInfo, Overview, Privacy, Security, SiteInfo, System, Thought, ThoughtCategory, Visitors } from "./types";
+import type { AdminSession, BunnySettings, Character, Config, Conversations, Features, HealthInfo, Overview, Privacy, Security, SiteInfo, System, Thought, ThoughtCategory, Visitors } from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) {
@@ -254,7 +254,7 @@ export const api = {
   deleteThought: (id: number) => post<{ ok: true }>(`/thoughts/${id}/delete`),
   pinDaily: (id: number, day: string | null) => post<{ ok: true }>(`/thoughts/${id}/daily`, { day }),
   site: () => call<SiteInfo>("/site"),
-  updateSite: (b: Partial<{ greeting: string; intro: string; disabledClips: string[]; disabledItems: string[]; disabledFeatures: string[] }>) =>
+  updateSite: (b: Partial<{ greeting: string; intro: string; disabledClips: string[]; disabledItems: string[]; disabledFeatures: string[]; bunny: Partial<BunnySettings> }>) =>
     call<SiteInfo>("/site", { method: "PUT", body: JSON.stringify(b) }),
   health: () => call<HealthInfo>("/health"),
 

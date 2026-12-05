@@ -3,6 +3,7 @@ import { ENVIRONMENT_STAGING, type OutfitStyleSpec } from "@smile/character-engi
 import { useMave } from "../character/MaveProvider";
 import { useSite, type Feature } from "../lib/site";
 import { reactToPart, Stage, type StageEnv } from "../character/Stage";
+import { bunnyBrain } from "../character/bunnyBrain";
 import { api, TAB_SESSION } from "../lib/api";
 import { greeting } from "../lib/content";
 import { useExperience } from "../lib/experience";
@@ -238,7 +239,7 @@ export function Home() {
           framing="full"
           environment={environment}
           className="stage-hero stage-fullscreen"
-          onPart={(p) => controller && reactToPart(p, instance, (c) => controller.playAnimation(c))}
+          onPart={(p) => controller && !bunnyBrain().rig && reactToPart(p, instance, (c) => controller.playAnimation(c))}
         />
         <div className="mobile-hero-greeting">
           <span className="pill soft">
