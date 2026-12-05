@@ -289,6 +289,8 @@ export const api = {
   conversation: (id: string) => call<{ id: string; title: string; messages: SavedMessage[] }>(`/api/chat/conversations/${id}`),
   deleteConversation: (id: string) => call<void>(`/api/chat/conversations/${id}`, json("DELETE")),
   deleteAllConversations: () => call<void>("/api/chat/conversations", json("DELETE")),
+  notifyBoss: (b: { sessionId: string; question: string; recent: string[] }) =>
+    call<{ ok: boolean; already?: boolean; message: string }>("/api/boss/notify", json("POST", b)),
   createPlan: (b: {
     sessionId: string;
     title: string;
@@ -443,6 +445,7 @@ export interface ChatHandlers {
     suggestions?: string[];
     plan?: PlanProposal | null;
     thought: Thought | null;
+    notify?: { question: string } | null;
   }) => void;
   onError: (e: { message: string; retryable: boolean }) => void;
 }

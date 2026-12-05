@@ -31,6 +31,9 @@ interface Bubble {
   plan?: PlanProposal | null;
   planStatus?: "draft" | "editing" | "sending" | "sent" | "error" | "cancelled";
   planError?: string;
+  notify?: { question: string } | null;
+  notifyStatus?: "offer" | "sending" | "sent" | "error" | "dismissed";
+  notifyMsg?: string;
 }
 
 // session context lives in this tab: switching tabs or pages keeps the conversation
@@ -248,7 +251,14 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
           update(replyB.id, { content: reply });
         },
         onDone: (d) => {
-          update(replyB.id, { streaming: false, thought: d.thought, plan: d.plan ?? null, planStatus: d.plan ? "draft" : undefined });
+          update(replyB.id, {
+            streaming: false,
+            thought: d.thought,
+            plan: d.plan ?? null,
+            planStatus: d.plan ? "draft" : undefined,
+            notify: d.notify ?? null,
+            notifyStatus: d.notify ? "offer" : undefined,
+          });
           if (d.suggestions?.length) setReplySuggestions(d.suggestions.slice(0, 3));
           const voice = prefs.voiceReplies && prefs.sound;
           if (d.action && !voice) act(d.action);
@@ -635,6 +645,23 @@ export function ChatPanel({ disabledClips }: { disabledClips: string[] }) {
                 ) : (
                   b.content || (b.streaming ? <Typing /> : null)
                 )}
+                {b.notify && b.notifyStatus !== "dismissed" && (
+                  <NotifyCard
+                    status={b.notifyStatus ?? "offer"}
+                    message={b.notifyMsg}
+                    onNo={() => update(b.id, { notifyStatus: "dismissed" })}
+                    onNotify={async () => {
+                      update(b.id, { notifyStatus: "sending", notifyMsg: undefined });
+                      try {
+                        const recent = session.bubbles.filter((x) => x.role === "user" && x.content).map((x) => x.content).slice(-4);
+                        const r = await api.notifyBoss({ sessionId: session.id, question: b.notify!.question, recent });
+                        update(b.id, { notifyStatus: "sent", notifyMsg: r.message });
+                      } catch (err) {
+                        update(b.id, { notifyStatus: "error", notifyMsg: err instanceof Error ? err.message : "Couldn't send it. Please try again." });
+                      }
+                    }}
+                  />
+                )}
                 {b.plan && b.planStatus !== "cancelled" && (
                   <PlanCard
                     plan={b.plan}
@@ -953,5 +980,47 @@ function Typing() {
       </span>
       {slow && <span className="muted small">Taking a moment — the AI is busy, hang on…</span>}
     </span>
+  );
+}
+
+/** "Should I let the Boss know?" — one tap emails the owner (people on the Book the Boss list only; the server checks). */
+function NotifyCard({
+  status,
+  message,
+  onNotify,
+  onNo,
+}: {
+  status: "offer" | "sending" | "sent" | "error" | "dismissed";
+  message?: string;
+  onNotify: () => void;
+  onNo: () => void;
+}) {
+  return (
+    <div className="notify-card" role="group" aria-label="Notify Boss">
+      {status === "sent" ? (
+        <p className="small" role="status" style={{ margin: 0 }}>
+          ✓ {message ?? "Sent to Boss."}
+        </p>
+      ) : (
+        <>
+          <p className="small" style={{ margin: "0 0 8px" }}>
+            💌 Want me to let Boss know? I&apos;ll email your message right away.
+          </p>
+          {status === "error" && message && (
+            <p className="small" role="alert" style={{ color: "crimson", margin: "0 0 8px" }}>
+              {message}
+            </p>
+          )}
+          <div className="row tight" style={{ flexWrap: "wrap", gap: 6 }}>
+            <button type="button" className="btn small primary" disabled={status === "sending"} onClick={onNotify}>
+              {status === "sending" ? "Sending…" : status === "error" ? "Try again" : "Yes, notify Boss"}
+            </button>
+            <button type="button" className="btn small ghost" disabled={status === "sending"} onClick={onNo}>
+              No, it&apos;s fine
+            </button>
+          </div>
+        </>
+      )}
+    </div>
   );
 }

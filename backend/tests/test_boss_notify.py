@@ -44,7 +44,7 @@ def test_listed_person_is_offered_a_notification_and_the_owner_is_emailed(sink):
     bk.save_booking_settings(False, True, ["Sita", "Ravi"], "", "")
     v = named("Ravi")
     reply, done = talk(v, [("user", "Is the boss free this Saturday?")])
-    assert boss_notify.OFFER_MARK in reply and done["suggestions"] == [boss_notify.YES_CHIP, boss_notify.NO_CHIP]
+    assert boss_notify.OFFER_MARK in reply and done["notify"] == {"question": "Is the boss free this Saturday?"}
     assert not sink.messages
 
     reply2, _ = talk(v, [("user", "Is the boss free this Saturday?"), ("assistant", reply), ("user", boss_notify.YES_CHIP)])
@@ -92,3 +92,44 @@ def test_plan_email_reaches_the_owner(sink):
     assert "Sita has a plan for you: Biryani run" in m["Subject"]
     # a second plan straight away is held back
     assert v.post("/api/plans", json={"sessionId": "plan_session_1", "title": "x", "activity": "y", "confirmed": True}).status_code == 429
+
+
+
+def test_notify_card_button_emails_the_owner_listed_only(sink):
+    bk.save_booking_settings(True, True, ["Sita"], "", "")
+    body = {"sessionId": "notify_card_1", "question": "Can we meet on Sunday?", "recent": ["hi", "Can we meet on Sunday?"]}
+    assert named("Vikram").post("/api/boss/notify", json=body).status_code == 403 and not sink.messages
+    v = named("Sita")
+    r = v.post("/api/boss/notify", json=body)
+    assert r.status_code == 200 and r.json()["ok"]
+    m = email.message_from_bytes(sink.messages[0]["data"], policy=policy.default)
+    assert "Sita asked about your schedule" in m["Subject"] and "Can we meet on Sunday?" in m.get_body(("plain",)).get_content()
+    assert v.post("/api/boss/notify", json=body).json().get("already") and len(sink.messages) == 1
+
+
+def test_failed_email_is_recorded_for_the_owner(sink):
+    bk.save_booking_settings(True, True, ["Sita"], "", "")
+    sink.fail = True
+    r = named("Sita").post("/api/boss/notify", json={"sessionId": "notify_card_2", "question": "free?"})
+    assert r.status_code == 502
+    assert (bk.smtp_settings()["lastError"] or "").startswith("Chat notification:")
+
+
+def test_ai_offer_detection():
+    assert boss_notify.AI_OFFER.search("Want me to let Boss know you asked?")
+    assert boss_notify.AI_OFFER.search("I can notify the boss for you!")
+    assert not boss_notify.AI_OFFER.search("Let me know what you think!")
+
+
+def test_from_the_chat_switch_turns_chat_notifications_off(sink):
+    bk.save_booking_settings(False, True, ["Sita"], "", "", chat_notify=False)
+    assert bk.booking_settings()["chatNotify"] is False
+    v = named("Sita")
+    reply, done = talk(v, [("user", "Is the boss free this Saturday?")])
+    assert boss_notify.OFFER_MARK not in reply and not done.get("notify")
+    assert v.post("/api/boss/notify", json={"sessionId": "notify_off_1", "question": "free?"}).status_code == 503
+    assert v.post("/api/plans", json={"sessionId": "notify_off_1", "title": "x", "activity": "y", "confirmed": True}).status_code == 503
+    assert not sink.messages
+    # saving without the field keeps it; the booking page switch is separate
+    bk.save_booking_settings(True, True, ["Sita"], "", "")
+    assert bk.booking_settings()["chatNotify"] is False and bk.booking_settings()["enabled"] is True

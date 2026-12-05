@@ -18,7 +18,7 @@ from . import booking as bk
 OFFER_MARK = "know you asked"  # part of the offer sentence; how the next turn recognises a pending offer
 YES_CHIP = "Yes, please notify"
 NO_CHIP = "No, it's fine"
-COOLDOWN = timedelta(minutes=10)
+COOLDOWN = timedelta(minutes=2)
 
 SCHEDULE_Q = re.compile(
     r"\b(schedule|calendar|free (today|tomorrow|now|this|on|at|later|tonight)|are (you|u) free|is (he|she|boss|the boss) free|"
@@ -27,6 +27,9 @@ SCHEDULE_Q = re.compile(
     re.I,
 )
 YES = re.compile(r"^\s*(yes|yeah|yea|yep|yup|sure|ok(ay)?|please|pls|do it|go ahead|notify|tell (him|her|them|boss)|haan?|ha|avunu|aunu|houdu|ji)\b", re.I)
+# The AI's own reply offering to pass something on ("should I let Boss know?", "I can notify him") → show the card.
+AI_OFFER = re.compile(r"\b(notify|let (him|her|boss|the boss) know|pass (it|this|that|your message) (along|on)|"
+                      r"tell (him|her|boss|the boss)|message (him|boss|the boss)|inform (him|boss|the boss))\b", re.I)
 NO = re.compile(r"^\s*(no|nope|nah|not now|don'?t|never ?mind|it'?s fine|leave it|vaddu|beda|nahi)\b", re.I)
 
 
@@ -46,7 +49,7 @@ def offered_last(messages: list[dict]) -> bool:
 
 def eligible(name: str | None, cfg: dict | None = None) -> bool:
     cfg = cfg or _cfg()
-    return (not cfg["enabled"]) and bk.is_listed(name, cfg)
+    return (not cfg["enabled"]) and cfg["chatNotify"] and bk.is_listed(name, cfg)
 
 
 def question_before_offer(messages: list[dict]) -> str:
@@ -106,12 +109,28 @@ def notify_email(name: str, question: str, recent: list[str]) -> EmailMessage:
     return msg
 
 
-def send_notification(name: str, messages: list[dict]) -> None:
-    """Email the owner. Raises booking.EmailError if email isn't set up or fails."""
-    question = bk._one_line(question_before_offer(messages), 300)
-    recent = [bk._one_line(m["content"], 200) for m in messages[:-1] if m["role"] == "user"][-4:]
-    bk.send(notify_email(name, question, recent))
+def _send_recorded(msg: EmailMessage) -> None:
+    """Send, and on failure keep the reason where the owner sees it (/me → Email settings → Last error)."""
+    try:
+        bk.send(msg)
+    except Exception as e:
+        try:
+            bk.record_smtp_result(False, f"Chat notification: {e}")
+        except Exception:  # noqa: BLE001
+            pass
+        raise
+
+
+def send_message(name: str, question: str, recent: list[str]) -> None:
+    """Email the owner that a listed person wants them to know something. Raises on failure."""
+    _send_recorded(notify_email(name, bk._one_line(question, 300), [bk._one_line(m, 200) for m in recent][-4:]))
     bk._put({_cooldown_key(name): datetime.now(timezone.utc).isoformat(timespec="seconds")})
+
+
+def send_notification(name: str, messages: list[dict]) -> None:
+    """The typed-"yes" path: email the owner. Raises booking.EmailError if email isn't set up or fails."""
+    recent = [m["content"] for m in messages[:-1] if m["role"] == "user"]
+    send_message(name, question_before_offer(messages), recent)
 
 
 PLAN_COOLDOWN = timedelta(seconds=60)
@@ -152,7 +171,7 @@ def plan_email(name: str, plan: dict) -> EmailMessage:
 
 def send_plan(name: str, plan: dict) -> None:
     """Email a confirmed plan to the owner. Raises booking.EmailError."""
-    bk.send(plan_email(name, plan))
+    _send_recorded(plan_email(name, plan))
 
 
 def plan_recently_sent(name: str) -> bool:
@@ -184,5 +203,5 @@ def reply_for(name: str | None, messages: list[dict]) -> tuple[str, str, list[st
         if NO.search(last):
             return "declined", f"No problem! I won't bother {owner}. 🙂", []
     if SCHEDULE_Q.search(last):
-        return "offer", offer_text(owner), [YES_CHIP, NO_CHIP]
+        return "offer", offer_text(owner), []
     return None

@@ -171,8 +171,9 @@ def _notify_turn(flow: tuple[str, str, list[str]], name: str, messages: list[dic
                             "ragCount": 0, "consentState": "session_only", "archiveActive": False, "pacing": "short"})
         yield _sse("delta", {"text": reply})
         react = reaction_for(last_user, reply, None)
+        notify = {"question": last_user} if kind == "offer" else None
         yield _sse("done", {"reaction": react, "safety": None, "mode": "auto", "emotion": react, "animation": "idle", "gesture": None,
-                            "action": None, "actions": [], "suggestions": chips, "plan": None, "thought": None})
+                            "action": None, "actions": [], "suggestions": chips, "plan": None, "thought": None, "notify": notify})
         _log_owner_turn(session_id, vid, name, "smile", last_user, reply, "auto", react, "idle")
 
     return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
@@ -270,6 +271,15 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
     if block:
         system += "\n\n" + block
         dialogue.mark_used(req.session_id, [ln.id for ln in lines[:1]])
+    # listed people can reach the owner from the chat, unless the owner switched "from the chat" off in /me
+    listed = _safe("boss list", lambda: (lambda c: c["chatNotify"] and bk.is_listed(name, c))(bk.booking_settings()), False)
+    if listed:
+        system += ("\n\nThis visitor is on the Boss's list. If they ask about the Boss's schedule or want the Boss to know something, "
+                   "offer to notify the Boss: the app shows a 'Notify Boss' button under your reply that emails the Boss. "
+                   "Never say you have already notified, emailed, messaged or told the Boss — only the button does that.")
+    else:
+        system += ("\n\nYou cannot pass messages to the Boss for this visitor: never offer to notify, email, message or tell the Boss, "
+                   "and never claim you did.")
     cid = _safe("history", lambda: ensure_conversation(history_vid, req.conversation_id, last_user), None) if history_vid else None
     offline_thought = th.public(candidates[0]) if candidates and prov.offline else None
     req_id = getattr(request.state, "request_id", None)
@@ -343,7 +353,7 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
             final_emotion = "caring" if category else (parsed.emotion if was_json else final_reaction)
             plan_payload = (
                 parsed.plan.model_dump()
-                if (was_json and parsed.plan and not category and _safe("plan list", lambda: bk.is_listed(name), False))
+                if (was_json and parsed.plan and not category and listed)
                 else None
             )  # the "Notify Boss about this plan" card is only for people on the Book the Boss list
 
@@ -361,6 +371,8 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
                     "suggestions": parsed.suggestions if was_json and not category else [],
                     "plan": plan_payload,
                     "thought": shared,
+                    # a "Notify Boss" card when the reply offers to pass something on (listed people only, not alongside a plan card)
+                    "notify": {"question": last_user} if (listed and not category and not plan_payload and boss_notify.AI_OFFER.search(reply)) else None,
                 },
             )
             if reply.strip():

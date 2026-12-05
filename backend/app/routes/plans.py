@@ -56,6 +56,8 @@ def create_plan(body: CreatePlanBody, request: Request) -> dict:
     # Only people on the owner's Book the Boss list can send plans; each one is emailed to the owner.
     name = name_of(vid) if vid else None
     cfg = bk.booking_settings()
+    if not cfg["chatNotify"]:
+        raise HTTPException(status_code=503, detail=f"Sending plans to {cfg['ownerName']} from the chat is switched off right now.")
     if not bk.is_listed(name, cfg):
         raise HTTPException(status_code=403, detail=cfg["restrictedMessage"])
     if boss_notify.plan_recently_sent(name):

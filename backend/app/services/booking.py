@@ -113,6 +113,7 @@ def booking_settings() -> dict:
     return {
         "enabled": s.get("booking.enabled", "1") == "1",
         "restricted": s.get("booking.restricted", "1") == "1",
+        "chatNotify": s.get("booking.chat_notify", "1") == "1",  # listed people can notify the owner from the chat
         "authorizedName": names[0],
         "authorizedNames": names,
         "restrictedMessage": s.get("booking.restricted_message") or DEFAULT_RESTRICTED_MESSAGE,
@@ -123,7 +124,7 @@ def booking_settings() -> dict:
 
 
 def save_booking_settings(enabled: bool, restricted: bool, authorized_names: str | list[str], restricted_message: str, unavailable_message: str,
-                          owner_name: str = "") -> dict:
+                          owner_name: str = "", chat_notify: bool | None = None) -> dict:
     raw = [authorized_names] if isinstance(authorized_names, str) else list(authorized_names or [])
     names: list[str] = []
     for n in raw:
@@ -145,6 +146,7 @@ def save_booking_settings(enabled: bool, restricted: bool, authorized_names: str
         "booking.owner_name": owner,
         "booking.enabled": "1" if enabled else "0",
         "booking.restricted": "1" if restricted else "0",
+        "booking.chat_notify": "1" if (booking_settings()["chatNotify"] if chat_notify is None else chat_notify) else "0",
         "booking.authorized_name": names[0],
         "booking.authorized_names": json.dumps(names, ensure_ascii=False),
         "booking.restricted_message": msg,

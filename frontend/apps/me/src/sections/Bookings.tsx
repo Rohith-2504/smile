@@ -20,7 +20,7 @@ function AvailabilitySwitch() {
     setBusy(true);
     setErr("");
     try {
-      await api.saveBookingSettings({ enabled: !d.enabled, restricted: d.restricted, authorizedName: d.authorizedName, authorizedNames: d.authorizedNames, restrictedMessage: d.restrictedMessage, unavailableMessage: d.unavailableMessage });
+      await api.saveBookingSettings({ enabled: !d.enabled, restricted: d.restricted, chatNotify: d.chatNotify, authorizedName: d.authorizedName, authorizedNames: d.authorizedNames, restrictedMessage: d.restrictedMessage, unavailableMessage: d.unavailableMessage });
       cfg.reload();
     } catch (e) {
       setErr(errText(e));
@@ -283,7 +283,8 @@ function BookingSettingsForm({ d, onSaved }: { d: BookingSettings; onSaved: () =
       <Card title="Current status">
         <Kv
           rows={[
-            ["Bookings", d.enabled ? "✅ Available" : "⛔ Unavailable"],
+            ["Booking page", d.enabled ? "✅ Open" : "⛔ Closed"],
+            ["Notify from the chat", d.chatNotify ? "✅ On" : "⛔ Off"],
             ["Name restriction", d.restricted ? `On — only ${d.authorizedNames.map((n) => `“${n}”`).join(", ")}` : "Off — anyone can book"],
             ["Last change", fmtWhen(d.updatedAt)],
           ]}
@@ -303,7 +304,19 @@ function BookingSettingsForm({ d, onSaved }: { d: BookingSettings; onSaved: () =
       <Card title="Availability">
         <label className="check">
           <input type="checkbox" checked={f.enabled} onChange={(e) => setF({ ...f, enabled: e.target.checked })} />
-          {f.enabled ? "Available — new requests are accepted" : "Unavailable — new requests are turned away (existing ones are kept)"}
+          <span>
+            <b>Booking page</b> —{" "}
+            {f.enabled ? "open: new booking requests are accepted" : "closed: new requests are turned away (existing ones are kept)"}
+          </span>
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={f.chatNotify} onChange={(e) => setF({ ...f, chatNotify: e.target.checked })} />
+          <span>
+            <b>From the chat</b> —{" "}
+            {f.chatNotify
+              ? "on: people on your list can tap “Notify Boss” or send a plan in the chat, and you get an email"
+              : "off: the chat never offers to notify you or send plans"}
+          </span>
         </label>
         <label className="field">
           <span>Message when unavailable</span>

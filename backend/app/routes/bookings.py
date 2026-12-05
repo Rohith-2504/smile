@@ -254,6 +254,7 @@ class BookingSettingsBody(BaseModel):
     restrictedMessage: str = Field(default="", max_length=400)
     unavailableMessage: str = Field(default="", max_length=400)
     ownerName: str = Field(default="", max_length=60)
+    chatNotify: bool | None = None
 
 
 @owner.get("/settings/booking")
@@ -266,7 +267,7 @@ def get_booking_settings(s: dict = Owner) -> dict:
 def put_booking_settings(body: BookingSettingsBody, request: Request, s: dict = Owner) -> dict:
     try:
         out = bk.save_booking_settings(body.enabled, body.restricted, body.authorizedNames or [body.authorizedName], body.restrictedMessage, body.unavailableMessage,
-                                       body.ownerName)
+                                       body.ownerName, body.chatNotify)
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
     auth.audit(client_ip(request), "booking_settings_changed", {"enabled": body.enabled, "restricted": body.restricted})
@@ -424,3 +425,37 @@ def resend_booking(bid: int, request: Request, s: dict = Owner) -> dict:
         raise HTTPException(status_code=502, detail=err)
     auth.audit(client_ip(request), "booking_email_resent", {"id": bid})
     return _owner_view(_get_or_404(bid), _attachments(bid, with_data=False))
+
+
+# ---------------------------------------------------------------- visitor: "Notify Boss" card in the chat
+class NotifyBody(BaseModel):
+    sessionId: str = Field(pattern=r"^[A-Za-z0-9_-]{8,64}$")
+    question: str = Field(default="", max_length=600)
+    recent: list[str] = Field(default_factory=list, max_length=8)
+
+
+@router.post("/api/boss/notify")
+def notify_boss(body: NotifyBody, request: Request) -> dict:
+    """Email the owner that someone on the Book the Boss list wants them to know something (the card's button)."""
+    from ..services import boss_notify
+    from ..security import visitor_id
+    from .profile import name_of
+
+    rate_limit(request, "api", 20)
+    vid = visitor_id(request)
+    name = name_of(vid) if vid else None
+    cfg = bk.booking_settings()
+    if not cfg["chatNotify"]:
+        raise HTTPException(status_code=503, detail=f"Notifying {cfg['ownerName']} from the chat is switched off right now.")
+    if not bk.is_listed(name, cfg):
+        raise HTTPException(status_code=403, detail=cfg["restrictedMessage"])
+    if boss_notify.recently_sent(name):
+        return {"ok": True, "already": True, "message": f"Already sent — {cfg['ownerName']} knows you asked. 💌"}
+    try:
+        boss_notify.send_message(name, body.question, [m[:300] for m in body.recent])
+    except Exception as e:  # noqa: BLE001 — the reason is kept for the owner in /me; the visitor gets a kind message
+        import logging
+
+        logging.getLogger("smile.bookings").warning("notify boss email failed: %s: %s", type(e).__name__, str(e)[:200])
+        raise HTTPException(status_code=502, detail=f"Couldn't email {cfg['ownerName']} right now. Please try again in a little while.") from e
+    return {"ok": True, "message": f"Done! {cfg['ownerName']} will get your message. 💌"}
