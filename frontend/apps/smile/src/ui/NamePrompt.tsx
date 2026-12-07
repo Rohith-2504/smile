@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { z } from "zod";
 import { ApiError } from "../lib/api";
 import { track } from "../lib/analytics";
@@ -28,8 +28,7 @@ export function NamePrompt({ onSaved }: { onSaved?: (name: string) => void }) {
       if (profile.name && open) setOpen(false);
       return;
     }
-    const t = setTimeout(() => setOpen(true), 400);
-    return () => clearTimeout(t);
+    setOpen(true);
   }, [profile.loaded, profile.name, open]);
 
   const submit = async (e: FormEvent) => {
@@ -59,80 +58,76 @@ export function NamePrompt({ onSaved }: { onSaved?: (name: string) => void }) {
 
   return (
     <Dialog.Root open={open}>
-      <AnimatePresence>
-        {open && (
-          <Dialog.Portal forceMount>
-            <Dialog.Overlay asChild>
-              <motion.div
-                className="scrim"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: d }}
-              />
-            </Dialog.Overlay>
-            <div className="modal-center-layer">
-              <Dialog.Content
-                asChild
-                onEscapeKeyDown={(e) => e.preventDefault()}
-                onPointerDownOutside={(e) => e.preventDefault()}
-                onInteractOutside={(e) => e.preventDefault()}
+      {open && (
+        <Dialog.Portal>
+          <Dialog.Overlay asChild>
+            <motion.div
+              className="scrim"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: d }}
+            />
+          </Dialog.Overlay>
+          <div className="modal-center-layer">
+            <Dialog.Content
+              asChild
+              onEscapeKeyDown={(e) => e.preventDefault()}
+              onPointerDownOutside={(e) => e.preventDefault()}
+              onInteractOutside={(e) => e.preventDefault()}
+            >
+              <motion.form
+                className="name-card card"
+                onSubmit={submit}
+                initial={d === 0 ? false : { opacity: 0, scale: 0.96, y: 10 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                transition={{ duration: d, ease: [0.22, 1, 0.36, 1] }}
               >
-                <motion.form
-                  className="name-card card"
-                  onSubmit={submit}
-                  initial={d === 0 ? false : { opacity: 0, scale: 0.96, y: 10 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={d === 0 ? undefined : { opacity: 0, scale: 0.96, y: 10 }}
-                  transition={{ duration: d, ease: [0.22, 1, 0.36, 1] }}
-                >
-                  <p className="eyebrow">Hi! I&apos;m Boss</p>
-                  <Dialog.Title asChild>
-                    <h2 id="name-title" className="section-title">
-                      What should I call you?
-                    </h2>
-                  </Dialog.Title>
-                  <p className="muted small">Enter your name or nickname to start chatting with Boss.</p>
-                  <label className="sr-only" htmlFor="name-input">
-                    Your name or nickname
-                  </label>
-                  <input
-                    id="name-input"
-                    className="input"
-                    required
-                    maxLength={40}
-                    autoComplete="given-name"
-                    placeholder="Your name or nickname"
-                    value={value}
-                    onChange={(e) => {
-                      setValue(e.target.value);
-                      if (error) setError("");
-                    }}
-                    aria-invalid={!!error}
-                    aria-errormessage={error ? "name-error" : undefined}
-                  />
-                  {error && (
-                    <p id="name-error" className="error small" role="alert">
-                      {error}
-                    </p>
-                  )}
-                  <div className="row">
-                    <button className="btn primary" type="submit" disabled={busy || !value.trim()}>
-                      {busy ? "Saving…" : "Continue"}
-                    </button>
-                  </div>
-                  <Dialog.Description asChild>
-                    <p id="name-note" className="muted small">
-                      Optional. It&apos;s saved on Smile&apos;s server with a random ID (no account) so I can greet you, and the site owner — who runs
-                      Smile — can see the names people share. Change or remove yours anytime in Settings.
-                    </p>
-                  </Dialog.Description>
-                </motion.form>
-              </Dialog.Content>
-            </div>
-          </Dialog.Portal>
-        )}
-      </AnimatePresence>
+                <p className="eyebrow">Hi! I&apos;m Boss</p>
+                <Dialog.Title asChild>
+                  <h2 id="name-title" className="section-title">
+                    What should I call you?
+                  </h2>
+                </Dialog.Title>
+                <p className="muted small">Enter your name or nickname to start chatting with Boss.</p>
+                <label className="sr-only" htmlFor="name-input">
+                  Your name or nickname
+                </label>
+                <input
+                  id="name-input"
+                  className="input"
+                  required
+                  maxLength={40}
+                  autoComplete="given-name"
+                  placeholder="Your name or nickname"
+                  value={value}
+                  onChange={(e) => {
+                    setValue(e.target.value);
+                    if (error) setError("");
+                  }}
+                  aria-invalid={!!error}
+                  aria-errormessage={error ? "name-error" : undefined}
+                />
+                {error && (
+                  <p id="name-error" className="error small" role="alert">
+                    {error}
+                  </p>
+                )}
+                <div className="row">
+                  <button className="btn primary" type="submit" disabled={busy || !value.trim()}>
+                    {busy ? "Saving…" : "Continue"}
+                  </button>
+                </div>
+                <Dialog.Description asChild>
+                  <p id="name-note" className="muted small">
+                    Saved on Smile&apos;s server with a random ID (no account) so Boss can greet you, and the site owner can see the names
+                    people share. Change yours anytime in Settings.
+                  </p>
+                </Dialog.Description>
+              </motion.form>
+            </Dialog.Content>
+          </div>
+        </Dialog.Portal>
+      )}
     </Dialog.Root>
   );
 }

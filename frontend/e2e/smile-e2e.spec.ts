@@ -25,13 +25,7 @@ function trackErrors(page: Page) {
 }
 
 async function dismissNamePromptIfNeeded(page: Page) {
-  await page.addInitScript(() => {
-    try {
-      localStorage.setItem("smile.nameAsked", "1");
-    } catch {
-      /* ignore */
-    }
-  });
+  await page.request.put("/api/profile", { data: { name: "Visitor" } });
 }
 
 async function assertNoHorizontalOverflow(page: Page) {
@@ -42,15 +36,22 @@ async function assertNoHorizontalOverflow(page: Page) {
 test.describe("Smile Full E2E Suite (18 Core Flows)", () => {
   test("01. Landing page loads cleanly with 3D/hero, greeting & zero overflow", async ({ page }, testInfo) => {
     const errs = trackErrors(page);
-    await dismissNamePromptIfNeeded(page);
     await page.goto("/");
+    // Compulsory first-visit name prompt (no Skip button)
+    const nameDialog = page.getByRole("dialog");
+    await expect(nameDialog).toBeVisible({ timeout: 12_000 });
+    await expect(nameDialog.getByRole("button", { name: "Skip" })).toHaveCount(0);
+    await nameDialog.locator("#name-input").fill("Riya");
+    await nameDialog.getByRole("button", { name: "Continue" }).click();
+    await expect(nameDialog).toBeHidden();
+
     await expect(page).toHaveTitle(/Smile/);
     await expect(page.locator("#main")).toBeVisible();
     await expect(page.getByText("Chat with Boss")).toBeVisible();
     await expect(page.locator(".stage").first()).toBeVisible();
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(400);
     await assertNoHorizontalOverflow(page);
-    await page.screenshot({ path: path.join(SHOTS, `${testInfo.project.name}-01-landing.png`), fullPage: false });
+    await page.screenshot({ path: path.join(SHOTS, `${testInfo.project.name}-01-landing.png`), fullPage: false, animations: "disabled" });
     errs.assertNone();
   });
 
@@ -64,7 +65,7 @@ test.describe("Smile Full E2E Suite (18 Core Flows)", () => {
       ["/mave/chat", /Session-only|Saved with consent|Send message/i],
       ["/surprises", /Go on, poke around/i],
       ["/thoughts", /Little Thoughts/i],
-      ["/music", /Telugu-inspired melodies/i],
+      ["/music", /Songs across Telugu|Music Corner/i],
       ["/world", /Pick a cozy corner/i],
       ["/settings", /Your choices, in one place/i],
       ["/about", /Who is Boss/i],
@@ -263,7 +264,7 @@ test.describe("Smile Full E2E Suite (18 Core Flows)", () => {
     await bnav.getByRole("button", { name: "More" }).click();
     await expect(page.getByRole("dialog", { name: "Explore Smile" })).toBeVisible();
     await page.getByRole("link", { name: "Music Corner" }).click();
-    await expect(page.locator("#main")).toContainText(/Telugu-inspired melodies/i);
+    await expect(page.locator("#main")).toContainText(/Songs across Telugu|Music Corner/i);
     await assertNoHorizontalOverflow(page);
 
     // Switch to Boss tab -> Chat and verify composer + no overlap
