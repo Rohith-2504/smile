@@ -12,15 +12,14 @@ from app.services import youtube
 
 
 def use_key(monkeypatch, key):
-    monkeypatch.setattr(music_route, "settings", dataclasses.replace(settings, youtube_api_key=key))
+    monkeypatch.setattr(music_route, "settings", dataclasses.replace(settings, serpapi_api_key=key))
 
-PAYLOAD = {"items": [
-    {"id": {"videoId": "fanUpload01"}, "snippet": {"title": "Samajavaragamana &amp; lyrics", "channelTitle": "Some Fan",
-     "liveBroadcastContent": "none", "thumbnails": {"medium": {"url": "https://i.ytimg.com/vi/x/mq.jpg"}}}},
-    {"id": {"videoId": "official001"}, "snippet": {"title": "Samajavaragamana Full Video", "channelTitle": "Aditya Music",
-     "liveBroadcastContent": "none", "thumbnails": {"medium": {"url": "https://evil.example/x.jpg"}}}},
-    {"id": {"videoId": "liveStream1"}, "snippet": {"title": "Live", "channelTitle": "T-Series", "liveBroadcastContent": "live"}},
-    {"id": {"channelId": "notavideo"}, "snippet": {"title": "Channel"}},
+PAYLOAD = {"video_results": [
+    {"video_id": "fanUpload01", "title": "Samajavaragamana &amp; lyrics", "channel": {"name": "Some Fan"},
+     "thumbnail": {"static": "https://i.ytimg.com/vi/x/mq.jpg"}},
+    {"video_id": "official001", "title": "Samajavaragamana Full Video", "channel": {"name": "Aditya Music"},
+     "thumbnail": {"static": "https://evil.example/x.jpg"}},
+    {"title": "Channel", "channel": {"name": "T-Series"}},
 ]}
 
 
@@ -44,21 +43,21 @@ def test_search_ranks_official_first_and_caches(client, monkeypatch):
 
     def fake(url):
         calls.append(url)
-        assert "videoEmbeddable=true" in url and "safeSearch=strict" in url
+        assert "engine=youtube" in url and "search_query=Samajavaragamana" in url
         return PAYLOAD
 
     monkeypatch.setattr(youtube, "_fetch", fake)
     r = client.get("/api/music/youtube-search", params={"q": "  Samajavaragamana "})
     assert r.status_code == 200
     items = r.json()["items"]
-    assert [i["videoId"] for i in items] == ["official001", "fanUpload01"]  # live stream and channel dropped
+    assert [i["videoId"] for i in items] == ["official001", "fanUpload01"]  # malformed non-video result dropped
     assert items[0]["official"] is True and items[0]["thumbnail"] == ""  # only i.ytimg.com thumbnails pass
     assert items[1]["title"] == "Samajavaragamana & lyrics"
     client.get("/api/music/youtube-search", params={"q": "samajavaragamana"})
     assert len(calls) == 1  # second search served from the cache
 
 
-def test_quota_error_hides_key(client, monkeypatch):
+def test_provider_error_hides_key(client, monkeypatch):
     use_key(monkeypatch, "secret-key")
 
     def boom(url):
@@ -66,5 +65,5 @@ def test_quota_error_hides_key(client, monkeypatch):
 
     monkeypatch.setattr(youtube, "_fetch", boom)
     r = client.get("/api/music/youtube-search", params={"q": "x"})
-    assert r.status_code == 503 and "quota" in r.json()["detail"]
+    assert r.status_code == 503 and "isn't answering" in r.json()["detail"]
     assert "secret-key" not in r.text

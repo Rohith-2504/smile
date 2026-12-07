@@ -1,8 +1,7 @@
-"""Song search on YouTube for Music Corner (YouTube Data API v3, server-side key).
+"""Song search on YouTube for Music Corner (SerpApi YouTube engine, server-side key).
 
-Only embeddable music videos are returned, with uploads from official labels and artist channels ranked first,
-so the site plays the rights holder's own video wherever one exists. Results are cached for a day because every
-search costs 100 of the free 10,000 daily quota units.
+Search results from official labels and artist channels are ranked first, so the site plays the rights holder's
+own video wherever one exists. Results are cached for an hour to align with SerpApi's cache window.
 """
 from __future__ import annotations
 
@@ -15,8 +14,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-SEARCH_URL = "https://www.googleapis.com/youtube/v3/search"
-CACHE_TTL_S = 24 * 3600
+SEARCH_URL = "https://serpapi.com/search"
+CACHE_TTL_S = 3600
 CACHE_MAX = 500
 RESULTS = 6
 
@@ -37,11 +36,11 @@ _lock = threading.Lock()
 
 
 class NotConfigured(Exception):
-    """No YOUTUBE_API_KEY on the server."""
+    """No SERPAPI_API_KEY on the server."""
 
 
 class SearchUnavailable(Exception):
-    """YouTube refused or failed (quota used up, bad key, network)."""
+    """SerpApi refused or failed (bad key, exhausted plan, network)."""
 
 
 def _norm(q: str) -> str:
@@ -60,21 +59,19 @@ def rank(items: list[dict]) -> list[dict]:
 
 def _parse(payload: dict) -> list[dict]:
     out = []
-    for it in payload.get("items", []):
-        vid = (it.get("id") or {}).get("videoId")
-        sn = it.get("snippet") or {}
+    for it in payload.get("video_results", []):
+        vid = it.get("video_id")
         if not vid or not re.fullmatch(r"[A-Za-z0-9_-]{6,20}", vid):
             continue
-        if sn.get("liveBroadcastContent") not in (None, "none"):
-            continue  # skip live streams and premieres
-        channel = html.unescape(sn.get("channelTitle", ""))
-        thumbs = sn.get("thumbnails") or {}
-        thumb = (thumbs.get("medium") or thumbs.get("default") or {}).get("url", "")
+        channel_data = it.get("channel") or {}
+        channel = html.unescape(channel_data.get("name", ""))
+        thumbs = it.get("thumbnail") or {}
+        thumb = thumbs.get("static", "") if isinstance(thumbs, dict) else ""
         out.append({
             "videoId": vid,
-            "title": html.unescape(sn.get("title", ""))[:160],
+            "title": html.unescape(it.get("title", ""))[:160],
             "channel": channel[:80],
-            "thumbnail": thumb if thumb.startswith("https://i.ytimg.com/") else "",
+            "thumbnail": thumb if thumb.startswith(("https://i.ytimg.com/", "https://i3.ytimg.com/")) else "",
             "official": is_official(channel),
         })
     return out
@@ -97,18 +94,16 @@ def search(query: str, api_key: str) -> list[dict]:
             return hit[1]
     if not api_key:
         raise NotConfigured()
-    params = {
-        "part": "snippet", "q": q, "type": "video", "maxResults": "12", "videoEmbeddable": "true",
-        "videoSyndicated": "true", "videoCategoryId": "10", "safeSearch": "strict", "regionCode": "IN",
-        "key": api_key,
-    }
+    params = {"engine": "youtube", "search_query": q, "gl": "in", "hl": "en", "api_key": api_key}
     url = SEARCH_URL + "?" + urllib.parse.urlencode(params)
     try:
         payload = _fetch(url)
     except urllib.error.HTTPError as e:  # never include the URL: it carries the key
-        raise SearchUnavailable("quota" if e.code == 403 else f"http {e.code}") from None
+        raise SearchUnavailable(f"http {e.code}") from None
     except Exception:  # noqa: BLE001 — network errors, bad JSON
         raise SearchUnavailable("network") from None
+    if payload.get("error") or (payload.get("search_metadata") or {}).get("status") == "Error":
+        raise SearchUnavailable("provider")
     items = rank(_parse(payload))[:RESULTS]
     with _lock:
         if len(_cache) >= CACHE_MAX:
